@@ -124,11 +124,12 @@ curl -H "X-Tenant-Id: acme"   https://localhost:<port>/Tickets
 curl -H "X-Tenant-Id: globex" https://localhost:<port>/Tickets
 ```
 
-The Blazor UI sends the header on every server-side call from `Api:TenantId` (default `acme`), so
-switching that one setting re-points the whole front end at the other tenant. Because this seed runs
-issuer-less, `Tenancy:RequireTenant` is `false` here rather than the framework's fail-closed default: a
-caller with no tenant is the **system** caller and reads across tenants. An app with a real issuer
-should drop that line and keep the default. Alongside tenancy, the seed turns on the framework's
+The Blazor UI sends the header on every server-side call from `Api:TenantId` (default `acme`, and
+required: the UI refuses to start without it), so switching that one setting re-points the whole front
+end at the other tenant. `Tenancy:RequireTenant` keeps the framework's fail-closed default, so a call
+with no tenant is answered 400 (health probes excepted), and `Tenancy:TrustTenantHeader` is `true`
+because the only caller is that server-side UI. An app with a real issuer resolves the tenant from
+the signed claim and drops the header and the trust flag. Alongside tenancy, the seed turns on the framework's
 **audit trail** (field-level history for `Ticket`) and the **job scheduler** that runs its retention
 job, and every entity controller now also serves `GET /Tickets/export` as RFC 4180 CSV.
 
