@@ -8,7 +8,7 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.IntegrationEventHandlers;
 /// Consumes <see cref="TicketOpenedIntegrationEvent"/>. In this monolith seed it just logs; in a real
 /// system this is where a notification/email/analytics side effect would live. The same handler runs
 /// in-process now and over the broker once the Tickets module is extracted (ADR-003 / ADR-008).
-/// Auto-discovered by Scrutor (singleton lifetime); the dispatcher routes the outbox-published event here.
+/// Auto-discovered by the module scan (singleton lifetime); the dispatcher routes the outbox-published event here.
 /// </summary>
 public sealed partial class TicketOpenedHandler(ILogger<TicketOpenedHandler> logger)
     : IIntegrationEventHandler<TicketOpenedIntegrationEvent>

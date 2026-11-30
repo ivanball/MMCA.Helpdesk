@@ -12,6 +12,6 @@ public static class AssemblyReference
 }
 
 /// <summary>
-/// Type anchor passed to <c>ScanModuleApplicationServices&lt;T&gt;()</c> so Scrutor scans this assembly.
+/// Type anchor passed to <c>ScanModuleApplicationServices&lt;T&gt;()</c> so the framework's module scan covers this assembly.
 /// </summary>
 public class ClassReference;

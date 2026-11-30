@@ -9,7 +9,7 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.DomainEventHandlers;
 /// In-process consumer of the <see cref="TicketChanged"/> domain event: writes an audit log line on
 /// every ticket mutation (Updated / Deleted). Demonstrates the intra-module domain-event path: raised
 /// via <c>AddDomainEvent</c> on the aggregate and dispatched by the <c>DomainEventDispatcher</c> after
-/// <c>SaveChangesAsync</c>, within the same transaction. Auto-discovered by Scrutor.
+/// <c>SaveChangesAsync</c>, within the same transaction. Auto-discovered by the module scan.
 /// Creation is audited separately by the integration-event consumer (<c>TicketOpenedHandler</c>),
 /// because the aggregate omits the Added domain event (DB-generated id).
 /// </summary>
