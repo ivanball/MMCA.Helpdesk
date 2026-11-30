@@ -121,6 +121,31 @@ jobs:
         working-directory: MMCA.Helpdesk
         run: dotnet test --solution MMCA.Helpdesk.slnx -c Release --no-build --minimum-expected-tests 1
 
+      # Same tool version as the Microsoft.EntityFrameworkCore.Design pin in Directory.Packages.props:
+      # the tool must not be older than the EF Core runtime it loads. Bump the two together.
+      - name: Install EF Core tools
+        run: |
+          set -euo pipefail
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # Model-drift gate (mirrors MMCA.ADC and MMCA.Store): fails when the EF model changed with no
+      # migration capturing it, including a framework change that reaches the model through the
+      # MMCA.Common source this job builds against. has-pending-model-changes compares the design-time
+      # model to the committed snapshot, so it needs no database and reuses the Release build above.
+      # The glob checks every SQL Server migrations project, so a second module needs no edit here.
+      - name: Verify EF migrations are in sync (model-drift gate)
+        working-directory: MMCA.Helpdesk
+        run: |
+          set -euo pipefail
+          for project in Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.*; do
+            echo "::group::$project model-drift check"
+            dotnet ef migrations has-pending-model-changes \
+              --project "$project" --startup-project "$project" \
+              --context SQLServerDbContext --configuration Release --no-build
+            echo "::endgroup::"
+          done
+
   # This repo doubles as the source of the MMCA.Templates dotnet-new pack: the seed IS the template,
   # so there is no second copy to drift. That makes this job load-bearing rather than redundant with
   # build-and-test above, for two reasons:
