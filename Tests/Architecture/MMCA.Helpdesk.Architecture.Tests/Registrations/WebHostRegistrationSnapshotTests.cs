@@ -170,7 +170,11 @@ public sealed class WebHostRegistrationSnapshotTests
             // Only the lines naming an MMCA type: the ASP.NET Core host's own logging, options and
             // metrics registrations differ in order between Windows and the Linux CI runner.
             Text = string.Concat(RegistrationGraphSnapshot.Capture(services)
+                // Sorted: a module scan registers in compiled type order, which follows source-file
+                // order and differs between Windows and the Linux CI runner. The golden pins each
+                // registration's lifetime and decorator chain, not the order between service types.
                 .Where(line => line.Contains("MMCA.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)
                 .Select(line => line + "\n"));
 
             // Abandons the build: the entry point unwinds out of Build() before anything runs.
