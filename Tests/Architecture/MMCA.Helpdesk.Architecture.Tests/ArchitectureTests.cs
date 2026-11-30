@@ -118,6 +118,15 @@ public sealed class PiiConventionTests : PiiConventionTestsBase
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
+// Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
+// Secret, Token, Salt, Password) carries [Sensitive] or [Pii], so the trail records the redaction
+// placeholder instead of the value. Vacuous today (no audited Tickets property is named like a secret),
+// and that is the state the gate defends.
+public sealed class AuditedSecretConventionTests : AuditedSecretConventionTestsBase
+{
+    protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+}
+
 public sealed class SliceCohesionTests : SliceCohesionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
