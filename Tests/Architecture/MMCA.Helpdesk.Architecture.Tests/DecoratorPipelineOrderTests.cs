@@ -30,8 +30,9 @@ namespace MMCA.Helpdesk.Architecture.Tests;
 /// The seed's host composes that sequence the same way in <c>Web/Program.cs</c>. The composed call
 /// seals the pipeline, so a handler registered after it throws; what it cannot catch is a
 /// regression in the helper's own ordering or in the decorator registration order, which only
-/// this test would notice: Scrutor's <c>TryDecorate</c> applies decorators in reverse registration
-/// order, so the damage is silent.
+/// this test would notice, and the damage is silent. The host opts into query caching
+/// (<c>AddQueryCaching()</c>, ADR-026), so <see cref="UsesQueryCaching"/> is true and the caching pair
+/// is expected in both chains.
 /// </para>
 /// </summary>
 public sealed class DecoratorPipelineOrderTests
@@ -41,6 +42,9 @@ public sealed class DecoratorPipelineOrderTests
         GetTicketByIdQuery,
         Result<TicketDTO>>
 {
+    /// <summary>The host calls <c>AddQueryCaching()</c>, so the caching decorators are part of both chains.</summary>
+    protected override bool UsesQueryCaching => true;
+
     protected override void ConfigureServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -54,6 +58,9 @@ public sealed class DecoratorPipelineOrderTests
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton(Mock.Of<ICurrentUserService>());
         services.AddSingleton(Mock.Of<IPermissionRegistry>());
+
+        // The host's query caching opt-in, made before the pipeline exactly as Program.cs makes it.
+        services.AddQueryCaching();
 
         // The real registration sequence, composed the way the host composes it:
         // AddMmcaApplicationPipeline runs AddApplication() first, then the Tickets module's own

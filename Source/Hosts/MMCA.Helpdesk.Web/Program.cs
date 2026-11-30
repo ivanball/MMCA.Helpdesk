@@ -127,10 +127,16 @@ var moduleLoader = new ModuleLoader
 };
 services.AddSingleton(moduleLoader);
 
+// Query caching is a host opt-in (ADR-026): GetTicketByIdQuery is IQueryCacheable and every ticket
+// command is ICacheInvalidating, but the caching decorator pair is registered only for a host that
+// asks for it. It is a flag the pipeline reads, so it must come BEFORE AddMmcaApplicationPipeline
+// (after the seal it throws). Without it both markers are inert: nothing is cached or evicted.
+services.AddQueryCaching();
+
 // Application pipeline (ADR-014). AddMmcaApplicationPipeline runs AddApplication() first, then each
 // Register step below in order, then AddApplicationDecorators() LAST, and seals the collection.
-// Scrutor's TryDecorate only wraps registrations that already exist, so a handler registered after
-// the decorators would run with no feature gate, authorization, validation or transaction; with the
+// Decoration only wraps registrations that already exist, so a handler registered after the
+// decorators would run with no feature gate, authorization, validation or transaction; with the
 // pipeline sealed, that mistake throws at startup instead of shipping silently. Everything that can
 // contribute or replace a command/query handler belongs inside; registrations that cannot
 // (infrastructure, the opt-ins, API, error resources, health checks) stay outside, where their order

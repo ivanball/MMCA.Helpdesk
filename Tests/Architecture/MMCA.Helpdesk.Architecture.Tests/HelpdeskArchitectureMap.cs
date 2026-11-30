@@ -14,7 +14,7 @@ internal sealed class HelpdeskArchitectureMap : ArchitectureMapBase
         // Framework (MMCA.Common)
         Framework(Layer.Shared, typeof(MMCA.Common.Shared.Abstractions.Result).Assembly),
         Framework(Layer.Domain, typeof(MMCA.Common.Domain.Entities.BaseEntity<>).Assembly),
-        Framework(Layer.Application, typeof(MMCA.Common.Application.Services.EntityQueryService<,,>).Assembly),
+        Framework(Layer.Application, typeof(MMCA.Common.Application.Services.Query.EntityQueryService<,,>).Assembly),
         Framework(Layer.Infrastructure, typeof(MMCA.Common.Infrastructure.Persistence.DbContexts.ApplicationDbContext).Assembly),
         Framework(Layer.Api, typeof(MMCA.Common.API.Controllers.ApiControllerBase).Assembly),
 

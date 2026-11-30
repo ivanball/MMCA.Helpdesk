@@ -174,6 +174,14 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Consumer")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -188,12 +196,12 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MessageId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_InboxMessages_MessageId");
-
                     b.HasIndex("ProcessedOn")
                         .HasDatabaseName("IX_InboxMessages_ProcessedOn");
+
+                    b.HasIndex("MessageId", "Consumer")
+                        .IsUnique()
+                        .HasDatabaseName("IX_InboxMessages_MessageId_Consumer");
 
                     b.ToTable("InboxMessages", "dbo");
                 });
@@ -303,6 +311,14 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("DeadLetterReason")
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<DateTime?>("DeadLetteredOn")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -376,13 +392,13 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
                         .HasDatabaseName("IX_OutboxMessages_Ordering")
                         .HasFilter("[OrderingKey] IS NOT NULL AND [ProcessedOn] IS NULL");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OrderingKey", "OccurredOn"), new[] { "RetryCount" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OrderingKey", "OccurredOn"), new[] { "DeadLetteredOn" });
 
                     b.HasIndex("ProcessedOn", "OccurredOn")
                         .HasDatabaseName("IX_OutboxMessages_Pending")
                         .HasFilter("[ProcessedOn] IS NULL");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ProcessedOn", "OccurredOn"), new[] { "RetryCount", "LockedUntil" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ProcessedOn", "OccurredOn"), new[] { "DeadLetteredOn", "LockedUntil" });
 
                     b.ToTable("OutboxMessages", "dbo");
                 });
