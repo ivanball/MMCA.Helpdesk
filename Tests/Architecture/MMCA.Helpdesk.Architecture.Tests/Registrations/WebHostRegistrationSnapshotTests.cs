@@ -167,7 +167,11 @@ public sealed class WebHostRegistrationSnapshotTests
 
         private void Capture(IServiceCollection services)
         {
-            Text = RegistrationGraphSnapshot.CaptureText(services);
+            // Only the lines naming an MMCA type: the ASP.NET Core host's own logging, options and
+            // metrics registrations differ in order between Windows and the Linux CI runner.
+            Text = string.Concat(RegistrationGraphSnapshot.Capture(services)
+                .Where(line => line.Contains("MMCA.", StringComparison.Ordinal))
+                .Select(line => line + "\n"));
 
             // Abandons the build: the entry point unwinds out of Build() before anything runs.
             throw new OperationCanceledException(CapturedMessage);
