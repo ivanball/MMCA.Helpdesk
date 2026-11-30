@@ -30,6 +30,9 @@
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.Infrastructure\MMCA.Helpdesk.Tickets.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.Shared\MMCA.Helpdesk.Tickets.Shared.csproj" />
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.API\MMCA.Helpdesk.Tickets.API.csproj" />
+    <!-- The API host: WebHostRegistrationSnapshotTests runs its entry point up to builder.Build() to
+         capture the composed registration graph. -->
+    <ProjectReference Include="..\..\..\Source\Hosts\MMCA.Helpdesk.Web\MMCA.Helpdesk.Web.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Build order only: DesignTimeFactoryHostSettingsTests loads the migrations assembly from that

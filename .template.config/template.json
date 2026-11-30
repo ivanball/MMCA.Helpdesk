@@ -333,6 +333,10 @@
           "exclude": [ "local.props" ]
         },
         {
+          "comment": "The API host's registration snapshot is the seed's own upgrade check: its golden file is the exact registration graph of THIS app on THIS framework version, so a scaffold with any other shape, engine or app name could never match it. An adopter captures their own with MMCA.Common.Testing's RegistrationGraphSnapshot.",
+          "exclude": [ "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Registrations/**" ]
+        },
+        {
           "comment": "The analyzer baseline is copied verbatim. It carries no scaffold token, and its rule descriptions contain the words this template renames (comment, ticket), which substring replacement would otherwise mangle. build/templates/stage.ps1 rewrites its seed-specific header and appends the scaffold delta, and guards that both happened.",
           "copyOnly": [ "**/.editorconfig" ]
         },
