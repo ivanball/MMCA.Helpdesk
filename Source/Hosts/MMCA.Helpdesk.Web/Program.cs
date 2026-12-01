@@ -3,7 +3,6 @@ using MMCA.Common.API.Authorization;
 using MMCA.Common.API.Startup;
 using MMCA.Common.Application;
 using MMCA.Common.Application.Modules;
-using MMCA.Common.Application.Settings;
 using MMCA.Common.Aspire;
 using MMCA.Common.Infrastructure;
 using MMCA.Common.Infrastructure.Webhooks;
@@ -17,13 +16,18 @@ builder.AddServiceDefaults();
 
 var services = builder.Services;
 
-services.AddOptions<ApplicationSettings>()
-    .Bind(builder.Configuration.GetSection(ApplicationSettings.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-var applicationSettings = builder.Configuration.GetSection(ApplicationSettings.SectionName).Get<ApplicationSettings>()
-    ?? throw new InvalidOperationException("ApplicationSettings section is not configured.");
+// Module host (MMCA.Common.API): binds ApplicationSettings (validated on start) and the Modules
+// section, builds the ModuleLoader and registers it as a singleton. It does NOT run discovery: that
+// happens inside the application pipeline below, through moduleHost.RegisterModules. The host names
+// the module assemblies discovery scans, one marker type per module. Naming them is what makes
+// discovery deterministic: a referenced assembly no code path has touched yet is not loaded, so it
+// would be silently absent from any ambient scan. build/add-module.ps1 appends new modules here.
+using var loggerFactory = LoggerFactory.Create(logging => logging.AddConsole());
+var moduleHost = builder.AddModuleHost(
+    [
+        typeof(TicketsModule).Assembly,
+    ],
+    loggerFactory.CreateLogger<ModuleLoader>());
 
 // The database is REQUIRED: a host that cannot resolve its own connection string fails fast at
 // startup rather than reporting healthy and taking traffic it cannot serve. Redis/RabbitMQ checks
@@ -106,26 +110,12 @@ services.AddScheduledJobs(builder.Configuration);
 services.AddMultiTenancy(builder.Configuration);
 services.AddWebhooks(builder.Configuration);
 
-services.AddOptions<ModulesSettings>()
-    .Bind(builder.Configuration.GetSection(ModulesSettings.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-var modulesSettings = builder.Configuration.GetSection(ModulesSettings.SectionName).Get<ModulesSettings>() ?? [];
-
-services.AddAPI(modulesSettings);
+services.AddAPI(moduleHost.ModulesSettings);
 
 // Contribute the Tickets module's error-code translations to the edge localizer (ADR-027): domain
 // error text (TicketInvariants codes like "Ticket.Closed") now returns localized ProblemDetails
 // messages; request localization itself already runs inside UseCommonMiddlewarePipeline().
 services.AddErrorResources<TicketsErrorResources>();
-
-using var loggerFactory = LoggerFactory.Create(logging => logging.AddConsole());
-var moduleLoader = new ModuleLoader
-{
-    Logger = loggerFactory.CreateLogger<ModuleLoader>(),
-};
-services.AddSingleton(moduleLoader);
 
 // Query caching is a host opt-in (ADR-026): GetTicketByIdQuery is IQueryCacheable and every ticket
 // command is ICacheInvalidating, but the caching decorator pair is registered only for a host that
@@ -142,18 +132,8 @@ services.AddQueryCaching();
 // (infrastructure, the opt-ins, API, error resources, health checks) stay outside, where their order
 // relative to the decorators does not matter.
 services.AddMmcaApplicationPipeline(pipeline => pipeline
-    // Module discovery. The host names the module assemblies discovery scans, one marker type per
-    // module. Naming them is what makes discovery deterministic: a referenced assembly no code path
-    // has touched yet is not loaded, so it would be silently absent from any ambient scan.
-    .Register(s => moduleLoader.DiscoverAndRegister(
-        s,
-        builder.Configuration,
-        applicationSettings,
-        modulesSettings,
-        builder.Environment.EnvironmentName,
-        [
-            typeof(TicketsModule).Assembly,
-        ]))
+    // Module discovery over the assemblies named at AddModuleHost above.
+    .Register(moduleHost.RegisterModules)
 
     // In-process message bus in the monolith (no MessageBus:Provider configured). When a module is
     // extracted, the provider and its connection string arrive as configuration (the orchestrator's
@@ -165,12 +145,12 @@ services.AddMmcaApplicationPipeline(pipeline => pipeline
     // the pipeline so the decorators wrap it like every other command handler.
     .AddWebhookDelivery());
 
-services.AddModuleHealthChecks(moduleLoader);
+services.AddModuleHealthChecks(moduleHost.ModuleLoader);
 
 var app = builder.Build();
 
 // Applies migrations / runs seeders per ApplicationSettings.DatabaseInitStrategy.
-await app.Services.InitializeDatabaseAsync(applicationSettings, moduleLoader);
+await app.Services.InitializeDatabaseAsync(moduleHost.ApplicationSettings, moduleHost.ModuleLoader);
 
 app.MapDefaultEndpoints();
 app.UseCommonMiddlewarePipeline();
