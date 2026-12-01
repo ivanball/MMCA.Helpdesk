@@ -3,7 +3,10 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MMCA.Common.Application.Interfaces.Navigation;
+using MMCA.Common.Application.Services.Navigation;
 using MMCA.Common.Testing.Registrations;
+using MMCA.Helpdesk.Tickets.Domain.Tickets;
 
 namespace MMCA.Helpdesk.Architecture.Tests.Registrations;
 
@@ -33,10 +36,37 @@ public sealed class WebHostRegistrationSnapshotTests
     [Fact]
     public void WebHost_MatchesTheGoldenRegistrationGraph()
     {
-        var actual = CaptureHostRegistrations();
+        var actual = CaptureHostRegistrations().Text;
 
         actual.Should().Contain("MMCA.Helpdesk.Tickets", "the capture must come from the composed host, after module registration");
         AssertGolden(actual, "Web");
+    }
+
+    /// <summary>
+    /// Runs the framework's navigation start-up check over the host's REAL composition. The module
+    /// registers no populator of its own, so this proves the host still starts on the framework's
+    /// open-generic default: every navigation the host maps is includable, and the populator for the
+    /// aggregate resolves.
+    /// </summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task WebHost_NavigationPopulatorStartupCheck_Passes()
+    {
+        var services = CaptureHostRegistrations().Services;
+        var validatorType = services
+            .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+            .Select(descriptor => descriptor.ImplementationType)
+            .Single(type => string.Equals(type?.Name, "NavigationPopulatorStartupValidator", StringComparison.Ordinal))!;
+
+        await using var provider = services.BuildServiceProvider();
+        var validator = (IHostedService)ActivatorUtilities.CreateInstance(provider, validatorType);
+
+        // Throws InvalidOperationException naming every navigation no populator covers.
+        await validator.StartAsync(TestContext.Current.CancellationToken);
+
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<INavigationPopulator<Ticket>>()
+            .Should().BeOfType<NullNavigationPopulator<Ticket>>();
     }
 
     /// <summary>
@@ -50,7 +80,7 @@ public sealed class WebHostRegistrationSnapshotTests
     /// host's own folder, so its appsettings apply) and the application name (otherwise the test
     /// assembly, being the process entry assembly, would be scanned for MVC application parts).
     /// </remarks>
-    private static string CaptureHostRegistrations()
+    private static (string Text, IServiceCollection Services) CaptureHostRegistrations()
     {
         var entryPoint = Assembly.Load(new AssemblyName(HostAssemblyName)).EntryPoint
             ?? throw new InvalidOperationException($"{HostAssemblyName} has no entry point.");
@@ -81,8 +111,10 @@ public sealed class WebHostRegistrationSnapshotTests
             capture.Armed = false;
         }
 
-        return capture.Text ?? throw new InvalidOperationException(
-            $"{HostAssemblyName} returned without building a host, so no registration graph was captured.");
+        return capture.Text is { } text && capture.Services is { } captured
+            ? (text, captured)
+            : throw new InvalidOperationException(
+                $"{HostAssemblyName} returned without building a host, so no registration graph was captured.");
     }
 
     private static void AssertGolden(string actual, string name, [CallerFilePath] string callerPath = "")
@@ -119,6 +151,8 @@ public sealed class WebHostRegistrationSnapshotTests
         public bool Armed { get => _armed.Value; set => _armed.Value = value; }
 
         public string? Text { get; private set; }
+
+        public IServiceCollection? Services { get; private set; }
 
         public void OnNext(DiagnosticListener value)
         {
@@ -176,6 +210,15 @@ public sealed class WebHostRegistrationSnapshotTests
                 .Where(line => line.Contains("MMCA.", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal)
                 .Select(line => line + "\n"));
+
+            // A copy: the host's own collection is made read-only once Build() goes on.
+            IServiceCollection copy = new ServiceCollection();
+            foreach (var descriptor in services)
+            {
+                copy.Add(descriptor);
+            }
+
+            Services = copy;
 
             // Abandons the build: the entry point unwinds out of Build() before anything runs.
             throw new OperationCanceledException(CapturedMessage);

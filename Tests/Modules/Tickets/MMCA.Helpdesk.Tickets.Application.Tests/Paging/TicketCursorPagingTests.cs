@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using MMCA.Common.Application.Interfaces.Infrastructure.Persistence;
 using MMCA.Common.Application.Interfaces.Mapping;
+using MMCA.Common.Application.Interfaces.Navigation;
 using MMCA.Common.Application.Services.Navigation;
 using MMCA.Common.Application.Services.Query;
 using MMCA.Common.Domain.Interfaces;
@@ -67,6 +68,10 @@ public sealed class TicketCursorPagingTests
         services.AddSingleton(unitOfWork.Object);
         services.AddSingleton(Mock.Of<INavigationMetadataProvider>());
         services.AddSingleton(Mock.Of<IEntityQueryPipeline>());
+
+        // The host's AddApplication supplies the populator: the open-generic null default the module
+        // relies on, since it registers none of its own.
+        services.AddScoped(typeof(INavigationPopulator<>), typeof(NullNavigationPopulator<>));
         services.AddModuleTicketsApplication();
         return services.BuildServiceProvider();
     }
