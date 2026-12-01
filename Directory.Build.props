@@ -63,17 +63,6 @@
              Condition="'$(MSBuildProjectName)' != 'MMCA.Helpdesk.Tickets.Shared'" />
   </ItemGroup>
 
-  <!-- Contracts convention: any *.Contracts project auto-compiles Protos\**\*.proto (server + client) -->
-  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Contracts'))">
-    <PackageReference Include="Grpc.Tools">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Google.Protobuf" />
-    <PackageReference Include="Grpc.Net.ClientFactory" />
-    <Protobuf Include="Protos\**\*.proto" GrpcServices="Both" />
-  </ItemGroup>
-
   <!-- OpenAPI for extracted service hosts (added in the extraction phase) -->
   <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Service'))">
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
