@@ -57,6 +57,7 @@ MMCA.Common.Application.Interfaces.Events.IEventUpcasterRegistry [Singleton] typ
 MMCA.Common.Application.Interfaces.Events.IIntegrationEventHandler<MMCA.Helpdesk.Tickets.Shared.Tickets.IntegrationEvents.TicketOpenedIntegrationEvent> [Singleton] type MMCA.Common.Application.Webhooks.Delivery.WebhookFanOutHandler<MMCA.Helpdesk.Tickets.Shared.Tickets.IntegrationEvents.TicketOpenedIntegrationEvent>
 MMCA.Common.Application.Interfaces.Events.IIntegrationEventHandler<MMCA.Helpdesk.Tickets.Shared.Tickets.IntegrationEvents.TicketOpenedIntegrationEvent> [Singleton] type MMCA.Helpdesk.Tickets.Application.Tickets.IntegrationEventHandlers.TicketOpenedHandler
 MMCA.Common.Application.Interfaces.IAuditTrailReader [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailReader
+MMCA.Common.Application.Interfaces.IAuditTrailWriter [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailWriter
 MMCA.Common.Application.Interfaces.ICacheService [Singleton] factory
 MMCA.Common.Application.Interfaces.ICorrelationContext [Scoped] type MMCA.Common.Infrastructure.Context.CorrelationContext
 MMCA.Common.Application.Interfaces.ICounterStore [Singleton] factory
