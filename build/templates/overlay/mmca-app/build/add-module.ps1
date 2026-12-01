@@ -787,7 +787,7 @@ Add-AfterAnchor `
     -Insert @("typeof(${Name}Module).Assembly,") `
     -AlreadyApplied ([regex]::Escape("typeof(${Name}Module).Assembly,")) `
     -Description "Program.cs adds ${Name}Module's assembly to module discovery" `
-    -Manual "Add `"typeof(${Name}Module).Assembly,`" to the assembly list passed to DiscoverAndRegister in $webHostName/Program.cs."
+    -Manual "Add `"typeof(${Name}Module).Assembly,`" to the assembly list passed to AddModuleHost in $webHostName/Program.cs."
 
 # The second registration the host owns: the module's error-code translations reach the edge
 # localizer, which is what turns a domain error code into a localized ProblemDetails message.
