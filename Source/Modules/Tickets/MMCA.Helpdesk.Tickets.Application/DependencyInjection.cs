@@ -2,8 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MMCA.Common.Application;
 using MMCA.Common.Application.Interfaces.Mapping;
-using MMCA.Common.Application.Interfaces.Navigation;
-using MMCA.Common.Application.Services.Navigation;
 using MMCA.Common.Application.Services.Query;
 using MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Create;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
@@ -13,8 +11,7 @@ using MMCA.Helpdesk.Tickets.Shared.Tickets.IntegrationEvents;
 namespace MMCA.Helpdesk.Tickets.Application;
 
 /// <summary>
-/// Registers the Tickets module application layer: the entity query service, a navigation populator,
-/// the convention-scanned handlers, mappers, and validators, and the framework's generic write side.
+/// Registers the Tickets module application layer: the entity query service, the convention-scanned handlers, mappers, and validators, and the framework's generic write side.
 /// </summary>
 public static class DependencyInjection
 {
@@ -22,10 +19,10 @@ public static class DependencyInjection
     {
         public IServiceCollection AddModuleTicketsApplication()
         {
-            // Eager loading goes through repository includes, so a null populator suffices here
-            // (swap for a custom INavigationPopulator<Ticket> if the query service ever needs to
-            // batch-load child collections).
-            services.TryAddScoped<INavigationPopulator<Ticket>, NullNavigationPopulator<Ticket>>();
+            // No navigation populator: eager loading goes through repository includes, and the
+            // framework's AddApplication registers the open-generic null populator for every entity
+            // (register a DeclarativeNavigationPopulator<Ticket> if a navigation ever crosses a data
+            // source; startup fails naming it until one does).
             services.TryAddScoped<IEntityQueryService<Ticket, TicketDTO, TicketIdentifierType>,
                 EntityQueryService<Ticket, TicketDTO, TicketIdentifierType>>();
 

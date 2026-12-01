@@ -317,6 +317,28 @@ public class TicketCacheInvalidationTests
         public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default) =>
             Task.FromResult(_entries.TryGetValue(key, out var value) ? (T)value : default);
 
+        public Task<(bool Found, T? Value)> TryGetAsync<T>(string key, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(bool Found, T? Value)>(_entries.TryGetValue(key, out var value) ? (true, (T?)value) : (false, default));
+
+        public Task<T?> GetFromSharedStoreAsync<T>(string key, CancellationToken cancellationToken = default) =>
+            GetAsync<T>(key, cancellationToken);
+
+        public async Task<T> GetOrCreateAsync<T>(
+            string key,
+            Func<CancellationToken, Task<T>> factory,
+            TimeSpan? expiration = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (_entries.TryGetValue(key, out var cached))
+            {
+                return (T)cached;
+            }
+
+            T created = await factory(cancellationToken);
+            await SetAsync(key, created, expiration, cancellationToken);
+            return created;
+        }
+
         public Task SetAsync<T>(
             string key,
             T value,

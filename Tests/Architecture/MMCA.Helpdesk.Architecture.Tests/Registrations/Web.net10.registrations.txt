@@ -1,9 +1,11 @@
 FluentValidation.IValidator<MMCA.Common.Application.UseCases.Crud.UpdateEntityCommand<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketUpdateRequest, System.Int32>> [Transient] type MMCA.Common.Application.Validation.CommandRequestValidator<MMCA.Common.Application.UseCases.Crud.UpdateEntityCommand<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketUpdateRequest, System.Int32>, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketUpdateRequest>
+FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.ChangePasswordRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.ChangePasswordRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.ConfirmEmailRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.ConfirmEmailRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.ForgotPasswordRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.ForgotPasswordRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.LoginRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.LoginRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.RedeemSignInLinkRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.RedeemSignInLinkRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.RefreshTokenRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.RefreshTokenRequestValidator
+FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.RegisterRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.RegisterRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.ResetPasswordRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SendEmailConfirmationRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SendSignInLinkRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator
@@ -31,11 +33,13 @@ MMCA.Common.Application.Auth.IRefreshSessionStore [Scoped] type MMCA.Common.Infr
 MMCA.Common.Application.Auth.Passkeys.IPasskeyCredentialStore [Scoped] type MMCA.Common.Infrastructure.Persistence.Auth.EFPasskeyCredentialStore
 MMCA.Common.Application.Auth.Sessions.IAuthSessionIssuer [Scoped] type MMCA.Common.Application.Auth.Sessions.AuthSessionIssuer
 MMCA.Common.Application.Auth.SoftDeletedUsers.ISoftDeletedUserMarkerWriter [Scoped] factory
+MMCA.Common.Application.Auth.Validation.ChangePasswordRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ChangePasswordRequestValidator
 MMCA.Common.Application.Auth.Validation.ConfirmEmailRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ConfirmEmailRequestValidator
 MMCA.Common.Application.Auth.Validation.ForgotPasswordRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ForgotPasswordRequestValidator
 MMCA.Common.Application.Auth.Validation.LoginRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.LoginRequestValidator
 MMCA.Common.Application.Auth.Validation.RedeemSignInLinkRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.RedeemSignInLinkRequestValidator
 MMCA.Common.Application.Auth.Validation.RefreshTokenRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.RefreshTokenRequestValidator
+MMCA.Common.Application.Auth.Validation.RegisterRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.RegisterRequestValidator
 MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator
 MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator
 MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator
@@ -55,6 +59,7 @@ MMCA.Common.Application.Interfaces.Events.IIntegrationEventHandler<MMCA.Helpdesk
 MMCA.Common.Application.Interfaces.IAuditTrailReader [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailReader
 MMCA.Common.Application.Interfaces.ICacheService [Singleton] factory
 MMCA.Common.Application.Interfaces.ICorrelationContext [Scoped] type MMCA.Common.Infrastructure.Context.CorrelationContext
+MMCA.Common.Application.Interfaces.ICounterStore [Singleton] factory
 MMCA.Common.Application.Interfaces.IDistributedLock [Singleton] factory
 MMCA.Common.Application.Interfaces.IScheduledJob [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob
 MMCA.Common.Application.Interfaces.ITenantContext [Scoped] type MMCA.Common.Infrastructure.Context.TenantContext
@@ -82,7 +87,7 @@ MMCA.Common.Application.Interfaces.Mapping.IEntityDTOProjector<MMCA.Helpdesk.Tic
 MMCA.Common.Application.Interfaces.Mapping.IEntityQueryService<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketDTO, System.Int32> [Scoped] type MMCA.Common.Application.Services.Query.EntityQueryService<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketDTO, System.Int32>
 MMCA.Common.Application.Interfaces.Mapping.IEntityRequestMapper<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Create.TicketCreateRequest, System.Int32> [Scoped] forward MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Create.TicketCreateRequestMapper
 MMCA.Common.Application.Interfaces.Mapping.IEntityUpdateApplier<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket, MMCA.Helpdesk.Tickets.Shared.Tickets.TicketUpdateRequest, System.Int32> [Scoped] forward MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Update.TicketUpdateApplier
-MMCA.Common.Application.Interfaces.Navigation.INavigationPopulator<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket> [Scoped] type MMCA.Common.Application.Services.Navigation.NullNavigationPopulator<MMCA.Helpdesk.Tickets.Domain.Tickets.Ticket>
+MMCA.Common.Application.Interfaces.Navigation.INavigationPopulator<> [Scoped] type MMCA.Common.Application.Services.Navigation.NullNavigationPopulator<>
 MMCA.Common.Application.InternalCommands.IInternalCommandAdministration [Scoped] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Administration.InternalCommandAdministration
 MMCA.Common.Application.InternalCommands.IInternalCommandScheduler [Scoped] type MMCA.Common.Infrastructure.Persistence.InternalCommands.InternalCommandScheduler
 MMCA.Common.Application.Messaging.IMessageBus [Scoped] type MMCA.Common.Infrastructure.Messaging.InProcessMessageBus
@@ -171,6 +176,7 @@ Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrast
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Messaging.Consumers.EventUpcasterStartupValidator
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Administration.InternalCommandCleanupService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandProcessor
+Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.Navigation.NavigationPopulatorStartupValidator
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.Outbox.Administration.OutboxDisabledNoticeService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Scheduling.ScheduledJobRunner
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Webhooks.InsecureWebhookTargetsNoticeService
