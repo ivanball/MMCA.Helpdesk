@@ -80,7 +80,9 @@ jobs:
         with:
           persist-credentials: false
           path: MMCA.Helpdesk
-          fetch-depth: 0
+          # Shallow (the default depth 1): nothing in this job reads git history. Measured on main
+          # run 46883705449, the full-history checkouts here took 5 s and 4 s against 1 s for the
+          # shallow one in the canary job, all on the critical path of the required check.
 
       # Coordinated-break support (mirror of MMCA.Common's consumer-canary resolution): a breaking
       # framework change and this repo's adaptation must build as a PAIR, or the two main-pinned
@@ -111,7 +113,8 @@ jobs:
           repository: ivanball/MMCA.Common
           ref: ${{ steps.common-ref.outputs.ref }}
           path: MMCA.Common
-          fetch-depth: 0 # MinVer needs full history
+          # Shallow: MMCA.Common no longer uses MinVer (a non-release build carries the 0.0.0-dev
+          # placeholder from its Directory.Build.props), so its build reads no git history.
           # Public repo builds with the default token; if MMCA.Common is private, set a
           # COMMON_SOURCE_PAT secret with contents:read on it.
           token: ${{ secrets.COMMON_SOURCE_PAT || github.token }}
