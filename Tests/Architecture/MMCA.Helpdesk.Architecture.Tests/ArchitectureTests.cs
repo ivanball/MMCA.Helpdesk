@@ -113,6 +113,10 @@ public sealed class MicroserviceExtractionTests : MicroserviceExtractionTestsBas
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
+// The marking fact (a string property named like an email, phone, address or person's name carries
+// [Pii]) finds 0 members on the measured seed: no module string property is named like personal data
+// (people are referenced by int user ids). MinimumPersonalDataMembers therefore stays at the base
+// default of 0, which is the measured count; raise it with the first personal-data member a module adds.
 public sealed class PiiConventionTests : PiiConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
@@ -120,11 +124,15 @@ public sealed class PiiConventionTests : PiiConventionTestsBase
 
 // Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
 // Secret, Token, Salt, Password) carries [Sensitive] or [Pii], so the trail records the redaction
-// placeholder instead of the value. Vacuous today (no audited Tickets property is named like a secret),
-// and that is the state the gate defends.
+// placeholder instead of the value. No audited Tickets property is named like a secret, and that is
+// the state the gate defends; the floor below keeps it from passing without reading anything.
 public sealed class AuditedSecretConventionTests : AuditedSecretConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+
+    // Measured: the aggregate root Ticket is the one IAuditedEntity, and it survives every scaffold
+    // shape, so the floor needs no template region.
+    protected override int MinimumAuditedEntities => 1;
 }
 
 public sealed class SliceCohesionTests : SliceCohesionTestsBase
@@ -266,4 +274,23 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // scans Application *Service classes and deliberately fails when it finds none (anti-vacuity guard).
 // This seed's Application layer is handlers-only. Subclass it (ceiling 7, matching ADC) as soon as the
 // first Application *Service appears. DataResidency/BrandColorToken/FormsConvention stay N/A for
-// reduced-scope reasons (single-region, no branded CSS, MudForm-less).
+// reduced-scope reasons (single-region, no branded CSS, MudForm-less). The other bases this seed does
+// not subclass, one reason each (the adopted ones live in the Governance, Layering, Tenancy, Tickets
+// and Ui folders):
+// - CloudVendorIsolationTestsBase: framework-only. ADR-134 scopes it, with EnforceCloudVendorBoundary,
+//   to MMCA.Common's core packages; an app's core layers are already barred from the broker SDKs by
+//   the Shared package's buildTransitive targets and by MicroserviceExtractionTests above.
+// - ObservabilityConventionTestsBase and CostTagConventionTestsBase: both read infra/main.bicep (and
+//   infra/OPERATIONS.md) as embedded resources, and this seed ships no infra/ folder. Subclass them
+//   with the first deployment template.
+// - MessageBusBackpressureTestsBase: it checks each extracted service's MessageBus section, and this
+//   seed is one host on the in-process bus with no MessageBus section. Subclass it when Tickets is
+//   extracted onto a broker.
+// - HandlerTestCoverageTestsBase: fails today, because the child and status command handlers are named
+//   in no test source file. Write those handler tests first, then subclass it with an empty allow-list.
+// - UIArchitectureConventionTestsBase: fails today. Both pages keep their logic in inline @code blocks
+//   longer than its 120-line cap and there is no .razor.cs for its floor; adopting means moving both
+//   blocks into code-behind partials, which also moves their template regions and stage.ps1 anchors.
+// - LifetimeTokenConventionTestsBase: no component owns a CancellationTokenSource and there is no
+//   .razor.cs, so its code-behind floor could only pass at 0 (vacuously). Subclass it with the
+//   code-behind split above.
