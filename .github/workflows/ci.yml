@@ -10,6 +10,21 @@ on:
 # SOURCE (its committed local.props sets UseLocalMMCA=true and points at ../MMCA.Common/Source), so
 # CI checks out MMCA.Common as a sibling and needs no GitHub Packages token. The full test run
 # (domain + architecture) needs no database and runs headless; the Aspire round-trip is not run here.
+
+# Least privilege for GITHUB_TOKEN. Nothing in this workflow writes to the repo: no job comments on
+# a PR, publishes a package or pushes a ref, so no job widens this. Every checkout also passes
+# persist-credentials: false, so the token is never left in .git/config for a later step (or for
+# anything a compromised analyzer, test or tool could read).
+permissions:
+  contents: read
+
+# Supersede an older still-running check set when a PR is pushed again; a stale PR run's result is
+# never actionable. A push to main gets a group of its own (the run id), so every merged commit
+# keeps its run: a shared group would let a newer push replace a still-pending older one.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Path classifier for the heavy advisory jobs below. The two gates above it run unconditionally:
   # build-and-test is the required check and template-smoke is cheap enough to always run. This job
@@ -20,8 +35,9 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Classify changed paths
@@ -60,8 +76,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout MMCA.Helpdesk (this PR)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           path: MMCA.Helpdesk
           fetch-depth: 0
 
@@ -71,9 +88,16 @@ jobs:
       # framework branch; this step then builds against that branch. No match means main.
       - name: Resolve MMCA.Common ref (same-name branch, else main)
         id: common-ref
+        # HEAD_REF reaches the script through env, never through a template substitution:
+        # github.head_ref is the PR author's branch name, git ref rules permit a single quote, and a
+        # template value is pasted in before the shell parses the line, so a branch named
+        # a'$(...)'b would otherwise break out of the assignment and run as code.
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          set -euo pipefail
           ref=main
-          head='${{ github.head_ref }}'
+          head="${HEAD_REF:-}"
           if [ -n "$head" ] && git ls-remote --exit-code --heads https://github.com/ivanball/MMCA.Common.git "$head" >/dev/null 2>&1; then
             ref="$head"
           fi
@@ -81,8 +105,9 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       - name: Checkout MMCA.Common (source companion)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           repository: ivanball/MMCA.Common
           ref: ${{ steps.common-ref.outputs.ref }}
           path: MMCA.Common
@@ -91,7 +116,7 @@ jobs:
           # COMMON_SOURCE_PAT secret with contents:read on it.
           token: ${{ secrets.COMMON_SOURCE_PAT || github.token }}
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           # global.json pins the .NET 11 SDK: this repo builds MMCA.Common from source, which targets
           # net10.0 and net11.0. The 10.0 line is installed too: the app itself targets net10.0 and runs
@@ -101,17 +126,12 @@ jobs:
             11.0.x
 
       # Aspire 17 builds a C# AppHost against the matching Aspire CLI bundle (ASPIRE013, which cannot
-      # be suppressed), and the solution build includes the AppHost. Same version as the Aspire.*
-      # pins in Directory.Packages.props; bump this with them. --skip-path plus the explicit
-      # GITHUB_PATH line keeps the installer from editing shell profiles on the runner.
-      - name: Install Aspire CLI 17.0.0
-        env:
-          ASPIRE_CLI_VERSION: 17.0.0
-        run: |
-          set -euo pipefail
-          curl -fsSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --install-path "$HOME/.aspire/bin" --skip-path
-          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
-          "$HOME/.aspire/bin/aspire" --version
+      # be suppressed), and the solution build includes the AppHost. MMCA.Common's composite action
+      # downloads the release archive and verifies its SHA-512 before installing (no remote script
+      # piped to bash); its default version matches the Aspire.* pins in Directory.Packages.props.
+      # When those pins move off the action's default, pass `version` and `sha512` here.
+      - name: Install Aspire CLI
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@4db22bb4a30edf67c07d0e340fce56d97de72f4b # v1.326.0
 
       - name: Build (against MMCA.Common source)
         working-directory: MMCA.Helpdesk
@@ -164,9 +184,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           # global.json pins the .NET 11 SDK: this repo builds MMCA.Common from source, which targets
           # net10.0 and net11.0. The 10.0 line is installed too: the app itself targets net10.0 and runs
@@ -176,15 +198,9 @@ jobs:
             11.0.x
 
       # The generated apps that keep the AppHost build it, which needs the Aspire CLI bundle
-      # (ASPIRE013). Same version as the Aspire.* pins in Directory.Packages.props.
-      - name: Install Aspire CLI 17.0.0
-        env:
-          ASPIRE_CLI_VERSION: 17.0.0
-        run: |
-          set -euo pipefail
-          curl -fsSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --install-path "$HOME/.aspire/bin" --skip-path
-          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
-          "$HOME/.aspire/bin/aspire" --version
+      # (ASPIRE013). Hash-verified install; see the build-and-test step of the same name.
+      - name: Install Aspire CLI
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@4db22bb4a30edf67c07d0e340fce56d97de72f4b # v1.326.0
 
       # No MMCA.Common checkout on purpose: generated apps restore the pinned MMCA.Common.* release
       # from nuget.org with no token and no extra feed, and that is exactly the path being proven.
@@ -227,9 +243,11 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           # global.json pins the .NET 11 SDK: this repo builds MMCA.Common from source, which targets
           # net10.0 and net11.0. The 10.0 line is installed too: the app itself targets net10.0 and runs
@@ -250,15 +268,9 @@ jobs:
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       # The postgresql scaffold keeps its AppHost, and building it needs the Aspire CLI bundle
-      # (ASPIRE013). Same version as the Aspire.* pins in Directory.Packages.props.
-      - name: Install Aspire CLI 17.0.0
-        env:
-          ASPIRE_CLI_VERSION: 17.0.0
-        run: |
-          set -euo pipefail
-          curl -fsSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --install-path "$HOME/.aspire/bin" --skip-path
-          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
-          "$HOME/.aspire/bin/aspire" --version
+      # (ASPIRE013). Hash-verified install; see the build-and-test step of the same name.
+      - name: Install Aspire CLI
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@4db22bb4a30edf67c07d0e340fce56d97de72f4b # v1.326.0
 
       # No MMCA.Common checkout, for the same reason template-smoke has none: the generated app
       # restores the pinned MMCA.Common.* release from nuget.org, and that package-mode build is
