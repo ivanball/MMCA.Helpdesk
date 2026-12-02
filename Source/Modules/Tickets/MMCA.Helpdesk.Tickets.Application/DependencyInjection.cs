@@ -36,7 +36,7 @@ public static class DependencyInjection
             // create mapper.
             //
             // The module keeps the create verb for itself: CreateTicketHandler publishes
-            // TicketOpenedIntegrationEvent after the commit.
+            // TicketOpenedIntegrationEvent inside the create's transaction, dispatched after the commit.
             // template:begin child
             // The update verb too: TicketUpdateHandler eager-loads the children the response carries.
             // template:end child
