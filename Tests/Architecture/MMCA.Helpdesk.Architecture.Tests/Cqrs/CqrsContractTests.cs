@@ -11,4 +11,12 @@ namespace MMCA.Helpdesk.Architecture.Tests.Cqrs;
 public sealed class CqrsContractTests : CqrsContractTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+
+    /// <summary>
+    /// The scan finds 3 marked requests, all in the framework assemblies the map registers (the
+    /// module's own commands and queries declare no result-type marker), so a scaffold of any shape finds
+    /// the same 3 and the floor needs no template region. Finding fewer means the map lost an
+    /// assembly and the contract rule reads nothing.
+    /// </summary>
+    protected override int MinimumContracts => 3;
 }

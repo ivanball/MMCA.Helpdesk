@@ -113,6 +113,10 @@ public sealed class MicroserviceExtractionTests : MicroserviceExtractionTestsBas
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
+// The marking fact (a string property named like an email, phone, address or person's name carries
+// [Pii]) finds 0 members on the measured seed: no module string property is named like personal data
+// (people are referenced by int user ids). MinimumPersonalDataMembers therefore stays at the base
+// default of 0, which is the measured count; raise it with the first personal-data member a module adds.
 public sealed class PiiConventionTests : PiiConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
@@ -120,11 +124,15 @@ public sealed class PiiConventionTests : PiiConventionTestsBase
 
 // Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
 // Secret, Token, Salt, Password) carries [Sensitive] or [Pii], so the trail records the redaction
-// placeholder instead of the value. Vacuous today (no audited Tickets property is named like a secret),
-// and that is the state the gate defends.
+// placeholder instead of the value. No audited Tickets property is named like a secret, and that is
+// the state the gate defends; the floor below keeps it from passing without reading anything.
 public sealed class AuditedSecretConventionTests : AuditedSecretConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+
+    // Measured: the aggregate root Ticket is the one IAuditedEntity, and it survives every scaffold
+    // shape, so the floor needs no template region.
+    protected override int MinimumAuditedEntities => 1;
 }
 
 public sealed class SliceCohesionTests : SliceCohesionTestsBase
@@ -278,11 +286,6 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - MessageBusBackpressureTestsBase: it checks each extracted service's MessageBus section, and this
 //   seed is one host on the in-process bus with no MessageBus section. Subclass it when Tickets is
 //   extracted onto a broker.
-// - ErrorCatalogTestsBase: the catalog is prefixed by aggregate, and on the pinned framework the IL
-//   scan sees only codes built through the Error factories, not those handed to CommonInvariants. The
-//   one such site sits in a template region a --flat scaffold drops, so a generated app would find no
-//   code and fail the floor. Subclass it (AllowedCodePrefixes = the aggregate name) once the framework
-//   scan reads the CommonInvariants codes.
 // - HandlerTestCoverageTestsBase: fails today, because the child and status command handlers are named
 //   in no test source file. Write those handler tests first, then subclass it with an empty allow-list.
 // - UIArchitectureConventionTestsBase: fails today. Both pages keep their logic in inline @code blocks
