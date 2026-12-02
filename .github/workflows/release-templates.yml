@@ -11,24 +11,76 @@ name: Release templates
 # ADR-016 lockstep-versioning contract and ship from the MMCA.Common repo under its own trusted
 # publishing policy. This one ships from MMCA.Helpdesk on its own cadence, and pins the framework
 # version as a template parameter instead.
+#
+# Two stages, mirroring MMCA.Common's release.yml. `pack` holds `contents: read` only and does
+# everything that runs repository or package code: the tag checks, the smoke (generate, restore,
+# build, test), stage and pack. It hands the .nupkg to `publish` as a workflow artifact. `publish`
+# alone holds `id-token: write` and the `release` environment, and runs no repository code at all:
+# no checkout, no restore, no build. So no build-time dependency ever executes in a job that can
+# mint the nuget.org trusted-publishing key. A workflow_dispatch run is a dry run: it packs a
+# 0.0.0-dev version and the publish job is skipped.
 
 on:
   push:
     tags: [ 'templates-v*' ]
   workflow_dispatch:
 
+# Least privilege for GITHUB_TOKEN; the publish job widens it for itself only.
 permissions:
   contents: read
-  id-token: write   # required for nuget.org trusted publishing (keyless OIDC)
 
 jobs:
-  release:
+  pack:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the ancestry step below proves the tagged commit is on main
 
-      - uses: actions/setup-dotnet@v6
+      # The tag name reaches the script through env, never through a template substitution, and is
+      # checked against the exact release shape before anything uses it. A tag is a ref pushed
+      # outside the branch-protection PR flow, so its name is untrusted input.
+      - name: Resolve version from tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then
+            if ! [[ "$REF_NAME" =~ ^templates-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag '$REF_NAME' is not templates-vX.Y.Z; refusing to pack."
+              exit 1
+            fi
+            VERSION="${REF_NAME#templates-v}"
+          else
+            VERSION="0.0.0-dev.${RUN_NUMBER}"   # workflow_dispatch dry run, never published
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Packing MMCA.Templates $VERSION"
+
+      # A templates-v* tag is pushed directly, outside the branch-protection PR flow, and this
+      # workflow re-runs only the smoke. So refuse to publish unless the tagged commit is reachable
+      # from origin/main: that is what makes the checks which ran on the merged PR (build-and-test,
+      # the architecture suite, the PostgreSQL canary) the checks that really covered this tree.
+      # Pairs with the `release` environment protection rule on the publish job.
+      - name: Assert the tagged commit is on merged main
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::Tagged commit $GITHUB_SHA is not reachable from origin/main; refusing to publish. Tag a commit that landed on main through a PR."
+            exit 1
+          fi
+          echo "Tagged commit $GITHUB_SHA is an ancestor of origin/main."
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           # global.json pins the .NET 11 SDK: this repo builds MMCA.Common from source, which targets
           # net10.0 and net11.0. The 10.0 line is installed too: the app itself targets net10.0 and runs
@@ -37,26 +89,12 @@ jobs:
             10.0.x
             11.0.x
 
-      - name: Resolve version from tag
-        id: version
-        run: |
-          VERSION="${GITHUB_REF_NAME#templates-v}"
-          if [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
-            VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"   # workflow_dispatch, not a tag
-          fi
-          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Publishing MMCA.Templates $VERSION"
-
       # The smoke builds generated apps that keep the AppHost, which needs the Aspire CLI bundle
-      # (ASPIRE013). Same version as the Aspire.* pins in Directory.Packages.props.
-      - name: Install Aspire CLI 17.0.0
-        env:
-          ASPIRE_CLI_VERSION: 17.0.0
-        run: |
-          set -euo pipefail
-          curl -fsSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --install-path "$HOME/.aspire/bin" --skip-path
-          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
-          "$HOME/.aspire/bin/aspire" --version
+      # (ASPIRE013). MMCA.Common's composite action downloads the release archive and verifies its
+      # SHA-512 before installing; its default version matches the Aspire.* pins in
+      # Directory.Packages.props.
+      - name: Install Aspire CLI
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@2f40775d1815bb2f4e5b81954940d1a1b82f0c25 # v1.329.0
 
       # The gate, not a formality: it generates three solutions, builds them in package mode against
       # the released MMCA.Common, runs their tests, and fails on any residual seed token. A template
@@ -65,22 +103,60 @@ jobs:
         run: pwsh build/templates/smoke.ps1
 
       - name: Pack
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
+          set -euo pipefail
           pwsh build/templates/stage.ps1 -Clean
-          dotnet pack build/templates/MMCA.Templates.csproj -o ./nupkgs \
-            -p:PackageVersion=${{ steps.version.outputs.VERSION }}
+          dotnet pack build/templates/MMCA.Templates.csproj -o ./nupkgs -p:PackageVersion="$VERSION"
+
+      # The hand-off to `publish`, which pushes exactly these bytes. Uploaded last, so only a pack
+      # that passed every gate above is ever handed on.
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nupkgs
+          path: ./nupkgs
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    # Tags only: a workflow_dispatch dry run never reaches nuget.org. The owner guard keeps a fork
+    # from attempting an OIDC exchange it can never satisfy.
+    if: github.ref_type == 'tag' && github.repository_owner == 'ivanball'
+    runs-on: ubuntu-latest
+    # Download and one push; no restore, build or test runs here.
+    timeout-minutes: 10
+    # Deployment gate for an IRREVERSIBLE action: a nuget.org version can never be withdrawn, so the
+    # push waits on the `release` environment's protection rules (required reviewer), configured in
+    # repo settings.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # OIDC token for nuget.org trusted publishing (keyless)
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nupkgs
+          path: ./nupkgs
+
+      # Installs the CLI that runs `dotnet nuget push`. Nothing is checked out in this job, so no
+      # global.json, nuget.config or MSBuild file of the repository is read.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
 
       # Auth is trusted publishing, not a stored API key: this job's OIDC token is exchanged for a
       # key that lives one hour, so there is no long-lived secret to leak or rotate. Request it
-      # immediately before the push: it expires in an hour and is single-use. The owner guard keeps
-      # a fork from attempting an exchange it can never satisfy.
+      # immediately before the push: it expires in an hour and is single-use.
       - name: NuGet login (OIDC to short-lived key)
-        if: startsWith(github.ref, 'refs/tags/') && github.repository_owner == 'ivanball'
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         id: nuget-login
         with:
           user: ivanball # nuget.org profile name, not an email; public, so not a secret
 
       - name: Push to nuget.org
-        if: startsWith(github.ref, 'refs/tags/') && github.repository_owner == 'ivanball'
-        run: dotnet nuget push ./nupkgs/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push ./nupkgs/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key "$NUGET_API_KEY" --skip-duplicate
