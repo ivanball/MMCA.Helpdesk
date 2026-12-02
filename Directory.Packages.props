@@ -33,7 +33,7 @@
     <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
     <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- Same version as MMCA.Common pins (2.5.3, which requires Microsoft.Testing.Platform 2.5.3 or later). No Helpdesk project references it, so the template does not ship it. -->
     <PackageVersion Include="Microsoft.Testing.Extensions.Retry" Version="2.5.3" />
@@ -41,7 +41,7 @@
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
     <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.14.0" />
-    <PackageVersion Include="Microsoft.Playwright" Version="1.65.1" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <!-- Aspire. Every comment about the orchestration project lives INSIDE its region, so a solution
          generated without one is not handed prose about a project it does not have. -->
