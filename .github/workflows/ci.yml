@@ -137,9 +137,15 @@ jobs:
         working-directory: MMCA.Helpdesk
         run: dotnet build MMCA.Helpdesk.slnx -c Release
 
+      # --minimum-expected-tests is a SOLUTION-WIDE floor (dotnet test aggregates it across every test
+      # app). 235 is about 95 percent of the 248 tests measured on main run 46883705449 (Domain 27,
+      # Application 30, UI.Web 2, Architecture 189), rounded down to a multiple of 5. A test project
+      # that discovers zero tests already fails through MTP exit 8; this floor is what catches a
+      # project dropped from the solution or a partial discovery loss. RATCHET up as the suite grows.
+      # Generated apps keep their own overlay floor of 1: a fresh scaffold has few tests.
       - name: Test (domain + architecture, no DB)
         working-directory: MMCA.Helpdesk
-        run: dotnet test --solution MMCA.Helpdesk.slnx -c Release --no-build --minimum-expected-tests 1
+        run: dotnet test --solution MMCA.Helpdesk.slnx -c Release --no-build --minimum-expected-tests 235
 
       # Same tool version as the Microsoft.EntityFrameworkCore.Design pin in Directory.Packages.props:
       # the tool must not be older than the EF Core runtime it loads. Bump the two together.
