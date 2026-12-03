@@ -48,6 +48,19 @@ public sealed class TicketStatusColumnTests
         converter.ConvertFromProvider("InProgress").Should().Be(TicketLifecycle.InProgress);
     }
 
+    [Fact]
+    public void Status_UnknownStoredName_ThrowsNamingTheValue()
+    {
+        var converter = StatusProperty().GetValueConverter()!;
+
+        // A name no member declares can only reach the column from outside EF (a manual script, a
+        // member removed after rows were written). The read fails there, naming the value, rather
+        // than loading a ticket whose status is a null member.
+        var read = () => converter.ConvertFromProvider("Escalated");
+
+        read.Should().Throw<InvalidOperationException>().WithMessage("*Escalated*");
+    }
+
     private IProperty StatusProperty() =>
         _model.FindEntityType(typeof(Ticket))!.FindProperty(nameof(Ticket.Status))!;
 
