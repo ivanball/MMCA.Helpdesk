@@ -238,6 +238,7 @@ Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Aspire.Health.HealthRe
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Aspire.Integrations.HostIntegrationTripwireOptions> [Singleton] type MMCA.Common.Aspire.Integrations.HostIntegrationTripwire
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Auth.JwksSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Auth.JwksSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings>
+Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions> [Singleton] type MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptionsValidator
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Caching.CacheSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Caching.CacheSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Configuration.CloudAdapterTripwireOptions> [Singleton] type MMCA.Common.Infrastructure.Configuration.CloudAdapterTripwire
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings>
