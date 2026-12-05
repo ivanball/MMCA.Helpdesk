@@ -84,6 +84,21 @@ jobs:
           # run 46883705449, the full-history checkouts here took 5 s and 4 s against 1 s for the
           # shallow one in the canary job, all on the critical path of the required check.
 
+      # Workflow lint, shared with MMCA.Common, MMCA.ADC and MMCA.Store through one composite action
+      # (rules and rationale in its script header): every uses: SHA-pinned, no GitHub expression in a
+      # run body, every checkout with explicit persist-credentials. Run twice: once over this repo's
+      # own workflows, once over the template overlay's, because the overlay ci.yml becomes every
+      # generated app's workflow and the first pass does not look under build/.
+      - name: Lint workflows
+        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@89f79fc8e8b0453fc3a573c975bd5b211b06d622 # v1.335.0
+        with:
+          path: MMCA.Helpdesk/.github/workflows
+
+      - name: Lint template overlay workflows
+        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@89f79fc8e8b0453fc3a573c975bd5b211b06d622 # v1.335.0
+        with:
+          path: MMCA.Helpdesk/build/templates/overlay/mmca-app/.github/workflows
+
       # Coordinated-break support (mirror of MMCA.Common's consumer-canary resolution): a breaking
       # framework change and this repo's adaptation must build as a PAIR, or the two main-pinned
       # gates deadlock each other. Convention: name the adaptation branch here identically to the
