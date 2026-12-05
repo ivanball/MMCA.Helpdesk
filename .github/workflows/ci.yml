@@ -150,12 +150,18 @@ jobs:
         working-directory: MMCA.Helpdesk
         run: dotnet test --solution MMCA.Helpdesk.slnx -c Release --no-build --minimum-expected-tests 235
 
-      # Same tool version as the Microsoft.EntityFrameworkCore.Design pin in Directory.Packages.props:
-      # the tool must not be older than the EF Core runtime it loads. Bump the two together.
+      # The tool must not be older than the EF Core runtime it loads, so its version is read from the
+      # Microsoft.EntityFrameworkCore.Design pin in Directory.Packages.props rather than pinned by hand
+      # here: a hand pin drifted from the props in three repos. A missing pin fails the step.
       - name: Install EF Core tools
         run: |
           set -euo pipefail
-          dotnet tool install --global dotnet-ef --version 10.0.15
+          version=$(grep -oP -m1 '<PackageVersion Include="Microsoft\.EntityFrameworkCore\.Design" Version="\K[^"]+' MMCA.Helpdesk/Directory.Packages.props || true)
+          if [ -z "$version" ]; then
+            echo "::error::Microsoft.EntityFrameworkCore.Design pin not found in MMCA.Helpdesk/Directory.Packages.props"; exit 1
+          fi
+          echo "Installing dotnet-ef $version (Microsoft.EntityFrameworkCore.Design pin)"
+          dotnet tool install --global dotnet-ef --version "$version"
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       # Model-drift gate (mirrors MMCA.ADC and MMCA.Store): fails when the EF model changed with no
@@ -266,12 +272,18 @@ jobs:
             11.0.x
 
       # The migration is scaffolded and applied by the CLI tool, not by the build, so it has to be
-      # on PATH. Pinned to the EF version the seed's Microsoft.EntityFrameworkCore.Design pin
-      # resolves: a tool one major behind cannot read a net10.0 startup project.
+      # on PATH. Its version is read from the seed's Microsoft.EntityFrameworkCore.Design pin, which
+      # the generated app inherits: a tool one major behind cannot read a net10.0 startup project, and
+      # a hand pin here drifted from the props before.
       - name: PostgreSQL canary - install dotnet-ef
         run: |
           set -euo pipefail
-          dotnet tool install --global dotnet-ef --version 10.0.11
+          version=$(grep -oP -m1 '<PackageVersion Include="Microsoft\.EntityFrameworkCore\.Design" Version="\K[^"]+' Directory.Packages.props || true)
+          if [ -z "$version" ]; then
+            echo "::error::Microsoft.EntityFrameworkCore.Design pin not found in Directory.Packages.props"; exit 1
+          fi
+          echo "Installing dotnet-ef $version (Microsoft.EntityFrameworkCore.Design pin)"
+          dotnet tool install --global dotnet-ef --version "$version"
           # Global tools land here, and whether the runner already has it on PATH depends on the
           # setup-dotnet version. Adding it unconditionally is idempotent and one line.
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
