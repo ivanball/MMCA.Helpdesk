@@ -26,6 +26,7 @@ MMCA.Common.API.Idempotency.IdempotencyFilter [Scoped] type MMCA.Common.API.Idem
 MMCA.Common.API.Localization.ErrorResourceSource [Singleton] factory
 MMCA.Common.API.Localization.ErrorResourceSource [Singleton] factory
 MMCA.Common.API.Localization.IErrorLocalizer [Singleton] type MMCA.Common.API.Localization.ErrorLocalizer
+MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings [Singleton] instance MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings
 MMCA.Common.Application.Auth.Administration.IUserSessionsAdministrationService [Scoped] type MMCA.Common.Application.Auth.Administration.UserSessionsAdministrationService
 MMCA.Common.Application.Auth.ILoginProtectionService [Scoped] type MMCA.Common.Infrastructure.Auth.LoginProtectionService
 MMCA.Common.Application.Auth.IPasswordResetTokenService [Scoped] type MMCA.Common.Infrastructure.Auth.PasswordResetTokenService
