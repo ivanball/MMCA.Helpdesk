@@ -7,8 +7,8 @@ namespace MMCA.Helpdesk.Tickets.API;
 
 /// <summary>
 /// Tickets module entry point discovered and registered by the framework's <c>ModuleLoader</c>.
-/// A leaf module: no dependencies, so it relies on the default <c>Dependencies</c> /
-/// <c>RequiresDependencies</c> / <c>RegisterDisabledStubs</c> from <see cref="IModule"/>.
+/// A leaf module: no dependencies, so it relies on the default <c>Dependencies</c> and
+/// <c>RequiresDependencies</c> from <see cref="IModule"/>.
 /// </summary>
 public sealed class TicketsModule : IModule
 {
