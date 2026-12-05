@@ -33,6 +33,10 @@
     <!-- The API host: WebHostRegistrationSnapshotTests runs its entry point up to builder.Build() to
          capture the composed registration graph. -->
     <ProjectReference Include="..\..\..\Source\Hosts\MMCA.Helpdesk.Web\MMCA.Helpdesk.Web.csproj" />
+    <!-- The UI host: HelpdeskArchitectureMap registers it as the module's UI layer. Both hosts copy an
+         appsettings.json into this output folder under the same name, so no test reads settings from
+         here: every settings test reads the host's own folder under Source/. -->
+    <ProjectReference Include="..\..\..\Source\Hosts\UI\MMCA.Helpdesk.UI.Web\MMCA.Helpdesk.UI.Web.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Build order only: DesignTimeFactoryHostSettingsTests loads the migrations assembly from that
