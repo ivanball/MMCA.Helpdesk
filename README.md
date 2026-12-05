@@ -101,7 +101,8 @@ This seed ships **without an Identity issuer**, so it runs issuer-less: the API 
 auth scheme and `TicketsController` is `[AllowAnonymous]`, so the endpoints are reachable with no token.
 To add real RS256/JWKS auth, add the Identity module (see
 [Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html), Phase 8),
-set `Authentication:JwtBearer:Authority`, and switch the controller back to `[Authorize]`.
+set both `Authentication:JwtBearer:Authority` and `Jwt:Audience` (the audience has no default, so a host
+with an authority and no audience refuses to start), and switch the controller back to `[Authorize]`.
 
 ## Multi-tenancy demo
 

@@ -1,6 +1,7 @@
 using MMCA.Common.API;
 using MMCA.Common.API.Authorization;
 using MMCA.Common.API.Startup;
+using MMCA.Common.API.Startup.Auth;
 using MMCA.Common.Application;
 using MMCA.Common.Application.Modules;
 using MMCA.Common.Aspire;
@@ -47,6 +48,9 @@ services.AddCommonResponseCompression();
 // authority is unset and we register a bare auth scheme to satisfy the middleware pipeline; the Tickets
 // endpoints are [AllowAnonymous] until you add Identity (GETTING-STARTED.md Phase 8) and set the
 // authority, at which point you flip the controller back to [Authorize].
+// Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
+// tokens. It has no default (ADR-004): a host with an authority and no audience fails at startup
+// rather than validating against a value nobody configured.
 // Passing the configuration and the environment lets the framework resolve RequireHttpsMetadata
 // secure-by-default: HTTPS metadata is required everywhere except Development, and an authority that
 // can only be reached over cleartext (an in-cluster internal ingress) opts out per environment with
@@ -56,7 +60,7 @@ if (!string.IsNullOrWhiteSpace(jwtAuthority))
 {
     services.AddForwardedJwtBearer(
         authority: jwtAuthority,
-        audience: builder.Configuration["Jwt:Audience"] ?? "helpdesk",
+        audience: JwtAudience.RequireConfigured(builder.Configuration[JwtAudience.ConfigKey]),
         configuration: builder.Configuration,
         environment: builder.Environment);
 }
