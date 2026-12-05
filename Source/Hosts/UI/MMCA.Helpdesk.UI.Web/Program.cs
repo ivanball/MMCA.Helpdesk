@@ -1,8 +1,10 @@
 using MMCA.Common.API.Startup;
 using MMCA.Common.Aspire;
+using MMCA.Common.Aspire.Security;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Culture;
 using MMCA.Common.UI.Theme;
+using MMCA.Common.UI.Web.Hardening;
 using MMCA.Common.UI.Web.Hosting;
 using MMCA.Common.UI.Web.Pwa;
 using MMCA.Helpdesk.UI.Web.Components;
@@ -14,8 +16,23 @@ var builder = WebApplication.CreateBuilder(args);
 // OpenTelemetry, health checks, service discovery, and HTTP resilience (MMCA.Common.Aspire).
 builder.AddServiceDefaults();
 
+// Own-host UI hardening (ADR-088), called piece by piece because this host does not take the composed
+// AddMmcaBlazorWebHost (that call also wires cookie sign-in, the same-origin API proxy and AddUIShared,
+// none of which this issuer-less seed uses). Every piece reads its own configuration section and runs
+// on the framework defaults when the section is absent:
+//   RetentionFrom + AddBoundedBlazorCircuits  the circuit ceiling (BlazorCircuitLimits): a bound on
+//       disconnected circuits kept for reconnect, and on concurrently ACTIVE ones, so a loop over the
+//       negotiate endpoint cannot pile up live render state until the process runs out of memory.
+//   AddUiRateLimiting  the edge limiter (UiRateLimiting): a per-client-IP window chained with a
+//       replica-wide concurrency ceiling, answering 429 with Retry-After.
+//   AddCommonSecurityHeaders  nosniff, frame denial, the referrer and permissions policies, HSTS
+//       outside Development, and the framework's default Blazor-compatible Content-Security-Policy
+//       (SecurityHeaders section).
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(BlazorCircuitLimitExtensions.RetentionFrom(builder.Configuration));
+builder.Services.AddBoundedBlazorCircuits();
+builder.Services.AddUiRateLimiting(builder.Configuration);
+builder.Services.AddCommonSecurityHeaders(builder.Configuration);
 
 builder.Services.AddMudServices();
 
@@ -60,10 +77,19 @@ builder.Services.AddHttpClient<HelpdeskApiClient>(client =>
 
 var app = builder.Build();
 
+// Forwarded headers FIRST: behind an ingress every request arrives from the proxy, and the rate
+// limiter below keys on the client address, so without this every visitor would share the proxy's
+// bucket. The security headers and HTTPS redirection read the forwarded scheme too.
+app.UseCommonUiForwardedHeaders();
+app.UseCommonSecurityHeaders();
+
+// Ahead of the exception handler, so a throttled request answers 429 without rendering a page.
+app.UseUiRateLimiting();
+
+// HSTS comes from the security headers above (outside Development), so there is no UseHsts here.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
 }
 
 // Set CurrentUICulture from the culture cookie / Accept-Language so SSR prerender uses the right locale.
