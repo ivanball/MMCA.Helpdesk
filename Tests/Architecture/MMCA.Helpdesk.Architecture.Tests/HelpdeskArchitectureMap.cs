@@ -24,5 +24,11 @@ internal sealed class HelpdeskArchitectureMap : ArchitectureMapBase
         Module("Tickets", Layer.Infrastructure, typeof(MMCA.Helpdesk.Tickets.Infrastructure.AssemblyReference).Assembly),
         Module("Tickets", Layer.Shared, typeof(MMCA.Helpdesk.Tickets.Shared.Tickets.TicketDTO).Assembly),
         Module("Tickets", Layer.Api, typeof(MMCA.Helpdesk.Tickets.API.Controllers.TicketsController).Assembly),
+
+        // The Blazor UI. The seed has no module UI library: the ticket pages live in the UI host, so
+        // the host assembly is the module's UI layer. Registering it is what makes the UI layering
+        // facts (no UI reference to Domain, Application or Infrastructure) and the state-management
+        // convention read real pages instead of an empty set.
+        Module("Tickets", Layer.Ui, typeof(MMCA.Helpdesk.UI.Web.Components.App).Assembly),
     ];
 }

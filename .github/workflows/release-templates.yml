@@ -94,7 +94,7 @@ jobs:
       # SHA-512 before installing; its default version matches the Aspire.* pins in
       # Directory.Packages.props.
       - name: Install Aspire CLI
-        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@0eee99be774cb80b497a3232fdeec3e28a5fa879 # v1.330.0
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@89f79fc8e8b0453fc3a573c975bd5b211b06d622 # v1.335.0
 
       # The gate, not a formality: it generates three solutions, builds them in package mode against
       # the released MMCA.Common, runs their tests, and fails on any residual seed token. A template

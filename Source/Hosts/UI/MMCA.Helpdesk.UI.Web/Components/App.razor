@@ -5,7 +5,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" />
+    @* No web-font link: the security headers' Content-Security-Policy allows styles and fonts from
+       this origin only, so a third-party font stylesheet would be refused. MudBlazor's type scale
+       falls back to Helvetica, Arial and the system sans-serif; self-host a font under wwwroot to brand it. *@
     <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
     @* The framework stylesheet carries the shared accessibility primitives this host relies on: the
        visually-hidden helper behind the live regions, the keyboard focus ring on the page heading,

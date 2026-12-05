@@ -275,8 +275,8 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // This seed's Application layer is handlers-only. Subclass it (ceiling 7, matching ADC) as soon as the
 // first Application *Service appears. DataResidency/BrandColorToken/FormsConvention stay N/A for
 // reduced-scope reasons (single-region, no branded CSS, MudForm-less). The other bases this seed does
-// not subclass, one reason each (the adopted ones live in the Governance, Layering, Tenancy, Tickets
-// and Ui folders):
+// not subclass, one reason each (the adopted ones live in the Governance, Layering, Security, Tenancy,
+// Tickets and Ui folders, and the UI host's runtime ones in MMCA.Helpdesk.UI.Web.Tests):
 // - CloudVendorIsolationTestsBase: framework-only. ADR-134 scopes it, with EnforceCloudVendorBoundary,
 //   to MMCA.Common's core packages; an app's core layers are already barred from the broker SDKs by
 //   the Shared package's buildTransitive targets and by MicroserviceExtractionTests above.
@@ -294,3 +294,33 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - LifetimeTokenConventionTestsBase: no component owns a CancellationTokenSource and there is no
 //   .razor.cs, so its code-behind floor could only pass at 0 (vacuously). Subclass it with the
 //   code-behind split above.
+// - AggregateConventionTestsBase: written for repos with no business module. This map declares one,
+//   and EntityConventionTests above applies the fuller aggregate rules to it.
+// - PermissionCoverageTestsBase: this seed has no permission catalog and grants no role anything
+//   (identity-flags spec, 2026-11-08), so audit:view and webhooks:manage deny every caller by design
+//   until Identity arrives. Subclass it with the Identity module's role grants.
+// - RouteAuthorizationTestsBase and PagePermissionRouteAuthorizationTestsBase: the UI host has no
+//   sign-in and gates no page by role or permission, so the governed set is empty and the floor of 1
+//   would fail. Subclass whichever fits with the first gated page.
+// - PublicCachedReadScopeTestsBase: no controller carries [PublicCachedReads] (every read is tenant
+//   scoped), so its floor of 1 would fail. Subclass it with the first shared-cache controller.
+// - McpToolAccessDeclarationTestsBase: no MCP tool is declared, so its floor of 1 would fail.
+// - ProtoContractTestsBase: no .proto contract ships; the module talks over HTTP and integration
+//   events, whose wire contract IntegrationEventContractTests above freezes.
+// - ProcessTimeoutConventionTestsBase: no IProcessTimeoutCommand exists, so its floor of 1 would fail.
+// - PiiInventoryTestsBase: it reconciles [Pii] members against a PRIVACY.md inventory, and this seed
+//   marks no member [Pii] (PiiConventionTests above measures 0) and ships no PRIVACY.md.
+// - ManualCaseTraitTestsBase and PageE2ECoverageTestsBase: both resolve against tiers this seed does
+//   not have (a manual test suite under Docs/, an E2E test project). Subclass each with that tier.
+// - SortableColumnConventionTestsBase: no MudDataGrid; the ticket list is a MudTable with no sortable
+//   column, so the scan would read nothing it governs.
+// - The runtime conformance bases in MMCA.Common.Testing: OpenApiContractTestsBase,
+//   ProblemDetailsContractTestsBase and ServiceInfoVersioningContractTestsBase boot the API through a
+//   database-backed IntegrationTestBase fixture, and GracefulShutdownTestsBase boots it in Production,
+//   where it initializes its database first; this test run has no database. MmcaGatewayHardening,
+//   AuthPreferences and the orchestration-to-Bicep parity base need a Gateway, the Identity
+//   endpoints and infra/ Bicep, none of which this monolith ships (the parity base goes unnamed on
+//   purpose: its type name carries the token the --no-aspire shape sweep in
+//   build/templates/smoke.ps1 requires gone from a generated app). FallbackAuthorizationTestsBase pins a UI host's fallback
+//   authorization policy, and this UI host registers no authentication at all (it calls the API
+//   server-side with no user token); subclass it when the UI gains a sign-in.

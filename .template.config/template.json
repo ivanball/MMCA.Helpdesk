@@ -100,7 +100,7 @@
       "valueSource": "name",
       "valueTransform": "toLastSegmentLower",
       "replaces": "helpdesk",
-      "description": "Lower-case short name: the Aspire resource id and the default JWT audience."
+      "description": "Lower-case short name: the Aspire resource id."
     },
     "appShortNameUpper": {
       "type": "derived",
