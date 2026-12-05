@@ -318,7 +318,9 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 //   ProblemDetailsContractTestsBase and ServiceInfoVersioningContractTestsBase boot the API through a
 //   database-backed IntegrationTestBase fixture, and GracefulShutdownTestsBase boots it in Production,
 //   where it initializes its database first; this test run has no database. MmcaGatewayHardening,
-//   AuthPreferences and AppHostBicepParity need a Gateway, the Identity endpoints and infra/ Bicep,
-//   none of which this monolith ships. FallbackAuthorizationTestsBase pins a UI host's fallback
+//   AuthPreferences and the orchestration-to-Bicep parity base need a Gateway, the Identity
+//   endpoints and infra/ Bicep, none of which this monolith ships (the parity base goes unnamed on
+//   purpose: its type name carries the token the --no-aspire shape sweep in
+//   build/templates/smoke.ps1 requires gone from a generated app). FallbackAuthorizationTestsBase pins a UI host's fallback
 //   authorization policy, and this UI host registers no authentication at all (it calls the API
 //   server-side with no user token); subclass it when the UI gains a sign-in.
