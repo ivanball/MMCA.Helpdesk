@@ -8,9 +8,10 @@ namespace MMCA.Helpdesk.Architecture.Tests.Cqrs;
 /// out of every handler.
 /// <para>
 /// <see cref="DomainEventHandlerSaveTestsBase.AllowedSavingTypes"/> is deliberately not overridden,
-/// so it keeps the base's single <c>MMCA.Common</c> entry (the framework's outbox event bus persists
-/// by design, the same entry Store and ADC carry). A module-specific entry would name this module's
-/// types and cover nothing in a module an adopter scaffolds, so the first saving handler fails here.
+/// so it stays empty: the framework's by-design writes (the outbox event buses and the process-step
+/// base) are the base's <see cref="DomainEventHandlerSaveTestsBase.FrameworkWalkExclusions"/>, applied
+/// whatever the list holds. A module-specific entry would name this module's types and cover nothing
+/// in a module an adopter scaffolds, so the first saving handler fails here.
 /// </para>
 /// </summary>
 public sealed class DomainEventHandlerSaveTests : DomainEventHandlerSaveTestsBase
