@@ -90,12 +90,12 @@ jobs:
       # own workflows, once over the template overlay's, because the overlay ci.yml becomes every
       # generated app's workflow and the first pass does not look under build/.
       - name: Lint workflows
-        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@ca6f599364dc48a298279d2284d0e74d1ba0e2e2 # v1.339.0
+        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@b9639e2b84c7da26625217fe5a14bc7411c6b5e4 # v1.340.0
         with:
           path: MMCA.Helpdesk/.github/workflows
 
       - name: Lint template overlay workflows
-        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@ca6f599364dc48a298279d2284d0e74d1ba0e2e2 # v1.339.0
+        uses: ivanball/MMCA.Common/.github/actions/lint-workflows@b9639e2b84c7da26625217fe5a14bc7411c6b5e4 # v1.340.0
         with:
           path: MMCA.Helpdesk/build/templates/overlay/mmca-app/.github/workflows
 
@@ -149,7 +149,7 @@ jobs:
       # piped to bash); its default version matches the Aspire.* pins in Directory.Packages.props.
       # When those pins move off the action's default, pass `version` and `sha512` here.
       - name: Install Aspire CLI
-        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@ca6f599364dc48a298279d2284d0e74d1ba0e2e2 # v1.339.0
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@b9639e2b84c7da26625217fe5a14bc7411c6b5e4 # v1.340.0
 
       - name: Build (against MMCA.Common source)
         working-directory: MMCA.Helpdesk
@@ -230,7 +230,7 @@ jobs:
       # The generated apps that keep the AppHost build it, which needs the Aspire CLI bundle
       # (ASPIRE013). Hash-verified install; see the build-and-test step of the same name.
       - name: Install Aspire CLI
-        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@ca6f599364dc48a298279d2284d0e74d1ba0e2e2 # v1.339.0
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@b9639e2b84c7da26625217fe5a14bc7411c6b5e4 # v1.340.0
 
       # No MMCA.Common checkout on purpose: generated apps restore the pinned MMCA.Common.* release
       # from nuget.org with no token and no extra feed, and that is exactly the path being proven.
@@ -306,7 +306,7 @@ jobs:
       # The postgresql scaffold keeps its AppHost, and building it needs the Aspire CLI bundle
       # (ASPIRE013). Hash-verified install; see the build-and-test step of the same name.
       - name: Install Aspire CLI
-        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@ca6f599364dc48a298279d2284d0e74d1ba0e2e2 # v1.339.0
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@b9639e2b84c7da26625217fe5a14bc7411c6b5e4 # v1.340.0
 
       # No MMCA.Common checkout, for the same reason template-smoke has none: the generated app
       # restores the pinned MMCA.Common.* release from nuget.org, and that package-mode build is
