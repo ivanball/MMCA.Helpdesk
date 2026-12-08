@@ -1,4 +1,4 @@
-namespace MMCA.Helpdesk.Architecture.Tests;
+namespace MMCA.Helpdesk.Architecture.Tests.Layout;
 
 /// <summary>
 /// Folder-width rule (rubric §5), driven by the shared <see cref="FolderWidthTestsBase"/>: no folder under
