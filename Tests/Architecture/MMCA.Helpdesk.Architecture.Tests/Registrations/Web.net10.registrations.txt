@@ -124,6 +124,7 @@ MMCA.Common.Aspire.Warmup.IWarmupTask [Singleton] type MMCA.Common.Aspire.Warmup
 MMCA.Common.Aspire.Warmup.WarmupReadinessGate [Singleton] type MMCA.Common.Aspire.Warmup.WarmupReadinessGate
 MMCA.Common.Infrastructure.Auth.IJwksProvider [Singleton] type MMCA.Common.Infrastructure.Auth.RsaJwksProvider
 MMCA.Common.Infrastructure.Context.ScopedUserOverride [Scoped] type MMCA.Common.Infrastructure.Context.ScopedUserOverride
+MMCA.Common.Infrastructure.DataProtection.KeyRingDependentFeature [Singleton] instance MMCA.Common.Infrastructure.DataProtection.KeyRingDependentFeature
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor [Singleton] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor
 MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings [Singleton] instance MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings
@@ -176,6 +177,7 @@ Microsoft.AspNetCore.Diagnostics.IExceptionHandler [Singleton] type MMCA.Common.
 Microsoft.AspNetCore.Mvc.ApiExplorer.IApiDescriptionProvider [Transient] type MMCA.Common.API.OpenApi.ApiParameterDescriptorBackfillProvider
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Aspire.Warmup.WarmupHostedService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Configuration.StartupConfigurationSummaryService
+Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.DataProtection.KeyRingPersistenceNoticeService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Messaging.Consumers.EventUpcasterStartupValidator
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Administration.InternalCommandCleanupService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandProcessor
