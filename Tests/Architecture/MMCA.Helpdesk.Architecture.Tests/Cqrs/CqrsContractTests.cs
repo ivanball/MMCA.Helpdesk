@@ -13,10 +13,11 @@ public sealed class CqrsContractTests : CqrsContractTestsBase
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 
     /// <summary>
-    /// The scan finds 3 marked requests, all in the framework assemblies the map registers (the
-    /// module's own commands and queries declare no result-type marker), so a scaffold of any shape finds
-    /// the same 3 and the floor needs no template region. Finding fewer means the map lost an
-    /// assembly and the contract rule reads nothing.
+    /// The scan finds 3 marked requests in the framework assemblies the map registers plus every module
+    /// command and query, which declare their result type so the request authorization rule reads them
+    /// too. The floor is those 3 plus the module requests every scaffold shape keeps (create, delete and
+    /// get-by-id), so it needs no template region. Finding fewer means the map lost an assembly and the
+    /// contract rule reads nothing.
     /// </summary>
-    protected override int MinimumContracts => 3;
+    protected override int MinimumContracts => 6;
 }

@@ -1,6 +1,9 @@
 using MMCA.Common.Application.Interfaces.Mapping;
+using MMCA.Common.Application.UseCases.Contracts;
 using MMCA.Common.Application.UseCases.Markers;
+using MMCA.Common.Shared.Abstractions;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
+using MMCA.Helpdesk.Tickets.Shared.Tickets;
 
 namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Create;
 
@@ -13,7 +16,8 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.Create;
 /// outbox row, when an outbox is on) commit or roll back together, with the event dispatched only
 /// after that commit.
 /// </summary>
-public record class TicketCreateRequest : ICreateRequest, ICacheInvalidating<Ticket>, ITransactional
+[AuthorizationNotRequired("Issuer-less seed: no Identity module grants permissions, so the endpoint is [AllowAnonymous] and any caller may run this. Implement IRequiresPermission once an issuer is added (BUILD-BY-HAND Phase 8).")]
+public record class TicketCreateRequest : ICreateRequest, ICommand<Result<TicketDTO>>, ICacheInvalidating<Ticket>, ITransactional
 {
     public required string Title { get; init; }
     // template:begin description

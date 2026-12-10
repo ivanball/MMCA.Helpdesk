@@ -30,10 +30,12 @@ else
            rejected save sets, so the failure lands ON the field instead of only in a toast that a
            screen reader user never gets back to (WCAG 3.3.1). *@
         <MudTextField @ref="_titleField" @bind-Value="_title" Label="@L["Field.Title"].Value" Variant="Variant.Outlined" Class="mb-3"
+                      MaxLength="TicketDTO.TitleMaxLength"
                       Required="true" RequiredError="@L["Validation.TitleRequired"].Value"
                       Error="_titleInvalid" ErrorText="@L["Validation.TitleRequired"].Value" />
         @* template:begin description *@
         <MudTextField @ref="_descriptionField" @bind-Value="_description" Label="@L["Field.Description"].Value" Variant="Variant.Outlined" Lines="3" Class="mb-3"
+                      MaxLength="TicketDTO.DescriptionMaxLength"
                       Required="true" RequiredError="@L["Validation.DescriptionRequired"].Value"
                       Error="_descriptionInvalid" ErrorText="@L["Validation.DescriptionRequired"].Value" />
         @* template:end description *@
@@ -85,6 +87,7 @@ else
         <MudGrid>
             <MudItem xs="12" md="10">
                 <MudTextField @ref="_newCommentField" @bind-Value="_newComment" Label="@L["Field.Comment"].Value" Variant="Variant.Outlined"
+                              MaxLength="TicketCommentDTO.BodyMaxLength"
                               Required="true" RequiredError="@L["Validation.CommentRequired"].Value"
                               Error="_newCommentInvalid" ErrorText="@L["Validation.CommentRequired"].Value" />
             </MudItem>
@@ -114,7 +117,7 @@ else
                         @if (_editingCommentId == comment.Id)
                         {
                             <MudTextField @ref="_editCommentField" @bind-Value="_editCommentBody" Label="@L["Field.Comment"].Value"
-                                          Variant="Variant.Outlined" Class="mb-2"
+                                          Variant="Variant.Outlined" Class="mb-2" MaxLength="TicketCommentDTO.BodyMaxLength"
                                           Required="true" RequiredError="@L["Validation.CommentRequired"].Value"
                                           Error="_editCommentInvalid" ErrorText="@L["Validation.CommentRequired"].Value" />
                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled"

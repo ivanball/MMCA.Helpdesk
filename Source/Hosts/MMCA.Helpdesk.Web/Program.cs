@@ -39,7 +39,10 @@ builder.AddInfrastructureHealthChecks(requireDatabase: true);
 
 services.AddCommonCors(builder.Configuration);
 services.AddCommonApiVersioning();
-services.AddCommonRateLimiting();
+// Bound to the RateLimiting section, so the anonymous window (MMCA.Common 1.343.0) is stated in
+// appsettings.json rather than left to a default: see the note on RateLimiting:AnonymousPermitLimit
+// there for why it is on and what it means for the UI host's calls.
+services.AddCommonRateLimiting(builder.Configuration);
 services.AddOutputCache(options => options.AddBasePolicy(policy => policy.NoCache()));
 services.AddCommonResponseCompression();
 
