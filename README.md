@@ -156,6 +156,11 @@ supplies for it:
   unreadable. Persist the ring (`AddAzureDataProtection`, `AddAwsDataProtection` or
   `AddGoogleCloudDataProtection` from the vendor adapter, or the host's own `PersistKeysTo...`); until
   then the host logs one startup Warning outside Development.
+- **A decision on the anonymous rate limit.** The API host meters anonymous requests per client
+  address (`RateLimiting:AnonymousPermitLimit`, 300 a minute). The Blazor UI host calls the API
+  server-side from its own address, so every visitor it serves shares that one window. Behind a
+  gateway that meters visitors at the edge, set `RateLimiting__AnonymousPermitLimit=0` on the API;
+  exposed directly, size the window for the UI host's whole traffic.
 
 ## Status
 
