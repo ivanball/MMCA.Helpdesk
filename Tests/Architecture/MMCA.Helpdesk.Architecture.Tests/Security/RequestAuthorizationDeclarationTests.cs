@@ -1,7 +1,3 @@
-using MMCA.Common.Application.UseCases.Crud;
-using MMCA.Helpdesk.Tickets.Domain.Tickets;
-using MMCA.Helpdesk.Tickets.Shared.Tickets;
-
 namespace MMCA.Helpdesk.Architecture.Tests.Security;
 
 /// <summary>
@@ -18,14 +14,19 @@ namespace MMCA.Helpdesk.Architecture.Tests.Security;
 /// </remarks>
 public sealed class RequestAuthorizationDeclarationTests : RequestAuthorizationDeclarationTestsBase
 {
+    private const string FrameworkNamespacePrefix = "MMCA.Common.";
+
     protected override IReadOnlyCollection<Assembly> TargetAssemblies { get; } =
         [.. new HelpdeskArchitectureMap().Layers.Where(layer => layer.Module.Length > 0).Select(layer => layer.Assembly).Distinct()];
 
-    // The framework's generic update command, closed over the module's types by AddEntityCrud: the scan
-    // finds it through the handler that closes it, and the module cannot annotate a framework type. It is
-    // open for the same issuer-less reason as every module request.
-    protected override IReadOnlyCollection<string> ReviewedUndeclaredRequests { get; } =
-        [typeof(UpdateEntityCommand<Ticket, TicketUpdateRequest, TicketIdentifierType>).FullName!];
+    // The framework's generic commands a module closes over its own types (the update command, when a
+    // module keeps a hand-written update handler): the scan finds them through that handler, and no
+    // module can annotate a framework type. They are open for the same issuer-less reason as every
+    // module request. Reviewed by namespace rather than by name, so a module added later with
+    // add-module.ps1 or mmca-module is covered without an edit here; module-declared requests still
+    // have to declare.
+    protected override IReadOnlyCollection<string> ReviewedUndeclaredRequests =>
+        [.. UndeclaredRequests().Where(name => name.StartsWith(FrameworkNamespacePrefix, StringComparison.Ordinal))];
 
     // TicketCreateRequest, DeleteTicketCommand and GetTicketByIdQuery: the requests every scaffold shape
     // keeps (the optional module axes remove the others). The scan finds a request by its result-type
