@@ -20,12 +20,14 @@
                a rejected submit sets, so the failure lands ON the field instead of only in a toast
                that a screen reader user never gets back to (WCAG 3.3.1). *@
             <MudTextField @ref="_titleField" @bind-Value="_title" Label="@L["Field.Title"].Value" Variant="Variant.Outlined"
+                          MaxLength="TicketDTO.TitleMaxLength"
                           Required="true" RequiredError="@L["Validation.TitleRequired"].Value"
                           Error="_titleInvalid" ErrorText="@L["Validation.TitleRequired"].Value" />
         </MudItem>
         @* template:begin description *@
         <MudItem xs="12" md="6">
             <MudTextField @ref="_descriptionField" @bind-Value="_description" Label="@L["Field.Description"].Value" Variant="Variant.Outlined"
+                          MaxLength="TicketDTO.DescriptionMaxLength"
                           Required="true" RequiredError="@L["Validation.DescriptionRequired"].Value"
                           Error="_descriptionInvalid" ErrorText="@L["Validation.DescriptionRequired"].Value" />
         </MudItem>

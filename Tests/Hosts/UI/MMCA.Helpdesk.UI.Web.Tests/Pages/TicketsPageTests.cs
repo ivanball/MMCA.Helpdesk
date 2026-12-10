@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -95,6 +96,19 @@ public sealed class TicketsPageTests : BunitComponentTestBase
         });
         _toast.Verify(t => t.Warning(L["Snackbar.RequiredFields"].Value), Times.Once);
         _api.Created.Should().Be(0);
+    }
+
+    [Fact]
+    public void OpenForm_CapsEachBox_AtTheLengthTheApiAccepts()
+    {
+        var cut = RenderUnderTest<TicketsPage>(_ => { });
+
+        // A box with no cap lets a user type past the limit and learn it only from the rejected save.
+        var inputs = cut.FindAll("input");
+        inputs[0].GetAttribute("maxlength").Should().Be(TicketDTO.TitleMaxLength.ToString(CultureInfo.InvariantCulture));
+        // template:begin description
+        inputs[1].GetAttribute("maxlength").Should().Be(TicketDTO.DescriptionMaxLength.ToString(CultureInfo.InvariantCulture));
+        // template:end description
     }
 
     private static void Type(IRenderedComponent<TicketsPage> cut, int index, string text)

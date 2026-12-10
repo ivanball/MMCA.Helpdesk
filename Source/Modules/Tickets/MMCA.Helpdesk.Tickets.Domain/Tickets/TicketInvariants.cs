@@ -1,5 +1,6 @@
 using MMCA.Common.Domain.Invariants;
 using MMCA.Common.Shared.Abstractions;
+using MMCA.Helpdesk.Tickets.Shared.Tickets;
 
 namespace MMCA.Helpdesk.Tickets.Domain.Tickets;
 
@@ -7,17 +8,17 @@ namespace MMCA.Helpdesk.Tickets.Domain.Tickets;
 /// Business invariants for the <c>Ticket</c> aggregate. Each method returns a <see cref="Result"/>
 /// so callers can compose them with <see cref="Result.Combine(System.ReadOnlySpan{Result})"/>.
 /// The string checks delegate to the framework's <see cref="CommonInvariants"/> helpers, so each
-/// field reports a distinct empty vs too-long error; only the app-specific rules and the
-/// length constants live here.
+/// field reports a distinct empty vs too-long error; only the app-specific rules live here. The
+/// length constants come from the wire contract (<see cref="TicketDTO"/>), where the UI reads them too.
 /// </summary>
 public static class TicketInvariants
 {
-    public const int TitleMaxLength = 200;
+    public const int TitleMaxLength = TicketDTO.TitleMaxLength;
     // template:begin description
-    public const int DescriptionMaxLength = 4000;
+    public const int DescriptionMaxLength = TicketDTO.DescriptionMaxLength;
     // template:end description
     // template:begin child
-    public const int CommentBodyMaxLength = 4000;
+    public const int CommentBodyMaxLength = TicketCommentDTO.BodyMaxLength;
 
     // template:end child
     public static Result EnsureTitleIsValid(string title, string source)

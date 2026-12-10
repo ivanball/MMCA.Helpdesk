@@ -9,6 +9,18 @@ namespace MMCA.Helpdesk.Tickets.Shared.Tickets;
 /// </summary>
 public record class TicketDTO : IBaseDTO<TicketIdentifierType>, IConcurrencyAware
 {
+    /// <summary>
+    /// The longest title a ticket accepts. Declared here, on the wire contract, so the UI can cap its
+    /// input boxes at the same value the domain invariant, the validators and the column enforce
+    /// (<c>TicketInvariants</c> takes its constant from this one).
+    /// </summary>
+    public const int TitleMaxLength = 200;
+
+    // template:begin description
+    /// <summary>The longest description a ticket accepts; see <see cref="TitleMaxLength"/>.</summary>
+    public const int DescriptionMaxLength = 4000;
+
+    // template:end description
     public required TicketIdentifierType Id { get; init; }
 
     /// <inheritdoc />
