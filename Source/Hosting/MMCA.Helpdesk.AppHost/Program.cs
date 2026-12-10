@@ -45,6 +45,26 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
     .WithExternalHttpEndpoints();
 
 // template:end sqlserver
+// Origin signing (MMCA.Common 1.343.0). Every outbox and internal-command row the web host drains
+// carries the user, roles, permissions and tenant of the request that wrote it, and the host restores
+// them before the handler runs. Signing those rows means a row written straight into the table cannot
+// run as a user or tenant it picked. The key is a generated secret parameter (64 letters and digits)
+// persisted to this AppHost's user secrets, so it survives restarts and never sits in source; a
+// deployment brings its own key from its secret store (README, "Before you deploy"). Enforce refuses an
+// unsigned or altered origin from EnforceAfterUtc on: rows written before that instant, by a build
+// without the key, still run until then.
+var originSigningKey = builder.AddParameter(
+    "origin-signing-key",
+    new GenerateParameterDefault { MinLength = 64, Special = false },
+    secret: true,
+    persist: true);
+
+web
+    .WithEnvironment("MessageBus__OriginSigning__Keys__local", originSigningKey)
+    .WithEnvironment("MessageBus__OriginSigning__CurrentKeyId", "local")
+    .WithEnvironment("MessageBus__OriginSigning__Mode", "Enforce")
+    .WithEnvironment("MessageBus__OriginSigning__EnforceAfterUtc", "2026-12-12T18:00:00Z");
+
 // Blazor Server UI. Calls the API server-side via service discovery ("web"); WithReference injects
 // the endpoint the UI's typed HttpClient resolves. WaitFor(web) holds the UI back until the API's
 // health check above reports healthy, so the first page render cannot race a host that is still

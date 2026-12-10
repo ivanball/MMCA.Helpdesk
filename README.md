@@ -134,6 +134,29 @@ the signed claim and drops the header and the trust flag. Alongside tenancy, the
 **audit trail** (field-level history for `Ticket`) and the **job scheduler** that runs its retention
 job, and every entity controller now also serves `GET /Tickets/export` as RFC 4180 CSV.
 
+## Before you deploy
+
+This repository ships no deployment, but an app built from it that does needs what the local run
+supplies for it:
+
+- **An origin signing key.** Every outbox and internal-command row carries the user, permissions and
+  tenant of the request that wrote it, and the API host restores them before the handler runs. The
+  AppHost generates a key (the `origin-signing-key` parameter, kept in its user secrets) and hands it
+  to the API host, so a local run signs every row. A deployed API host takes the key from the secret
+  store it already reads (Key Vault, Secrets Manager), never from `appsettings.json` or source:
+  `MessageBus__OriginSigning__Keys__<id>` (at least 32 random characters, one key per environment),
+  `MessageBus__OriginSigning__CurrentKeyId=<id>`, `MessageBus__OriginSigning__Mode=Enforce`, and
+  `MessageBus__OriginSigning__EnforceAfterUtc` as a fixed UTC instant 24 to 48 hours after the first
+  deployment that carries the key (a literal, so a later deployment does not reopen the window).
+  Every host that shares the database or a broker gets the same key set. Without a key the host signs
+  and checks nothing and logs one startup Warning outside Development. Rotation and the metrics to
+  watch: MMCA.Common `UPGRADING.md`, 1.343.0.
+- **A persisted DataProtection key ring.** Webhook signing secrets are protected under the host's
+  key ring, and on the process-default ring a restart, a redeploy or a second replica leaves them
+  unreadable. Persist the ring (`AddAzureDataProtection`, `AddAwsDataProtection` or
+  `AddGoogleCloudDataProtection` from the vendor adapter, or the host's own `PersistKeysTo...`); until
+  then the host logs one startup Warning outside Development.
+
 ## Status
 
 Build-verified here:
