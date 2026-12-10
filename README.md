@@ -156,11 +156,14 @@ supplies for it:
   unreadable. Persist the ring (`AddAzureDataProtection`, `AddAwsDataProtection` or
   `AddGoogleCloudDataProtection` from the vendor adapter, or the host's own `PersistKeysTo...`); until
   then the host logs one startup Warning outside Development.
-- **A decision on the anonymous rate limit.** The API host meters anonymous requests per client
-  address (`RateLimiting:AnonymousPermitLimit`, 300 a minute). The Blazor UI host calls the API
-  server-side from its own address, so every visitor it serves shares that one window. Behind a
-  gateway that meters visitors at the edge, set `RateLimiting__AnonymousPermitLimit=0` on the API;
-  exposed directly, size the window for the UI host's whole traffic.
+- **A trusted-caller secret, and a decision on the anonymous rate limit.** The API host meters
+  anonymous requests per client address (`RateLimiting:AnonymousPermitLimit`, 300 a minute). The
+  Blazor UI host calls the API server-side from its own address, forwarding each visitor's address
+  and presenting a shared secret, which the AppHost generates (the `trusted-caller-secret` parameter)
+  and hands to both hosts. A deployment gives both the same value from its secret store:
+  `RateLimiting__TrustedCallerSecret` on the API host and `GatewayRateLimiting__TrustedCallerSecret`
+  on the UI host. Without it every visitor the UI host serves shares one window. Behind a gateway
+  that meters visitors at the edge, set `RateLimiting__AnonymousPermitLimit=0` on the API instead.
 
 ## Status
 
