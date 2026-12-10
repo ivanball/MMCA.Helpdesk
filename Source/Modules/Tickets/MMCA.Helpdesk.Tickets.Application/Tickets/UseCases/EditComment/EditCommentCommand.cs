@@ -1,4 +1,6 @@
+using MMCA.Common.Application.UseCases.Contracts;
 using MMCA.Common.Application.UseCases.Markers;
+using MMCA.Common.Shared.Abstractions;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 
@@ -9,10 +11,11 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.EditComment;
 /// concurrency token for the owning ticket (ADR-035), which the endpoint reads from the
 /// <c>If-Match</c> header.
 /// </summary>
+[AuthorizationNotRequired("Issuer-less seed: no Identity module grants permissions, so the endpoint is [AllowAnonymous] and any caller may run this. Implement IRequiresPermission once an issuer is added (BUILD-BY-HAND Phase 8).")]
 public sealed record EditCommentCommand(
     TicketIdentifierType TicketId,
     TicketCommentId CommentId,
-    string Body) : ICacheInvalidating<Ticket>
+    string Body) : ICommand<Result>, ICacheInvalidating<Ticket>
 {
     /// <summary>
     /// The client's last-seen concurrency token for the owning ticket (ADR-035). Concurrency is
