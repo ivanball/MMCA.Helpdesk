@@ -1,3 +1,7 @@
+using MMCA.Common.Application.UseCases.Crud;
+using MMCA.Helpdesk.Tickets.Domain.Tickets;
+using MMCA.Helpdesk.Tickets.Shared.Tickets;
+
 namespace MMCA.Helpdesk.Architecture.Tests.Security;
 
 /// <summary>
@@ -17,8 +21,14 @@ public sealed class RequestAuthorizationDeclarationTests : RequestAuthorizationD
     protected override IReadOnlyCollection<Assembly> TargetAssemblies { get; } =
         [.. new HelpdeskArchitectureMap().Layers.Where(layer => layer.Module.Length > 0).Select(layer => layer.Assembly).Distinct()];
 
+    // The framework's generic update command, closed over the module's types by AddEntityCrud: the scan
+    // finds it through the handler that closes it, and the module cannot annotate a framework type. It is
+    // open for the same issuer-less reason as every module request.
+    protected override IReadOnlyCollection<string> ReviewedUndeclaredRequests { get; } =
+        [typeof(UpdateEntityCommand<Ticket, TicketUpdateRequest, TicketIdentifierType>).FullName!];
+
     // TicketCreateRequest, DeleteTicketCommand and GetTicketByIdQuery: the requests every scaffold shape
-    // keeps (the optional module axes remove the others). The scan sees only requests that declare their
-    // result type (ICommand<TResult> or IQuery<TResult>), which is why every module request does.
+    // keeps (the optional module axes remove the others). The scan finds a request by its result-type
+    // marker or through the handler that serves it.
     protected override int MinimumScannedRequests => 3;
 }
