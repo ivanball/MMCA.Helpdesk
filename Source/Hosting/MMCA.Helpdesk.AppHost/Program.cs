@@ -65,6 +65,21 @@ web
     .WithEnvironment("MessageBus__OriginSigning__Mode", "Enforce")
     .WithEnvironment("MessageBus__OriginSigning__EnforceAfterUtc", "2026-12-12T18:00:00Z");
 
+// Per-visitor anonymous metering (MMCA.Common 1.344.0). The API meters anonymous requests per client
+// address, and the UI host calls it server-side from one address for every visitor it serves. One
+// shared secret lets the API tell that host apart from any other sender: the UI presents it on its
+// API calls (GatewayRateLimiting__TrustedCallerSecret) beside each visitor's forwarded address, and
+// the API, given the same value (RateLimiting__TrustedCallerSecret), counts those calls per visitor
+// instead of in one shared window. Generated and persisted like the signing key above, so it never
+// sits in source; a deployment gives both hosts the same value from its secret store.
+var trustedCallerSecret = builder.AddParameter(
+    "trusted-caller-secret",
+    new GenerateParameterDefault { MinLength = 64, Special = false },
+    secret: true,
+    persist: true);
+
+web.WithEnvironment("RateLimiting__TrustedCallerSecret", trustedCallerSecret);
+
 // Blazor Server UI. Calls the API server-side via service discovery ("web"); WithReference injects
 // the endpoint the UI's typed HttpClient resolves. WaitFor(web) holds the UI back until the API's
 // health check above reports healthy, so the first page render cannot race a host that is still
@@ -72,6 +87,7 @@ web
 builder.AddDotnetProject("ui", "../../Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj")
     .WithReference(web)
     .WaitFor(web)
+    .WithEnvironment("GatewayRateLimiting__TrustedCallerSecret", trustedCallerSecret)
     .WithExternalHttpEndpoints();
 
 await builder.Build().RunAsync();

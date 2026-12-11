@@ -4,6 +4,7 @@ using MMCA.Common.Aspire.Security;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Culture;
 using MMCA.Common.UI.Theme;
+using MMCA.Common.UI.Web;
 using MMCA.Common.UI.Web.Hardening;
 using MMCA.Common.UI.Web.Hosting;
 using MMCA.Common.UI.Web.Pwa;
@@ -69,11 +70,30 @@ if (string.IsNullOrWhiteSpace(tenantId))
     throw new InvalidOperationException("Api:TenantId is not configured. The API requires a tenant on every request.");
 }
 
+// Per-visitor anonymous metering at the API (MMCA.Common 1.344.0). The API counts anonymous requests
+// per client address (RateLimiting:AnonymousPermitLimit), and every call this client makes leaves
+// from this host's one address, so without the two pieces below every visitor shares one window:
+//   AddBrowserOriginForwarding  stamps each call with the visitor behind the render: X-Forwarded-For
+//       with the address this host's forwarded-headers step resolved (never a client-sent header
+//       copied verbatim) and User-Agent with the browser's. Nothing is sent when no request is in scope.
+//   AddTrustedCallerHeader  presents GatewayRateLimiting:TrustedCallerSecret on calls to the origin
+//       in Api:ApiEndpoint. The API, holding the same value as RateLimiting:TrustedCallerSecret, then
+//       believes the forwarded address and counts each visitor in its own window; from any other
+//       sender it never reads X-Forwarded-For there. With no secret configured it registers nothing,
+//       and the API counts this host as one client, exactly as before.
+// The framework reads the API origin from Api:ApiEndpoint, while this host names its address
+// Api:BaseAddress. The value is copied across rather than configured twice, so the origin the secret
+// is gated on is always the address this client calls. The gate runs ahead of service discovery, so
+// it matches the unresolved "https+http://web", not the endpoint discovery resolves it to.
+builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>("Api:ApiEndpoint", apiBaseAddress)]);
+builder.Services.AddTrustedCallerHeader(builder.Configuration);
+
 builder.Services.AddHttpClient<HelpdeskApiClient>(client =>
 {
     client.BaseAddress = new Uri(apiBaseAddress);
     client.DefaultRequestHeaders.Add("X-Tenant-Id", tenantId);
-});
+})
+    .AddBrowserOriginForwarding();
 
 var app = builder.Build();
 

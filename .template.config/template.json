@@ -432,11 +432,13 @@
           ]
         },
         {
-          "comment": "--no-aspire: the orchestration project, and the four files that assume it. The UI host resolves the API as 'https+http://web' through Aspire service discovery; standalone it needs the API host's own dev address, which is fixed in that host's launchSettings.json. The README is the second: it is prose about running the app, and prose has no conditional form. aspire.config.json is the third: it only tells the Aspire CLI where the AppHost project is. The architecture test that pins origin signing in the AppHost source is the fourth: with no AppHost it has nothing to read.",
+          "comment": "--no-aspire: the orchestration project, and the six files that assume it. The UI host resolves the API as 'https+http://web' through Aspire service discovery; standalone it needs the API host's own dev address, which is fixed in that host's launchSettings.json. The README is the second: it is prose about running the app, and prose has no conditional form. aspire.config.json is the third: it only tells the Aspire CLI where the AppHost project is. The two architecture tests that pin origin signing and the trusted-caller secret in the AppHost source are the fourth and fifth: with no AppHost they have nothing to read. The UI host test that the trusted-caller secret survives the service-discovery rewrite of 'https+http://web' is the sixth: standalone the API address is fixed, so there is no discovery name to resolve.",
           "condition": "(noAspire)",
           "exclude": [
             "Source/Hosting/MMCA.Helpdesk.AppHost/**",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostOriginSigningTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostTrustedCallerTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/ApiServiceDiscoveryTrustedCallerTests.cs",
             "aspire.config.json",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.json",
             "README.md"
