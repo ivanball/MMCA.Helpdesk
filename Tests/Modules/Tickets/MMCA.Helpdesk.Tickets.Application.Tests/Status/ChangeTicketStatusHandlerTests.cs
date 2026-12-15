@@ -34,7 +34,7 @@ public sealed class ChangeTicketStatusHandlerTests
     }
 
     [Fact]
-    public async Task ChangeStatus_ReopensAClosedTicket()
+    public async Task ChangeStatus_MovesAClosedTicketBackToOpen()
     {
         var ticket = await NewTicketAsync();
         ticket.ChangeStatus(TicketLifecycle.Closed).IsSuccess.Should().BeTrue();
