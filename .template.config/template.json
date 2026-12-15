@@ -375,6 +375,7 @@
             "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Infrastructure/Persistence/EntityConfiguration/TicketCommentConfiguration.cs",
             "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Shared/Tickets/TicketCommentId.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketCommentIdTests.cs",
+            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Children/CommentHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Validation/RemoveCommentCommandValidatorTests.cs",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketCommentIdMappingTests.cs"
           ]
@@ -388,6 +389,7 @@
             "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Application/Tickets/UseCases/ChangeStatus/**",
             "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/TicketLifecycle.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketLifecycleTests.cs",
+            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/ChangeTicketStatusHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/TicketStatusContractTests.cs",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs"
           ]

@@ -286,8 +286,9 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - MessageBusBackpressureTestsBase: it checks each extracted service's MessageBus section, and this
 //   seed is one host on the in-process bus with no MessageBus section. Subclass it when Tickets is
 //   extracted onto a broker.
-// - HandlerTestCoverageTestsBase: fails today, because the child and status command handlers are named
-//   in no test source file. Write those handler tests first, then subclass it with an empty allow-list.
+// - HandlerTestCoverageTestsBase: every handler here is named by a test, so it would pass, but this
+//   project also ships in the generated app, where the mmca-command and mmca-query templates add a
+//   handler with no test: the rule would turn the adopter red on a slice the templates just generated.
 // - UIArchitectureConventionTestsBase: fails today. Both pages keep their logic in inline @code blocks
 //   longer than its 120-line cap and there is no .razor.cs for its floor; adopting means moving both
 //   blocks into code-behind partials, which also moves their template regions and stage.ps1 anchors.
