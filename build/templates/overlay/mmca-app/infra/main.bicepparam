@@ -39,8 +39,9 @@ param alertEmail = ''
 
 // ---- supplied by deploy.yml (repository variables and generated values) -------------------------
 
-param sqlEntraAdminGroupName = readEnvironmentVariable('SQL_ADMIN_GROUP_NAME', '')
-param sqlEntraAdminGroupObjectId = readEnvironmentVariable('SQL_ADMIN_GROUP_OBJECT_ID', '')
+param sqlEntraAdminName = readEnvironmentVariable('SQL_ADMIN_NAME', '')
+param sqlEntraAdminObjectId = readEnvironmentVariable('SQL_ADMIN_OBJECT_ID', '')
+param sqlEntraAdminType = readEnvironmentVariable('SQL_ADMIN_TYPE', 'Group')
 param acrName = readEnvironmentVariable('ACR_NAME', '')
 param logAnalyticsName = readEnvironmentVariable('LOG_ANALYTICS_NAME', '')
 param apiImage = readEnvironmentVariable('API_IMAGE', '')

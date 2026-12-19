@@ -13,16 +13,24 @@ storage account for the DataProtection key ring, Application Insights and a mont
 The posture: SQL, storage and the vault are closed to the public network and reached through
 private endpoints from the apps' virtual network. SQL accepts Microsoft Entra sign-in only, and the
 apps sign in as one user-assigned managed identity, so no password exists anywhere. GitHub signs in
-through OIDC with no stored credential, as a deploy principal that is Contributor on the resource
-group and cannot grant roles. The workflow runs only when someone starts it.
+through OIDC with no stored credential, as a deploy principal (a managed identity of the resource
+group) that is Contributor on the resource group and cannot grant roles. The workflow runs only when someone starts it.
 
 ## Before you start
 
 - An Azure subscription where you can create a resource group and grant roles on it (Owner, or
-  Contributor plus User Access Administrator), and a Microsoft Entra tenant where you can create an
-  app registration and a group.
+  Contributor plus User Access Administrator). Nothing else is needed in the directory, unless a
+  group is to administer SQL: creating that group needs the right to create groups in the Microsoft
+  Entra tenant. Without it (a guest account, or a tenant that reserves it to administrators), add
+  `-SqlAdmin Me` to the identity phase and you alone administer SQL.
 - The Azure CLI, signed in (`az login`), and the Go `sqlcmd` (`winget install sqlcmd`, or
-  <https://aka.ms/go-sqlcmd>).
+  <https://aka.ms/go-sqlcmd>). Where the older ODBC `sqlcmd` is installed too, the Go one has to
+  come first on `PATH`: the database phase says so when it finds the wrong one.
+- The GitHub CLI, signed in (`gh auth login`): the identity phase asks GitHub which subject the
+  repository presents when it signs in to Azure, because a recent repository's carries its ids.
+- A first migration in the repository, when the solution was scaffolded without the sample ones
+  (the README, "Before the first run"). The API host migrates at startup, so a deployment without
+  one serves an empty database.
 - The repository on GitHub, with an environment named `production` (Settings, Environments). Add
   required reviewers there if a deployment should wait for approval.
 
@@ -36,7 +44,7 @@ once the databases exist, and the apps cannot start until those users exist.
    (the first of a month; fixed once created). Leave `customDomainTenants` empty for now: a custom
    domain is added once the UI app exists (see "Adding an organisation"). The resource group's
    region is the deployment region.
-2. **Run the identity phase**, then set the six values it prints as variables of the `production`
+2. **Run the identity phase**, then set the seven values it prints as variables of the `production`
    environment:
 
    ```bash
