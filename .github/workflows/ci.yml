@@ -99,6 +99,25 @@ jobs:
         with:
           path: MMCA.Helpdesk/build/templates/overlay/mmca-app/.github/workflows
 
+      # The overlay's deploy recipe is deployed by nothing in this repo (no subscription, no secret,
+      # no standing cost), so the compiler is its only reader here. Compiled as written in the
+      # overlay, before any rename: template-smoke compiles the generated copies, but it is advisory
+      # and this job is the required check. Any diagnostic fails the step, warnings included.
+      - name: Compile template overlay Bicep
+        working-directory: MMCA.Helpdesk/build/templates/overlay/mmca-app/infra
+        run: |
+          set -euo pipefail
+          for file in foundation.bicep main.bicep main.bicepparam; do
+            verb=build
+            if [ "${file##*.}" = "bicepparam" ]; then verb=build-params; fi
+            echo "az bicep $verb $file"
+            az bicep "$verb" --file "$file" --stdout > /dev/null 2> diagnostics.txt || { cat diagnostics.txt; exit 1; }
+            if grep -E '\) : (Warning|Error) ' diagnostics.txt; then
+              echo "::error::$file compiled with the diagnostic(s) above"; exit 1
+            fi
+          done
+          rm -f diagnostics.txt
+
       # Coordinated-break support (mirror of MMCA.Common's consumer-canary resolution): a breaking
       # framework change and this repo's adaptation must build as a PAIR, or the two main-pinned
       # gates deadlock each other. Convention: name the adaptation branch here identically to the

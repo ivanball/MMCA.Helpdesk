@@ -1,0 +1,88 @@
+# Deploying to Azure
+
+This folder deploys the solution to Azure Container Apps: the API host (internal ingress) and the
+Blazor UI (public), one Azure SQL database per module and per dedicated tenant, a Key Vault, a
+storage account for the DataProtection key ring, Application Insights and a monthly budget.
+
+- `foundation.bicep`: the container registry and the Log Analytics workspace.
+- `main.bicep`: everything else. `main.bicepparam` holds the values you choose.
+- `bootstrap.ps1`: the one-time steps that need rights the pipeline never holds.
+- `../.github/workflows/deploy.yml`: builds the images with the .NET SDK (no Dockerfile), deploys,
+  probes, and rolls both apps back to their previous revision when the probe fails.
+
+The posture: SQL, storage and the vault are closed to the public network and reached through
+private endpoints from the apps' virtual network. SQL accepts Microsoft Entra sign-in only, and the
+apps sign in as one user-assigned managed identity, so no password exists anywhere. GitHub signs in
+through OIDC with no stored credential, as a deploy principal that is Contributor on the resource
+group and cannot grant roles. The workflow runs only when someone starts it.
+
+## Before you start
+
+- An Azure subscription where you can create a resource group and grant roles on it (Owner, or
+  Contributor plus User Access Administrator), and a Microsoft Entra tenant where you can create an
+  app registration and a group.
+- The Azure CLI, signed in (`az login`), and the Go `sqlcmd` (`winget install sqlcmd`, or
+  <https://aka.ms/go-sqlcmd>).
+- The repository on GitHub, with an environment named `production` (Settings, Environments). Add
+  required reviewers there if a deployment should wait for approval.
+
+## First deployment
+
+It is staged, because two things cannot happen in one pass: the database users can only be created
+once the databases exist, and the apps cannot start until those users exist.
+
+1. **Fill in `infra/main.bicepparam`**: the app name, the modules, the dedicated tenants, sizing, the
+   budget and its start date (the first of a month; fixed once created). The resource group's region
+   is the deployment region.
+2. **Run the identity phase**, then set the six values it prints as variables of the `production`
+   environment:
+
+   ```bash
+   pwsh infra/bootstrap.ps1 -Phase Identity -ResourceGroup <rg> -Location <region> -GitHubRepository <owner>/<repo>
+   ```
+
+3. **Run the Deploy workflow with `deploy_apps` off.** It creates the infrastructure and the two
+   runtime secrets, and no container app, so it needs no image.
+4. **Run the database phase.** It grants the apps' roles on the new registry, vault and storage
+   account, and creates the managed identity as a user of every database. The SQL server is opened
+   for your address alone and closed again whatever happens:
+
+   ```bash
+   pwsh infra/bootstrap.ps1 -Phase Database -ResourceGroup <rg> -OperatorIpAddress <your public IPv4>
+   ```
+
+5. **Run the Deploy workflow with `deploy_apps` on.** The API host migrates every database at
+   startup. The UI's address is the `uiUrl` output of the `main` deployment.
+
+## Every later release
+
+Run the Deploy workflow with `deploy_apps` on. If the newest revision of either app does not become
+ready, or the UI does not answer `/health/ready` and `/`, both apps return to the revision that served
+before the run, and the run fails. A first full deployment has nothing to return to.
+
+**A new module or dedicated tenant** needs a database and a database user before the app is told
+about it. `build/add-module.ps1` adds the module to `main.bicepparam`; add a tenant there by hand. Then
+repeat steps 3 to 5: an infrastructure-only run creates the database, the database phase creates the
+user (every step it takes is safe to repeat), and a full run deploys the app.
+
+## Secrets
+
+Two values are secret: the origin-signing key the API host signs its outbox and internal-command rows
+with, and the trusted-caller secret the UI presents to the API. The workflow generates each one only
+when the vault does not hold it yet (it checks through Azure Resource Manager, since the vault's data
+plane is closed), so a redeploy never rotates the signing key under rows still waiting to run. To
+rotate one on purpose, add a new version in the vault from inside the network, then deploy.
+
+## Worth knowing
+
+- The hosts call `AddAzureKeyVaultConfiguration()`, `AddAzureMonitorExporter()` and
+  `AddAzureDataProtection()`. Each does nothing until its setting is present, so a local run is
+  unchanged. The recipe sets the last two. It leaves `KeyVault:Uri` unset, so the vault serves only the
+  two secret references; set it on an app to read further vault secrets as configuration (a secret
+  named `Section--Key` arrives as `Section:Key`).
+- The key ring is stored in blob storage but not encrypted with a Key Vault key, so each host logs
+  one startup warning naming `DataProtection:KeyVaultKeyUri`. Adding the key and its grant is yours.
+- Not included: alert rules beyond the budget, a runbook, a workbook, Redis, a message broker, a
+  gateway and the mobile head.
+- `minReplicas` is 1 for both apps; scale the ceiling and the database tier in `main.bicepparam`.
+- Purge protection keeps a deleted vault, and its name, for 90 days.

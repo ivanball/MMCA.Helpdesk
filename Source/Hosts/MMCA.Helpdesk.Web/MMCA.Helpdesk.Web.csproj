@@ -3,6 +3,10 @@
     <!-- The readiness checks for every engine (SQL Server, PostgreSQL, SQLite) ship inside
          MMCA.Common.Aspire, so the host takes no per-engine health-check package. -->
     <PackageReference Include="MMCA.Common.Aspire" />
+    <!-- The Azure adapter: Key Vault configuration, the Azure Monitor exporter, the persisted
+         DataProtection key ring, and the SqlClient Entra provider managed-identity SQL sign-in needs.
+         Each is inert until configured, so a local run takes no Azure dependency. -->
+    <PackageReference Include="MMCA.Common.Azure" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Hosting\MMCA.Helpdesk.Migrations.SqlServer.Tickets\MMCA.Helpdesk.Migrations.SqlServer.Tickets.csproj" />

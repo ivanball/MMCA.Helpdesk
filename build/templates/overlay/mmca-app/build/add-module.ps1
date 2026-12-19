@@ -43,7 +43,8 @@ outcome of a silent skip:
   9. the orchestration host, when the solution has one: the module's own database and its
      data-source routing (a server database resource, or a second file for SQLite)
  10. the web host's appsettings.json: enable the module, one data source per module, pin the outbox
- 11. the module's first migration (skip with -SkipMigration)
+ 11. the deploy recipe, when the solution has one: the module joins infra/main.bicepparam
+ 12. the module's first migration (skip with -SkipMigration)
 
 Every step also detects work it already did and skips it with a note, so a run that died at step 7
 can be fixed and rerun. Starting over with a name that is already under Source/Modules is refused
@@ -1029,7 +1030,52 @@ if ($null -ne (Get-JsonObjectRange -Document $settings -Key 'Outbox' -Optional))
 
 Save-TextDocument $settings
 
-# ---- 11. first migration ------------------------------------------------------------------------
+# ---- 11. the deploy recipe ----------------------------------------------------------------------
+Write-Step 'Deploy recipe parameter file'
+
+# A SQL Server solution ships infra/, whose main.bicep creates one database per entry in the
+# parameter file's modules array and routes each module's data source to it. Listing the module there
+# is what gives it a database in Azure the way step 9 gives it one locally. The order matters (the
+# first entry is the Default source), so the new module goes last. Other engines ship no infra/.
+$recipeParameters = Join-Path $root 'infra/main.bicepparam'
+
+if (-not (Test-Path $recipeParameters)) {
+    Write-Skipped 'this solution has no infra/main.bicepparam, so there is no deploy recipe to list the module in'
+} else {
+    $recipe = Get-TextDocument $recipeParameters
+    $arrayOpen = -1
+    $arrayClose = -1
+    for ($i = 0; $i -lt $recipe.Lines.Count; $i++) {
+        if ($arrayOpen -lt 0) {
+            if ($recipe.Lines[$i] -match '^\s*param\s+modules\s*=\s*\[\s*$') { $arrayOpen = $i }
+        } elseif ($recipe.Lines[$i] -match '^\s*\]') {
+            $arrayClose = $i
+            break
+        }
+    }
+
+    $recipeManual = "Add '$Name' as the last entry of the modules array in infra/main.bicepparam, one entry per line."
+    if ($arrayOpen -lt 0 -or $arrayClose -lt 0) {
+        throw "infra/main.bicepparam has no multi-line 'param modules = [' array, so the module cannot be listed safely. Nothing was written there. $recipeManual"
+    }
+
+    # Guarded: an empty array has no line between its brackets, and a reversed range would read them.
+    # The outer @() matters: assigning from an if statement unrolls a one-element array to a string,
+    # and -match on a string answers a boolean instead of the matching entries.
+    $entries = @(if ($arrayClose -gt $arrayOpen + 1) {
+            $recipe.Lines[($arrayOpen + 1)..($arrayClose - 1)] | Where-Object { $_.Trim() }
+        })
+    if (@($entries | Where-Object { $_ -match ("^\s*'" + [regex]::Escape($Name) + "'\s*$") }).Count -gt 0) {
+        Write-Skipped "infra/main.bicepparam already lists $Name"
+    } else {
+        $entryIndent = if ($entries) { [regex]::Match($entries[-1], '^[ \t]*').Value } else { '  ' }
+        $recipe.Lines.Insert($arrayClose, "$entryIndent'$Name'")
+        Save-TextDocument $recipe
+        Write-Applied "infra/main.bicepparam lists $Name (deploy it in the order infra/DEPLOYMENT.md gives for a new module)"
+    }
+}
+
+# ---- 12. first migration ------------------------------------------------------------------------
 Write-Step 'First migration'
 
 $migrationCommand = "dotnet ef migrations add InitialCreate --project $migrationsProject --startup-project $migrationsProject --context $dbContextName"
@@ -1077,7 +1123,7 @@ if ($existingMigrations.Count -gt 0) {
     }
 }
 
-# ---- 12. summary --------------------------------------------------------------------------------
+# ---- 13. summary --------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "=== $Name is wired in ===" -ForegroundColor Green
 

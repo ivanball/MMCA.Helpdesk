@@ -5,6 +5,7 @@ using MMCA.Common.API.Startup.Auth;
 using MMCA.Common.Application;
 using MMCA.Common.Application.Modules;
 using MMCA.Common.Aspire;
+using MMCA.Common.Azure;
 using MMCA.Common.Infrastructure;
 using MMCA.Common.Infrastructure.Webhooks;
 using MMCA.Helpdesk.Tickets.API;
@@ -12,8 +13,22 @@ using MMCA.Helpdesk.Tickets.API.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Azure wiring (MMCA.Common.Azure). Each of the three calls does nothing until its own setting is
+// present, so a local run is unchanged; a deployment to Azure sets them (the SQL Server scaffold's
+// infra/main.bicep sets the last two). The package also carries the SqlClient Entra provider that a
+// connection string with Authentication=Active Directory Managed Identity needs, with no call at all.
+//   AddAzureKeyVaultConfiguration  KeyVault:Uri layers the vault over configuration. First, so every
+//       registration below reads the merged result.
+//   AddAzureMonitorExporter        APPLICATIONINSIGHTS_CONNECTION_STRING exports telemetry. After
+//       AddServiceDefaults, whose filter processors have to run before the exporter.
+//   AddAzureDataProtection         DataProtection:BlobStorageUri persists the key ring the webhook
+//       secrets are protected under, so a restart or a second replica can still read them.
+builder.AddAzureKeyVaultConfiguration();
+
 // OpenTelemetry, health checks, service discovery, and HTTP resilience (MMCA.Common.Aspire).
 builder.AddServiceDefaults();
+builder.AddAzureMonitorExporter();
+builder.AddAzureDataProtection();
 
 var services = builder.Services;
 
