@@ -25,10 +25,10 @@ param dedicatedTenants = [
 param generatedAddressTenant = 'acme'
 param customDomainTenants = []
 
-// Sizing.
+// Sizing. Both apps keep one replica running at all times, billed by the second at this size.
 param sqlDatabaseSku = 'Basic'
-param containerCpu = '0.5'
-param containerMemory = '1Gi'
+param containerCpu = '0.25'
+param containerMemory = '0.5Gi'
 param maxReplicas = 2
 
 // Cost: the monthly budget (0 for none), the first of the month it starts (fixed once created), and

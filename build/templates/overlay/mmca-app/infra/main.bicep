@@ -55,10 +55,12 @@ param sqlEntraAdminObjectId string
 @allowed([ 'Group', 'User' ])
 param sqlEntraAdminType string = 'Group'
 
-// Sizing. The database tier applies to every database; the container sizing to both apps.
+// Sizing. The database tier applies to every database; the container sizing to both apps. A quarter
+// core and half a gigabyte is the smallest pairing the Consumption profile offers and carries a
+// small app; each replica is billed for every second it runs, so raise it on measurement.
 param sqlDatabaseSku string = 'Basic'
-param containerCpu string = '0.5'
-param containerMemory string = '1Gi'
+param containerCpu string = '0.25'
+param containerMemory string = '0.5Gi'
 @minValue(1)
 param maxReplicas int = 2
 
@@ -422,9 +424,18 @@ resource appsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
 // Settings both hosts take. AZURE_CLIENT_ID tells DefaultAzureCredential which identity to use (the
 // key ring), the blob URI turns on AddAzureDataProtection(), the connection string turns on
 // AddAzureMonitorExporter().
+// The last two are cost settings; delete either line to get the signal back.
+// - Live Metrics is on by default in the Azure Monitor exporter and keeps every replica talking to
+//   that service with nobody watching, which holds an idle replica above the line where Container
+//   Apps bills at the idle rate.
+// - The ASP.NET Core meter family (http.server.*, kestrel.*, aspnetcore.*) was most of what the
+//   framework's own production apps wrote to their workspace, exported on every interval by replicas
+//   serving nothing. Requests, their latency and their failures are still recorded as traces.
 var sharedEnv = [
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
   { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }
+  { name: 'AzureMonitor__EnableLiveMetrics', value: 'false' }
+  { name: 'Telemetry__DisableAspNetCoreMetrics', value: 'true' }
 ]
 
 // Startup and liveness read /alive (the process only, so a database outage never restarts a replica);

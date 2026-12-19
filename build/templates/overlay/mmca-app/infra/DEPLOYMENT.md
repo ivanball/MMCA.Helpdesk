@@ -133,5 +133,12 @@ rotate one on purpose, add a new version in the vault from inside the network, t
   one startup warning naming `DataProtection:KeyVaultKeyUri`. Adding the key and its grant is yours.
 - Not included: alert rules beyond the budget, a runbook, a workbook, Redis, a message broker, a
   gateway and the mobile head.
-- `minReplicas` is 1 for both apps; scale the ceiling and the database tier in `main.bicepparam`.
+- `minReplicas` is 1 for both apps, each a quarter core and half a gigabyte; change the size, the
+  ceiling and the database tier in `main.bicepparam`. Two always-on replicas are the largest line of
+  the bill, and Container Apps rates differ between regions by tens of percent, so compare the
+  regions you would accept before creating the resource group.
+- Three settings hold the bill down, each one line to change: the workspace takes at most
+  `logDailyCapGb` a day (1 GB, in `foundation.bicep`) and drops everything after that until midnight
+  UTC, and both apps run with Live Metrics off and without the ASP.NET Core meter family
+  (`sharedEnv` in `main.bicep`).
 - Purge protection keeps a deleted vault, and its name, for 90 days.
