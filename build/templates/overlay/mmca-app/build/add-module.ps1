@@ -683,7 +683,12 @@ $solutionText = Get-Content $solution.FullName -Raw
 if ($solutionText -match ([regex]::Escape("Modules/$Name/")) -or $solutionText -match ([regex]::Escape("Modules\$Name\"))) {
     Write-Skipped "$($solution.Name) already lists the $Name projects"
 } else {
-    Invoke-Native 'dotnet sln add' { dotnet sln $solution.FullName add @newProjects | Out-Null }
+    # --include-references false: since the .NET 10 SDK, `dotnet sln add` also adds every project
+    # the named ones reference, and that is on by default. All eight projects are named here, so
+    # there is nothing for it to find inside the app, and in an app that builds the framework from
+    # source (local.props) the references lead out to ../MMCA.Common: the framework's own projects
+    # would be pulled into this solution, and the add then fails on a filename it already placed.
+    Invoke-Native 'dotnet sln add' { dotnet sln $solution.FullName add --include-references false @newProjects | Out-Null }
     Write-Applied "added 8 projects to $($solution.Name)"
 }
 
