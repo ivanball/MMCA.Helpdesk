@@ -166,6 +166,15 @@ $markerConditions = @{
     'sqlserverOrSqlite' = '!usePostgreSQL'
     'aspire'            = '!noAspire'
     'aspireSqlServer'   = '!(noAspire || useSqlite)'
+    # What the app ships switched on (mmca-app's alone). --no-webhooks and the request culture of
+    # --no-spanish are SWAPS rather than removals, so each has a second label for the branch
+    # $optionAlternatives injects beside it; 'requestCulture' is its own label, not 'spanish', because
+    # an injection anchors on the one end marker of its label in the file.
+    'webhooks'          = '!noWebhooks'
+    'noWebhooks'        = 'noWebhooks'
+    'spanish'           = '!noSpanish'
+    'requestCulture'    = '!noSpanish'
+    'englishCulture'    = 'noSpanish'
 }
 
 # The two solution axes reach different templates, so the strip lists are not one list.
@@ -202,6 +211,10 @@ $markerStyles = @{
     # AppHost's <Project> line the same way every other XML file drops a region. Verified by building
     # the seed's own .slnx with the marker comments in it.
     '.slnx'    = @{ If = '<!--#if ({0})-->'; EndIf = '<!--#endif-->' }
+    # The host settings files. JSON takes C-style line comments in the engine, and ASP.NET Core's
+    # JSON configuration provider reads comments too, so the seed's markers are harmless at run time
+    # and the generated file keeps no directive line.
+    '.json'    = @{ If = '//#if ({0})';      EndIf = '//#endif' }
 }
 
 # One pattern, three comment shapes. .NET allows the same group name on alternate branches, so 'kind'
@@ -332,7 +345,7 @@ function Add-EngineAlternative {
     $anchors = @(0..($sourceLines.Count - 1) | Where-Object { $sourceLines[$_] -match $endPattern })
 
     if ($anchors.Count -ne 1) {
-        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this engine alternative attaches to moved or was renamed; update `$engineAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits SQL Server code."
+        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this $Alternative alternative attaches to moved or was renamed; update `$engineAlternatives or `$optionAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits the default branch."
     }
 
     $at = $anchors[0]
@@ -551,6 +564,92 @@ function Add-EngineAlternatives {
     }
 
     Write-Host "${TemplateName}: $injected engine alternative(s) injected beside their SQL Server regions"
+}
+
+# ---- the second branch of the what-ships-switched-on options -------------------------------------
+# --no-webhooks and the request culture of --no-spanish are swaps for the same reason --database is:
+# the seed has to keep webhooks on (it is the framework's worked example) and has to keep switching
+# languages (it ships Spanish), so it cannot also hold the off and English-only branches. Each one is
+# injected here, beside the region it replaces, by the same Add-EngineAlternative the engines use;
+# every other part of those two options is a plain removal (marker regions and sources.modifiers).
+#
+# The webhook branch is a SETTING, not a removal: the wiring stays, so the generated app can switch
+# webhooks on later without a rebuild. Hence one injected "Enabled": false per API host settings file
+# (the default one and the two engine variants the overlay renames into place) and the settings test
+# that pins it, which in that shape pins it off.
+$optionAlternatives = @(
+    @{
+        Path = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.json'
+        Marker = 'webhooks'
+        Alternative = 'noWebhooks'
+        Lines = @('    "Enabled": false')
+    },
+    @{
+        Path = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.sqlite.json'
+        Marker = 'webhooks'
+        Alternative = 'noWebhooks'
+        Lines = @('    "Enabled": false')
+    },
+    @{
+        Path = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.postgresql.json'
+        Marker = 'webhooks'
+        Alternative = 'noWebhooks'
+        Lines = @('    "Enabled": false')
+    },
+    @{
+        Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/WebhookHostSettingsTests.cs'
+        Marker = 'webhooks'
+        Alternative = 'noWebhooks'
+        Lines = @(
+            '    [Fact]'
+            '    public void Webhooks_AreDisabled_InEveryEnvironment()'
+            '    {'
+            '        var on = HostConfigurations()'
+            '            .Where(layering => layering.Configuration.GetValue<bool>(EnabledKey))'
+            '            .Select(layering => layering.Files)'
+            '            .ToList();'
+            ''
+            '        on.Should().BeEmpty('
+            '            "this app ships outbound webhooks wired but off, so {0} is false everywhere until it is switched on in every environment at once; it is on in: {1}",'
+            '            EnabledKey,'
+            '            string.Join("; ", on));'
+            '    }'
+            ''
+        )
+    },
+    # English only: no switch, so every request is pinned to the framework's default culture. Without
+    # a request-localization step the culture would be whatever the server process runs under (the
+    # invariant culture in a globalization-invariant container), which is what the page's language
+    # attribute and every date and number would then follow.
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'
+        Marker = 'requestCulture'
+        Alternative = 'englishCulture'
+        Lines = @(
+            '// English only: every request runs under the framework''s default culture whatever the browser'
+            '// asks for, so dates, numbers and the page''s language attribute match the English resources.'
+            '// A second language is a resource file beside each English one plus the switching wiring (the'
+            '// language switcher in the layout, ICultureApplier, the framework''s request-localization'
+            '// helper over its supported cultures, and the culture endpoint; ADR-027).'
+            'app.UseRequestLocalization(MMCA.Common.Shared.Globalization.SupportedCultures.Default);'
+            ''
+        )
+    }
+)
+
+function Add-OptionAlternatives {
+    param([string] $Root)
+
+    foreach ($alternative in $optionAlternatives) {
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "mmca-app: stage.ps1 declares an option alternative for $($alternative.Path), which is not in staging. The file moved; update `$optionAlternatives."
+        }
+
+        Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-app'
+    }
+
+    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture)"
 }
 
 # ---- rewrites that apply to mmca-module only -----------------------------------------------------
@@ -1154,6 +1253,9 @@ $overlayExpectations = @(
     'infra/bootstrap.ps1'
     'infra/DEPLOYMENT.md'
     '.github/workflows/deploy.yml'
+    # The integration tier's workflow. template.json drops it (with the project and its solution)
+    # unless the integration-tests option is given on a SQL Server scaffold; asserted further down.
+    '.github/workflows/integration.yml'
 )
 
 foreach ($expected in $overlayExpectations) {
@@ -1175,6 +1277,51 @@ $recipeExclusion = @($appTemplateJson.sources | ForEach-Object { if ($_.PSObject
 })
 if ($recipeExclusion.Count -ne 1) {
     throw "mmca-app's template.json has $($recipeExclusion.Count) modifier(s) excluding 'infra/**' and '.github/workflows/deploy.yml' under (useSqlite || usePostgreSQL); expected exactly 1. Without it a sqlite or postgresql scaffold ships a deploy recipe for a database engine its code does not use."
+}
+
+# The three what-ships-switched-on options. A condition on an undeclared symbol is silently false, so
+# a lost declaration would not fail anything: --no-webhooks would generate webhooks on, --no-spanish
+# would ship Spanish, and every scaffold would silently lose (or keep) the integration tier. So each
+# declaration, the computed symbol that limits the integration tier to SQL Server, and every path the
+# whole-file exclusions name are asserted here rather than trusted. A path that moved in the seed
+# would leave its exclusion matching nothing, which is the same silence.
+$appModifiers = @($appTemplateJson.sources | ForEach-Object { if ($_.PSObject.Properties['modifiers']) { $_.modifiers } })
+foreach ($symbol in @('noWebhooks', 'noSpanish', 'integrationTests')) {
+    $declared = $appTemplateJson.symbols.PSObject.Properties[$symbol]
+    if (-not $declared -or $declared.Value.type -ne 'parameter' -or $declared.Value.datatype -ne 'bool') {
+        throw "mmca-app's template.json no longer declares the bool parameter '$symbol'. Every marker and modifier conditioned on it would evaluate to false and the option would be accepted and ignored."
+    }
+}
+$includeIntegration = $appTemplateJson.symbols.PSObject.Properties['includeIntegrationTests']
+if (-not $includeIntegration -or $includeIntegration.Value.type -ne 'computed' -or
+    $includeIntegration.Value.value -notmatch 'integrationTests' -or $includeIntegration.Value.value -notmatch 'database == "sqlserver"') {
+    throw "mmca-app's template.json no longer computes includeIntegrationTests from integrationTests AND database == `"sqlserver`". Without it the integration tier, whose fixture creates a SQL Server database, would ship into a sqlite or postgresql scaffold."
+}
+
+foreach ($exclusion in @(
+    @{ Condition = '(noSpanish)'; Paths = @('**/*.es.resx', 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Governance/SpanishAccentTests.cs') }
+    @{ Condition = '(!includeIntegrationTests)'; Paths = @('Tests/Integration/**', 'MMCA.Helpdesk.Integration.slnx', '.github/workflows/integration.yml') }
+)) {
+    $modifier = @($appModifiers | Where-Object {
+        $_.PSObject.Properties['condition'] -and $_.condition -eq $exclusion.Condition -and $_.PSObject.Properties['exclude']
+    })
+    if ($modifier.Count -ne 1) {
+        throw "mmca-app's template.json has $($modifier.Count) exclusion modifier(s) under $($exclusion.Condition); expected exactly 1."
+    }
+    foreach ($path in $exclusion.Paths) {
+        if (@($modifier[0].exclude) -notcontains $path) {
+            throw "mmca-app's template.json no longer excludes '$path' under $($exclusion.Condition), so that shape would ship it."
+        }
+        $probe = if ($path.StartsWith('**/', [StringComparison]::Ordinal)) { @(Get-ChildItem -Path $appStaging -Recurse -File -Force -Filter ($path -replace '^\*\*/', '')) } else { @(Get-Item -Path (Join-Path $appStaging ($path -replace '/\*\*$', '')) -ErrorAction SilentlyContinue) }
+        if (-not $probe) {
+            throw "mmca-app's template.json excludes '$path' under $($exclusion.Condition), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+        }
+    }
+}
+
+$ignoredNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(integrationTests && !includeIntegrationTests)' })
+if ($ignoredNote.Count -ne 1) {
+    throw "mmca-app's template.json no longer prints the note for an integration-tests option given on a non-SQL Server scaffold, so the option would be dropped there without a word."
 }
 
 # ---- derived: pin the template's framework version to the seed's own ----------------------------
@@ -1380,6 +1527,7 @@ if ($matchCount -ne 1) {
 
 # ---- derived: the shape marker regions, the per-shape lines, and the eager-load fallback --------
 Add-EngineAlternatives -Root $appStaging -TemplateName 'mmca-app'
+Add-OptionAlternatives -Root $appStaging
 Convert-TemplateMarkers -Root $appStaging -TemplateName 'mmca-app'
 Convert-OptionalAxisLines -Root $appStaging -TemplateName 'mmca-app'
 Protect-ResxSchemaToken -Root $appStaging -TemplateName 'mmca-app'
@@ -1543,6 +1691,18 @@ foreach ($declaration in @(
     if ($moduleTemplateJson -notmatch $declaration.Pattern) {
         throw "mmca-module's template.json no longer declares $($declaration.What). Without it a module generated for a sqlite app comes out SQL-Server-shaped, which does not compile there. Restore it in templates/mmca-module/.template.config/template.json."
     }
+}
+
+# The English-only option reaches a module through its error resources alone: the module's Spanish
+# resource files are its only Spanish content. build/add-module.ps1 passes the flag for an English-only
+# solution, and an undeclared symbol or a lost exclusion would silently land Spanish files there that
+# no test of that solution checks. The staged module must also still HAVE a Spanish resource, or the
+# exclusion below is a no-op and this check guards nothing.
+$moduleSpanish = @(Get-ChildItem -Path $moduleStaging -Recurse -File -Filter '*.es.resx')
+if (-not $moduleSpanish -or
+    $moduleTemplateJson -notmatch '(?s)"noSpanish"\s*:\s*\{[^}]*"datatype"\s*:\s*"bool"' -or
+    $moduleTemplateJson -notmatch '(?s)"condition"\s*:\s*"\(noSpanish\)"\s*,\s*"exclude"\s*:\s*\[\s*"\*\*/\*\.es\.resx"') {
+    throw "mmca-module's template.json no longer declares the noSpanish bool parameter with an exclusion of '**/*.es.resx' (or the staged module carries no Spanish resource to exclude). build/add-module.ps1 passes the flag for an English-only solution; restore both in templates/mmca-module/.template.config/template.json."
 }
 
 Add-EngineAlternatives -Root $moduleStaging -TemplateName 'mmca-module'

@@ -223,6 +223,23 @@ for the same reason the shape flags do (they are SQL Server DDL), so run
 against the project the scaffold generated, before the first run rather than after it (see Before
 the first run above).
 
+### What ships switched on
+
+Three more `mmca-app` options decide what the app ships switched on. None of them changes the
+module's shape, and they compose with everything above.
+
+| Option | Effect |
+|---|---|
+| `--no-webhooks` | Outbound webhooks ship switched off: `Webhooks:Enabled` is `false` in every API host settings file, and the settings test pins it off instead of on. The wiring stays (`AddWebhooks`, the delivery step in the pipeline, the per-event registrations, the subscription controller, which answers 404 while the feature is off, and the subscription table the migrations create), so switching webhooks on later is a settings change in every environment at once, not a rebuild or a migration. |
+| `--no-spanish` | An English-only app: no `*.es.resx` resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, no culture endpoint, and no language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Everything stays localizable: the English resources and every `IStringLocalizer` use remain, so a second language is resource files plus that wiring. `build/add-module.ps1` sees that no Spanish resource is left and keeps every later module English-only too. |
+| `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs it beside a SQL Server service container, and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
+
+```bash
+dotnet new mmca-app -n Contoso.Support --no-webhooks --no-spanish --integration-tests
+dotnet build Contoso.Support.Integration.slnx
+dotnet test --solution Contoso.Support.Integration.slnx    # needs a reachable SQL Server
+```
+
 Two things worth knowing. The plural forms are derived by a simple English pluralizer (`Line` ->
 `Lines`, `Entry` -> `Entries`, `Box` -> `Boxes`), so an irregular noun needs one rename by hand. And
 passing any of the four shape flags to `mmca-app` drops the sample migrations, because they describe

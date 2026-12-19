@@ -7,7 +7,8 @@
     <PackageReference Include="MMCA.Common.Azure.Startup" />
     <!-- For HttpResultExecutor (turns a transport fault into a failure Result) and the page ergonomics
          in MMCA.Common.UI.Common (TryGetValue / LocalizedErrorMessage), plus the shared Common.UI
-         components this host renders in its layout: CultureSwitcher + ThemeToggle (ADR-027/028) and the
+         components this host renders in its layout: ThemeToggle, plus the language switcher in an app
+         that ships more than one language (ADR-027/028), and the
          MMCATheme/ThemeService pair. The Common.UI auth services/pages are not used (issuer-less seed):
          this host's Routes.razor sets AppAssembly to its own assembly with no AdditionalAssemblies, so
          the framework's /profile/sessions page does not route here and its NavMenu is not rendered. -->

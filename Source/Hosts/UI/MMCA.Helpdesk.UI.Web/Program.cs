@@ -4,7 +4,9 @@ using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Capabilities;
+// template:begin spanish
 using MMCA.Common.UI.Services.Culture;
+// template:end spanish
 using MMCA.Common.UI.Theme;
 using MMCA.Common.UI.Web;
 using MMCA.Common.UI.Web.Hardening;
@@ -48,8 +50,9 @@ builder.Services.AddCommonSecurityHeaders(builder.Configuration);
 builder.Services.AddMudServices();
 
 // The vendor-neutral toast and confirm-dialog facades (IToastService, IAppDialogService) the Tickets
-// pages inject. AddUIShared would normally register them; this seed does not call it (see the
-// ICultureApplier note below), so the facades are registered on their own over the Mud services above.
+// pages inject. AddUIShared would normally register them; this seed does not call it (it has no
+// ApiSettings-backed APIClient pipeline), so the facades are registered on their own over the Mud
+// services above.
 builder.Services.AddCommonUiFacades();
 
 // The browser capabilities (MMCA.Common.UI): share, clipboard, announcements, connectivity, local
@@ -61,18 +64,21 @@ builder.Services.AddCommonUiFacades();
 // render.
 builder.Services.AddBrowserDeviceCapabilities();
 
-// Internationalization (ADR-027) + Day/Dark theme (ADR-028). The request-localization middleware and
-// the /culture/set endpoint below come from the shared MMCA.Common.API helpers (reached through
-// MMCA.Common.UI.Web), so the SupportedCultures allowlist and the Development-only pseudo locale are
-// the framework's, not a local copy.
+// Internationalization (ADR-027) + Day/Dark theme (ADR-028). Every display string resolves through
+// IStringLocalizer and the .resx resources beside each page, so adding a language is a resource file
+// plus the culture wiring below, never a page edit.
 builder.Services.AddLocalization();
 builder.Services.AddScoped<ThemeService>();
 
+// template:begin spanish
 // CultureSwitcher delegates the actual switch to ICultureApplier, which AddUIShared would normally
-// register; this seed does not call AddUIShared (it has no ApiSettings-backed APIClient pipeline), so
-// the Blazor Web default is registered here. It navigates to the /culture/set endpoint mapped below.
+// register; this seed does not call AddUIShared, so the Blazor Web default is registered here. It
+// navigates to the /culture/set endpoint mapped below. That endpoint and the request-localization
+// middleware come from the shared MMCA.Common.API helpers (reached through MMCA.Common.UI.Web), so the
+// SupportedCultures allowlist and the Development-only pseudo locale are the framework's, not a copy.
 builder.Services.AddScoped<ICultureApplier, EndpointCultureApplier>();
 
+// template:end spanish
 // Server-side typed client to the API. The base address ("https+http://web") comes from config so
 // the service-discovery handler (from AddServiceDefaults) resolves the "web" API resource at runtime.
 var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
@@ -127,11 +133,13 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 
+// template:begin requestCulture
 // Set CurrentUICulture from the culture cookie / Accept-Language so SSR prerender uses the right locale.
 // The helper accepts the Development-only pseudo locale (ADR-027 section 8) under the same condition as
 // the /culture/set endpoint below, so the CultureSwitcher's pseudo entry never silently no-ops.
 app.UseCommonRequestLocalization();
 
+// template:end requestCulture
 app.UseHttpsRedirection();
 app.UseAntiforgery();
 app.MapStaticAssets();
@@ -140,12 +148,14 @@ app.MapDefaultEndpoints();
 // /service-worker.js at the site root: the installable web app's offline page (MMCA.Common ADR-136).
 app.MapCommonServiceWorker();
 
+// template:begin spanish
 // Culture switch endpoint (ADR-027): writes the standard ASP.NET culture cookie and reloads. The
 // helper maps it AllowAnonymous (SEC-Common-16), so it stays public the day this host gains an
 // authenticated surface. httpOnly: true because this is a Server-only host with no WebAssembly
 // client to read the cookie; a host that serves WASM keeps the parameterless overload.
 app.MapCultureEndpoint(httpOnly: true);
 
+// template:end spanish
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     // The shared SSR /Error page (MMCA.Common.UI.Web): UseExceptionHandler("/Error") above re-executes

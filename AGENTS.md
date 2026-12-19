@@ -23,6 +23,7 @@ This scaffold defaults to **local-source mode**: `local.props` is **committed he
 ```bash
 dotnet build MMCA.Helpdesk.slnx
 dotnet test  --solution MMCA.Helpdesk.slnx      # domain + application + architecture, NO database needed
+dotnet build MMCA.Helpdesk.Integration.slnx      # the integration tier: builds here, RUNS only where SQL Server is reachable (CI job integration-tests)
 dotnet run --project Source/Hosting/MMCA.Helpdesk.AppHost   # interactive terminal ONLY
 
 dotnet test --project Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/MMCA.Helpdesk.Tickets.Domain.Tests.csproj -- --filter-method "*Create_WithEmptyTitle*"

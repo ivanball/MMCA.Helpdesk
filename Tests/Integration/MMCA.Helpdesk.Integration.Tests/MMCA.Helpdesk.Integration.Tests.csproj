@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The integration tier: the real API host booted in-process against a throwaway SQL Server
+       database. It sits OUTSIDE MMCA.Helpdesk.slnx on purpose, so the default solution test run keeps
+       needing no database and no container runtime; MMCA.Helpdesk.Integration.slnx builds and runs it,
+       and CI runs that solution in a job of its own beside a SQL Server service container. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Matches the FrameworkReference on the host under test. Without it the ASP.NET Core pieces that
+         arrive transitively through MMCA.Common.Azure resolve as standalone packages instead of being
+         pruned to the shared framework. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="AwesomeAssertions" />
+    <!-- WebApplicationFactory, which SqlServerIntegrationTestFixtureBase boots the host through. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- SqlServerIntegrationTestFixtureBase and IntegrationTestBase: the throwaway database, the reset
+         between tests and the drop on disposal. -->
+    <PackageReference Include="MMCA.Common.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The API host under test. Its own reference to the migrations project is what lets the host's
+         DatabaseInitStrategy=Migrate build the schema in the throwaway database. -->
+    <ProjectReference Include="..\..\..\Source\Hosts\MMCA.Helpdesk.Web\MMCA.Helpdesk.Web.csproj" />
+  </ItemGroup>
+</Project>

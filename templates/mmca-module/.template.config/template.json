@@ -156,6 +156,13 @@
       "description": "Upper-case short name: the design-time connection-string environment variable."
     },
 
+    "noSpanish": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate the module WITHOUT its Spanish error resources (no *.es.resx), for a solution generated with dotnet new mmca-app --no-spanish. build/add-module.ps1 detects an English-only solution (no *.es.resx left under Source/) and passes this for you."
+    },
+
     "database": {
       "type": "parameter",
       "datatype": "choice",
@@ -243,6 +250,12 @@
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketCommentIdTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Children/CommentHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Validation/RemoveCommentCommandValidatorTests.cs"
+          ]
+        },
+        {
+          "condition": "(noSpanish)",
+          "exclude": [
+            "**/*.es.resx"
           ]
         },
         {

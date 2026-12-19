@@ -2,7 +2,9 @@ using System.Runtime.Loader;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
+// template:begin webhooks
 using MMCA.Common.Application.Webhooks;
+// template:end webhooks
 using MMCA.Common.Domain.Webhooks;
 using MMCA.Common.Infrastructure.Persistence.AuditTrail;
 using MMCA.Common.Infrastructure.Persistence.DbContexts;
@@ -41,7 +43,9 @@ public sealed class DesignTimeFactoryHostSettingsTests
         [
             ("EnableAuditTrail", $"{AuditTrailSettings.SectionName}:{nameof(AuditTrailSettings.Enabled)}", model.FindEntityType(typeof(AuditTrailEntry)) is not null),
             ("EnableScheduler", $"{SchedulerSettings.SectionName}:{nameof(SchedulerSettings.Enabled)}", model.FindEntityType(typeof(ScheduledJobEntry)) is not null),
+            // template:begin webhooks
             ("EnableWebhooks", $"{WebhookSettings.SectionName}:{nameof(WebhookSettings.Enabled)}", model.FindEntityType(typeof(WebhookSubscription)) is not null),
+            // template:end webhooks
         ];
 
         var mismatches = new List<string>();
@@ -62,6 +66,20 @@ public sealed class DesignTimeFactoryHostSettingsTests
             string.Join("; ", mismatches));
     }
 
+    // template:begin noWebhooks
+    /// <summary>
+    /// The one flag the factory keeps ahead of the host on purpose. The design-time factory maps the
+    /// webhook subscription table whatever <c>Webhooks:Enabled</c> says, so the migrations create it
+    /// and switching the feature on later is a settings change rather than a migration. The running
+    /// model leaves the table out while the feature is off (the framework maps it for an enabled host
+    /// only), and the host suppresses the pending-model-changes check, so the extra table is inert.
+    /// </summary>
+    [Fact]
+    public void Factory_MapsTheWebhookTable_SoSwitchingWebhooksOnNeedsNoMigration() =>
+        BuildFactoryModel().FindEntityType(typeof(WebhookSubscription)).Should().NotBeNull(
+            "EnableWebhooks stays on in the design-time factory, so the table exists before the feature is switched on");
+
+    // template:end noWebhooks
     /// <summary>
     /// The host's effective settings for its base file alone and for the base file overlaid with each
     /// <c>appsettings.{Environment}.json</c> beside it, the order the host itself layers them in.

@@ -215,6 +215,89 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The integration tier: Tests/Integration boots the real API host in-process against a throwaway
+  # database on a real SQL Server (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase) and
+  # proves tenant separation by behaviour over HTTP. It lives in its own solution,
+  # MMCA.Helpdesk.Integration.slnx, so the required job above keeps running with no database and no
+  # container runtime. The SQL Server here is a service container; the fixture reads its address from
+  # HELPDESK_TEST_SQL_BASE and creates, migrates and drops its own database on it.
+  #
+  # ADVISORY, hence continue-on-error, and NOT added to branch protection, like the PostgreSQL canary
+  # below. Promote it once it has a green streak.
+  integration-tests:
+    name: Integration tests (SQL Server)
+    needs: changes
+    # Job-level, for the reason the canary gives: the service container starts before any step runs.
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    env:
+      # A throwaway password for a container that lives as long as this job and is reachable from the
+      # runner alone. Not a secret: nothing else accepts it.
+      MSSQL_SA_PASSWORD: Integration-Tests-1
+      HELPDESK_TEST_SQL_BASE: Server=localhost,1433;User Id=sa;Password=Integration-Tests-1;TrustServerCertificate=True;
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Integration-Tests-1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Integration-Tests-1 -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout MMCA.Helpdesk (this PR)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: MMCA.Helpdesk
+
+      # Same resolution as build-and-test: the same-named MMCA.Common branch when one exists, else main.
+      - name: Resolve MMCA.Common ref (same-name branch, else main)
+        id: common-ref
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          ref=main
+          head="${HEAD_REF:-}"
+          if [ -n "$head" ] && git ls-remote --exit-code --heads https://github.com/ivanball/MMCA.Common.git "$head" >/dev/null 2>&1; then
+            ref="$head"
+          fi
+          echo "Using MMCA.Common ref: $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout MMCA.Common (source companion)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          repository: ivanball/MMCA.Common
+          ref: ${{ steps.common-ref.outputs.ref }}
+          path: MMCA.Common
+          token: ${{ secrets.COMMON_SOURCE_PAT || github.token }}
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          # The .NET 11 SDK builds MMCA.Common from source; the tests run on the net10.0 runtime.
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      # No Aspire CLI: this solution holds the test project alone, and its references reach the API
+      # host and the module, never the orchestration project.
+      - name: Build (against MMCA.Common source)
+        working-directory: MMCA.Helpdesk
+        run: dotnet build MMCA.Helpdesk.Integration.slnx -c Release
+
+      - name: Test (real API host, real SQL Server)
+        working-directory: MMCA.Helpdesk
+        run: dotnet test --solution MMCA.Helpdesk.Integration.slnx -c Release --no-build --minimum-expected-tests 1
+
   # This repo doubles as the source of the MMCA.Templates dotnet-new pack: the seed IS the template,
   # so there is no second copy to drift. That makes this job load-bearing rather than redundant with
   # build-and-test above, for two reasons:

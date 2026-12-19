@@ -118,24 +118,35 @@ Invoke-Step 'Install' {
 # case of their own: they are the same two mechanisms (a whole-axis removal and a free-text rename),
 # mmca-module declares the identical symbols, and proving them there costs one template
 # instantiation instead of a fourth app case.
+#
+# The three what-ships-switched-on options ride on the existing cases rather than adding a fourth.
+# Contoso.Support takes all three together (webhooks off, English only, the integration tier), which
+# is also the combination the module added further down has to fit into: add-module.ps1 must notice
+# the English-only solution and keep the new module's Spanish resources out. Zeta.Warehouse keeps all
+# three at their defaults, so the presence half of each check is proved there. Nordic.Books asks for
+# the integration tier on a sqlite scaffold, where the option is ignored with a printed note: the
+# case asserts both the note and the absence.
 $cases = @(
     @{
         Name = 'Contoso.Support'; Module = 'Billing'; Aggregate = 'Invoice'
         Flat = $true; NoStatus = $true; NoOwner = $true; NoDescription = $false
         Title = 'Name'; EventVerb = ''
         Database = ''; NoAspire = $false
+        NoWebhooks = $true; NoSpanish = $true; IntegrationTests = $true
     },
     @{
         Name = 'Zeta.Warehouse'; Module = 'Reservations'; Aggregate = 'Reservation'
         Flat = $false; NoStatus = $false; NoOwner = $false; NoDescription = $false
         Title = ''; EventVerb = ''
         Database = ''; NoAspire = $false
+        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
     },
     @{
         Name = 'Nordic.Books'; Module = 'Ledgers'; Aggregate = 'Ledger'
         Flat = $false; NoStatus = $false; NoOwner = $false; NoDescription = $false
         Title = ''; EventVerb = ''
         Database = 'sqlite'; NoAspire = $true
+        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
     }
 )
 
@@ -284,14 +295,24 @@ foreach ($case in $cases) {
     if ($case.EventVerb) { $shapeFlags += @('--event-verb', $case.EventVerb) }
     if ($case.Database) { $shapeFlags += @('--database', $case.Database) }
     if ($case.NoAspire) { $shapeFlags += '--no-aspire' }
-    $shape = if ($shapeFlags) { $shapeFlags -join ' ' } else { 'default shape' }
+    # The option flags change what ships switched on, not the code shape the Shape sweep reads, so
+    # they are kept apart from $shapeFlags and checked by the Options step below.
+    $optionFlags = @()
+    if ($case.NoWebhooks) { $optionFlags += '--no-webhooks' }
+    if ($case.NoSpanish) { $optionFlags += '--no-spanish' }
+    if ($case.IntegrationTests) { $optionFlags += '--integration-tests' }
+    $includesIntegration = $case.IntegrationTests -and -not $case.Database
+    $shape = if ($shapeFlags -or $optionFlags) { ($shapeFlags + $optionFlags) -join ' ' } else { 'default shape' }
 
     # Generate straight into WorkPath: preferNameDirectory already creates the <AppName> folder, so
     # a per-case subdirectory would nest it twice and cost 20 more characters of path budget.
+    $generateOutput = ''
     Invoke-Step "Generate $appName (module $($case.Module), aggregate $($case.Aggregate), $shape)" {
         Push-Location $WorkPath
         try {
-            dotnet new mmca-app -n $appName --module $case.Module --aggregate $case.Aggregate @shapeFlags --no-restore
+            $lines = @(dotnet new mmca-app -n $appName --module $case.Module --aggregate $case.Aggregate @shapeFlags @optionFlags --no-restore 2>&1 | ForEach-Object { "$_" })
+            $lines | ForEach-Object { Write-Host $_ }
+            $script:generateOutput = $lines -join "`n"
         } finally {
             Pop-Location
         }
@@ -509,6 +530,69 @@ identical to the shape sweep above. This is the check that tells them apart.
         Write-Host "  $($expected.Count) retained token(s) still present: $($expected -join ', ')"
     }
 
+    # The three what-ships-switched-on options, both ways round in one step: every case asserts the
+    # branch it asked for AND the absence of the one it did not, so the default case (Zeta) proves
+    # the presence half and the option cases prove the removal half.
+    Invoke-Step "Options $appName (webhooks $(if ($case.NoWebhooks) { 'off' } else { 'on' }), $(if ($case.NoSpanish) { 'English only' } else { 'English and Spanish' }), integration tier $(if ($includesIntegration) { 'yes' } else { 'no' }))" {
+        $problems = @()
+
+        # Webhooks: a setting, so the wiring is asserted present either way and only the value moves.
+        $apiSettings = Get-ChildItem -Path (Join-Path $appRoot 'Source/Hosts') -Recurse -File -Filter 'appsettings.json' |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.Directory.Name -notmatch '\.UI\.' }
+        if (@($apiSettings).Count -ne 1) { $problems += "expected one API host appsettings.json, found $(@($apiSettings).Count)" }
+        foreach ($settingsFile in @($apiSettings)) {
+            $raw = Get-Content $settingsFile.FullName -Raw
+            if ($raw -match '//#|template:') { $problems += "$($settingsFile.Name) still carries a template directive" }
+            $wanted = if ($case.NoWebhooks) { 'false' } else { 'true' }
+            if ($raw -notmatch "(?s)`"Webhooks`"\s*:\s*\{\s*`"Enabled`"\s*:\s*$wanted\b") {
+                $problems += "$($settingsFile.Name) does not set Webhooks:Enabled to $wanted"
+            }
+        }
+        foreach ($token in @('AddWebhooks', 'AddWebhookDelivery', 'WebhookSubscriptionsController')) {
+            if (-not @(Find-TokenResidue -Roots @($appRoot) -Patterns @($token) -Base $appRoot)) {
+                $problems += "the webhook wiring '$token' is missing (the option switches the feature off, it never removes it)"
+            }
+        }
+        $webhookTest = if ($case.NoWebhooks) { 'Webhooks_AreDisabled_InEveryEnvironment' } else { 'Webhooks_AreEnabled_InEveryEnvironment' }
+        $otherTest = if ($case.NoWebhooks) { 'Webhooks_AreEnabled_InEveryEnvironment' } else { 'Webhooks_AreDisabled_InEveryEnvironment' }
+        if (-not @(Find-TokenResidue -Roots @($appRoot) -Patterns @($webhookTest) -Base $appRoot)) { $problems += "no $webhookTest test" }
+        if (@(Find-TokenResidue -Roots @($appRoot) -Patterns @($otherTest) -Base $appRoot)) { $problems += "$otherTest survived" }
+
+        # Spanish: resource files and the switching wiring go; the English resources stay.
+        $spanishFiles = @(Get-ChildItem -Path $appRoot -Recurse -File -Filter '*.es.resx' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+        $englishFiles = @(Get-ChildItem -Path $appRoot -Recurse -File -Filter '*.resx' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.Name -notmatch '\.[a-z]{2}(-[A-Za-z]+)?\.resx$' })
+        if (-not $englishFiles) { $problems += 'no English (neutral) resource file at all' }
+        $spanishTokens = @('CultureSwitcher', 'MapCultureEndpoint', 'UseCommonRequestLocalization', 'EndpointCultureApplier', 'SpanishAccent', 'TranslationCompleteness')
+        if ($case.NoSpanish) {
+            if ($spanishFiles) { $problems += "$($spanishFiles.Count) Spanish resource file(s) survived, e.g. $($spanishFiles[0].Name)" }
+            $left = @(Find-TokenResidue -Roots @($appRoot) -Patterns $spanishTokens -Base $appRoot)
+            if ($left) { $problems += "language-switching code survived: $($left -join '; ')" }
+            if (-not @(Find-TokenResidue -Roots @($appRoot) -Patterns @('SupportedCultures.Default') -Base $appRoot)) { $problems += 'the UI host does not pin the default culture' }
+        } else {
+            if (-not $spanishFiles) { $problems += 'no Spanish resource file arrived' }
+            $missing = @($spanishTokens | Where-Object { -not @(Find-TokenResidue -Roots @($appRoot) -Patterns @($_) -Base $appRoot) })
+            if ($missing) { $problems += "language-switching code missing: $($missing -join ', ')" }
+        }
+
+        # The integration tier: all three pieces or none, and the note when the engine refused it.
+        $integrationPieces = @("Tests/Integration/$appName.Integration.Tests", "$appName.Integration.slnx", '.github/workflows/integration.yml')
+        $arrived = @($integrationPieces | Where-Object { Test-Path (Join-Path $appRoot $_) })
+        if ($includesIntegration -and $arrived.Count -ne $integrationPieces.Count) {
+            $problems += "integration tier incomplete, arrived: $($arrived -join ', ')"
+        }
+        if (-not $includesIntegration -and $arrived) { $problems += "integration tier arrived unasked: $($arrived -join ', ')" }
+        if (-not $includesIntegration -and (Test-Path (Join-Path $appRoot 'Tests/Integration'))) { $problems += 'a Tests/Integration folder arrived' }
+        $noteShown = $generateOutput -match 'integration-tests option builds on SQL Server only'
+        if ($case.IntegrationTests -and $case.Database -and -not $noteShown) { $problems += 'the integration-tests option was ignored without the printed note' }
+        if ($noteShown -and -not ($case.IntegrationTests -and $case.Database)) { $problems += 'the ignored-option note printed for a case it does not apply to' }
+        if ($includesIntegration -and (Select-String -Path $slnx -Pattern 'Integration' -SimpleMatch -Quiet)) { $problems += 'the integration project is listed in the main solution' }
+
+        if ($problems) {
+            throw "Options check failed for ${appName}:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  webhooks, languages and the integration tier all match the flags"
+    }
+
     Invoke-Step "Framework pin $appName" {
         $pins = @(Get-MmcaPins (Join-Path $appRoot 'Directory.Packages.props'))
         $wrong = @($pins | Where-Object { $_ -ne $seedVersion } | Sort-Object -Unique)
@@ -525,6 +609,14 @@ identical to the shape sweep above. This is the check that tells them apart.
     if (-not $SkipTests) {
         Invoke-Step "Test $appName" {
             dotnet test --solution $slnx -c Release --no-build --minimum-expected-tests 1
+        }
+    }
+
+    # Built, never run: it needs a SQL Server, which the generated app's own integration.yml provides
+    # in CI and this smoke run does not have.
+    if ($includesIntegration) {
+        Invoke-Step "Build $appName integration tier (not run: it needs SQL Server)" {
+            dotnet build (Join-Path $appRoot "$appName.Integration.slnx") -c Release
         }
     }
 
@@ -785,6 +877,19 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
     }
 
     $newModuleRoot = Join-Path $appRoot "Source/Modules/$newModule"
+
+    # add-module.ps1 reads the language set from the tree, so a module added to an English-only app
+    # must bring no Spanish resource of its own, and one added to a bilingual app must bring them.
+    Invoke-Step "Language set of $newModule follows $appName" {
+        $moduleSpanish = @(Get-ChildItem -Path $newModuleRoot -Recurse -File -Filter '*.es.resx' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+        if ($case.NoSpanish -and $moduleSpanish) {
+            throw "$newModule brought $($moduleSpanish.Count) Spanish resource file(s) into an English-only app. build/add-module.ps1 did not pass the no-spanish option."
+        }
+        if (-not $case.NoSpanish -and -not $moduleSpanish) {
+            throw "$newModule brought no Spanish resource file into a bilingual app."
+        }
+        Write-Host "  $($moduleSpanish.Count) Spanish resource file(s), as the app's language set says"
+    }
 
     Invoke-Step "Child rename $newAggregate$newChild" {
         $expectedFiles = @(

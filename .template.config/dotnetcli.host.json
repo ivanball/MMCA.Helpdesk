@@ -45,6 +45,18 @@
       "longName": "no-aspire",
       "shortName": ""
     },
+    "noWebhooks": {
+      "longName": "no-webhooks",
+      "shortName": ""
+    },
+    "noSpanish": {
+      "longName": "no-spanish",
+      "shortName": ""
+    },
+    "integrationTests": {
+      "longName": "integration-tests",
+      "shortName": ""
+    },
     "frameworkVersion": {
       "longName": "framework-version",
       "shortName": "f"
@@ -67,6 +79,7 @@
     "-n Fabrikam.Desk --module Reservations --aggregate Reservation --framework-version 1.142.0",
     "-n Contoso.Notes --module Notes --aggregate Note --database sqlite",
     "-n Contoso.Notes --module Notes --aggregate Note --database sqlite --no-aspire --flat",
+    "-n Contoso.Support --no-webhooks --no-spanish --integration-tests",
     "-n Contoso.Support --local-mmca"
   ]
 }

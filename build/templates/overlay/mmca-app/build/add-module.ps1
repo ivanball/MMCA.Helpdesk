@@ -32,7 +32,7 @@ anchor stops the run with the manual edit to make instead, so a half-wired solut
 outcome of a silent skip:
 
   0. preflight: one solution file here, the engine, the module name is free, the SDK is on PATH
-  1. dotnet new mmca-module, with the engine and the shape flags passed through
+  1. dotnet new mmca-module, with the engine, the language set and the shape flags passed through
   2. add the eight new projects to the solution
   3. web host project references (the module API and its migrations project)
   4. architecture-test project references (all five layers)
@@ -399,7 +399,10 @@ $root = (Get-Location).Path
 
 # The one thing that cannot be discovered from anywhere else. Every path below is relative to the
 # solution root, so running from a subfolder would scatter eight projects into it and wire nothing.
-$solutions = @(Get-ChildItem -Path $root -Filter '*.slnx' -File)
+# A solution generated with the integration-tests option also holds <App>.Integration.slnx, the
+# integration tier kept apart from the main solution. It is not the app's solution: a new module
+# reaches it through the API host's own references, so it is never edited here and not counted.
+$solutions = @(Get-ChildItem -Path $root -Filter '*.slnx' -File | Where-Object { $_.Name -notlike '*.Integration.slnx' })
 if ($solutions.Count -ne 1) {
     throw @"
 Found $($solutions.Count) *.slnx files in $root, expected exactly one.
@@ -606,11 +609,18 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     }
 }
 
+# An English-only solution (dotnet new mmca-app with the no-spanish option) has no Spanish resource
+# anywhere, and a module that brought its own would be the one file in the solution no test checks.
+# Detected rather than asked for, like the engine: the tree already says which languages it ships.
+$englishOnly = -not (Get-ChildItem -Path (Join-Path $root 'Source') -Recurse -File -Filter '*.es.resx' -ErrorAction SilentlyContinue |
+    Select-Object -First 1)
+
 Write-Host "  solution      $($solution.Name)"
 Write-Host "  app namespace $app (short name $appShort)"
 Write-Host "  engine        $engineChoice $(if ($Database) { '(you passed -Database)' } else { "(read from $webHostName/appsettings.json)" })"
 Write-Host "  existing      $($existingModules -join ', ')"
 Write-Host "  adding        $Name (aggregate $Aggregate)"
+Write-Host "  languages     $(if ($englishOnly) { 'English only (no Spanish resource under Source/)' } else { 'English and Spanish' })"
 Write-Host "  web host      $webHostName"
 Write-Host "  app host      $(if ($appHostDir) { [IO.Path]::GetFileName($appHostDir) } else { 'none (this solution has no orchestration project)' })"
 Write-Host "  arch tests    $archTestsName"
@@ -639,6 +649,7 @@ if ($Flat) { $templateArgs += '--flat' }
 if ($NoStatus) { $templateArgs += '--no-status' }
 if ($NoOwner) { $templateArgs += '--no-owner' }
 if ($NoDescription) { $templateArgs += '--no-description' }
+if ($englishOnly) { $templateArgs += '--no-spanish' }
 
 Write-Host "  dotnet new mmca-module $($templateArgs -join ' ')"
 Write-Host "  (the template prints the wire-up steps it cannot perform; this script performs them, so that list is FYI)" -ForegroundColor DarkGray

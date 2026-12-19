@@ -140,10 +140,13 @@ public sealed class SliceCohesionTests : SliceCohesionTestsBase
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
+// template:begin spanish
 // Translation completeness (ADR-027): the seed ships real en + es localization (the Tickets pages'
 // resx pairs + the Tickets error resources), so every base .resx must keep a complete, non-empty
 // Spanish sibling. The prior "single-locale" N/A rationale was factually stale once the es resources
-// shipped; this gate makes the bilingual state enforced rather than assumed.
+// shipped; this gate makes the bilingual state enforced rather than assumed. An English-only app
+// (generated without Spanish) has no second culture to require, so it carries no subclass at all,
+// which is what the framework base asks of a single-locale repo.
 public sealed class TranslationCompletenessTests : LocalizationResourceTestsBase
 {
     protected override IReadOnlyCollection<string> RequiredCultures => ["es"];
@@ -152,6 +155,7 @@ public sealed class TranslationCompletenessTests : LocalizationResourceTestsBase
     protected override int MinimumBaseResources => 3;
 }
 
+// template:end spanish
 // Localized-text convention (ADR-027): user-visible literals (snackbar messages, page heading
 // properties, browser-tab markup, breadcrumb labels, and literal nav items) are disallowed in razor
 // files. All display text must resolve through IStringLocalizer resources so it follows the selected
