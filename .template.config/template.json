@@ -418,7 +418,8 @@
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor.cs",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.resx",
-            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx"
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketStatusChangePageTests.cs"
           ]
         },
         {

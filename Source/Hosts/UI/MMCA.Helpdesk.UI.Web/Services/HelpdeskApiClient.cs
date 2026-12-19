@@ -124,7 +124,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
 
     // template:begin status
     /// <summary>Changes a ticket's status. Conditional on the ticket's token, like the details update.</summary>
-    public Task<Result> ChangeStatusAsync(int id, TicketStatus status, byte[] rowVersion, CancellationToken cancellationToken = default) =>
+    public Task<Result> ChangeTicketStatusAsync(int id, TicketStatus status, byte[] rowVersion, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -137,7 +137,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
 
     // template:end status
     // template:begin child
-    public Task<Result> AddCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
+    public Task<Result> AddTicketCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -153,7 +153,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
     /// Edits a comment's body. The precondition is the OWNING ticket's token: concurrency is an
     /// aggregate-level invariant, and the ticket read's <c>ETag</c> is what carries it.
     /// </summary>
-    public Task<Result> EditCommentAsync(int id, TicketCommentId commentId, string body, byte[] rowVersion, CancellationToken cancellationToken = default) =>
+    public Task<Result> EditTicketCommentAsync(int id, TicketCommentId commentId, string body, byte[] rowVersion, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -164,7 +164,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
             },
             cancellationToken);
 
-    public Task<Result> RemoveCommentAsync(int id, TicketCommentId commentId, CancellationToken cancellationToken = default) =>
+    public Task<Result> RemoveTicketCommentAsync(int id, TicketCommentId commentId, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {

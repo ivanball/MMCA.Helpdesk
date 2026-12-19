@@ -312,7 +312,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.ChangeStatusAsync(Id, _status, ticket.RowVersion);
+            var result = await Api.ChangeTicketStatusAsync(Id, _status, ticket.RowVersion);
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.StatusUpdated"]);
@@ -348,7 +348,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.AddCommentAsync(Id, _newComment, authorUserId: 1);
+            var result = await Api.AddTicketCommentAsync(Id, _newComment, authorUserId: 1);
             if (result.IsSuccess)
             {
                 // Cleared through the control, not by assigning the bound field: a value pushed in from
@@ -416,7 +416,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.EditCommentAsync(Id, commentId, _editCommentBody, ticket.RowVersion);
+            var result = await Api.EditTicketCommentAsync(Id, commentId, _editCommentBody, ticket.RowVersion);
             if (result.IsSuccess)
             {
                 _restoreFocusTo = commentId;
@@ -439,7 +439,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.RemoveCommentAsync(Id, commentId);
+            var result = await Api.RemoveTicketCommentAsync(Id, commentId);
             if (result.IsSuccess)
             {
                 await LoadAsync();

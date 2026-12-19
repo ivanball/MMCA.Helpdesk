@@ -87,13 +87,13 @@ public sealed class TicketsPageTests : BunitComponentTestBase
 
         OpenButton(cut).Click();
 
+        // template:begin descriptionPair
         cut.WaitForAssertion(() =>
         {
             cut.Markup.Should().Contain(L["Validation.TitleRequired"].Value);
-            // template:begin description
             cut.Markup.Should().Contain(L["Validation.DescriptionRequired"].Value);
-            // template:end description
         });
+        // template:end descriptionPair
         _toast.Verify(t => t.Warning(L["Snackbar.RequiredFields"].Value), Times.Once);
         _api.Created.Should().Be(0);
     }

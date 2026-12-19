@@ -39,6 +39,13 @@ module compiles and still misses wiring that the templates get right and the tes
   Add `--child-collection <Navigation>` only when the handler must eager-load a child collection.
 - **A query (read) slice**: from the same folder,
   `dotnet new mmca-query -n <UseCase> --app <App> --module <Module> --aggregate <Aggregate>`.
+- **A Blazor page**: from the solution root,
+  `dotnet new create mmca-page --pattern <list|detail|edit|report|task> --app <App> --module <Module> --aggregate <Aggregate>`,
+  plus the shape flags the module was generated with (`--child`, `--flat`, `--no-status`,
+  `--no-owner`, `--no-spanish` and the rest; `dotnet new mmca-page -h` lists them). It writes the
+  page, its resources and its component test, never an existing file: the API client methods the
+  page calls, the UI host's reference to a later module and the links into the page are printed
+  for you to apply. Keep the `create` verb: without it `dotnet new` reads `list` as its own command.
 
 Generate slices from that exact folder: the templates write their files relative to it. The command
 slice writes no cache-invalidation test; the shared convention test and the module's

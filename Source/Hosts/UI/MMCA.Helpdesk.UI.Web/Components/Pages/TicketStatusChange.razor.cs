@@ -118,7 +118,7 @@ public partial class TicketStatusChange
         _busy = true;
         try
         {
-            var result = await Api.ChangeStatusAsync(Id, _status, ticket.RowVersion);
+            var result = await Api.ChangeTicketStatusAsync(Id, _status, ticket.RowVersion);
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.StatusUpdated"]);

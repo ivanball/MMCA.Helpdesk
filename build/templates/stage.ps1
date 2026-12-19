@@ -175,6 +175,12 @@ $markerConditions = @{
     'spanish'           = '!noSpanish'
     'requestCulture'    = '!noSpanish'
     'englishCulture'    = 'noSpanish'
+    # A method or lambda body that the description axis would cut to ONE statement, which IDE0022 /
+    # IDE0053 then want as an expression body. Removal cannot reach that form, so the seed's
+    # two-statement body sits in a 'descriptionPair' region and $optionAlternatives injects the
+    # one-line form beside it.
+    'descriptionPair'   = '!noDescription'
+    'singleField'       = 'noDescription'
 }
 
 # The two solution axes reach different templates, so the strip lists are not one list.
@@ -634,6 +640,25 @@ $optionAlternatives = @(
             'app.UseRequestLocalization(MMCA.Common.Shared.Globalization.SupportedCultures.Default);'
             ''
         )
+    },
+    # Without a description the edit page clears one field error and the list page's test asserts
+    # one required-field message, and a one-statement block body fails the Release build on IDE0022
+    # (a method) or IDE0053 (a lambda). mmca-page stages both files and applies these entries too.
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Marker = 'descriptionPair'
+        Alternative = 'singleField'
+        Lines = @(
+            '    private void ClearFieldErrors() => _titleError = null;'
+        )
+    },
+    @{
+        Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketsPageTests.cs'
+        Marker = 'descriptionPair'
+        Alternative = 'singleField'
+        Lines = @(
+            '        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Validation.TitleRequired"].Value));'
+        )
     }
 )
 
@@ -649,7 +674,7 @@ function Add-OptionAlternatives {
         Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-app'
     }
 
-    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture)"
+    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms)"
 }
 
 # ---- rewrites that apply to mmca-module only -----------------------------------------------------
@@ -912,7 +937,10 @@ axis into a shape that asked for it gone. Fix the segment pattern in stage.ps1, 
 }
 
 # Scope is which templates stage the file: mmca-module carries only Source/Modules/Tickets,
-# Tests/Modules/Tickets and the migrations project, so the UI host's entries are mmca-app only. A
+# Tests/Modules/Tickets and the migrations project, so the UI host's entries are not its own. 'both'
+# is mmca-app and mmca-module, 'app' is mmca-app alone (the typed API client, whose methods mmca-page
+# PRINTS from the seed copy rather than staging the file), and 'ui' is mmca-app and mmca-page (the
+# pages, which mmca-page stages one pattern at a time). A
 # declared file that is missing from a scope throws, which is what turns a moved file into a loud
 # staging failure rather than a template that quietly keeps the axis it was told to drop.
 $optionalAxisLines = @(
@@ -1107,7 +1135,7 @@ $optionalAxisLines = @(
         Hits = 1
     },
     @{
-        Scope = 'app'
+        Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'
         Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
         Description = ', _description'
@@ -1115,7 +1143,7 @@ $optionalAxisLines = @(
         Hits = 1
     },
     @{
-        Scope = 'app'
+        Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor'
         Anchor = 'await Api\.UpdateTicketAsync\(Id, _title, _description, ticket\.RowVersion\);'
         Description = ', _description'
@@ -1125,7 +1153,7 @@ $optionalAxisLines = @(
     @{
         # The create-and-edit page makes the same two calls as the list and detail pages, from its
         # code-behind.
-        Scope = 'app'
+        Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
         Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
         Description = ', _description'
@@ -1133,7 +1161,7 @@ $optionalAxisLines = @(
         Hits = 1
     },
     @{
-        Scope = 'app'
+        Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
         Anchor = 'await Api\.UpdateTicketAsync\(id, _title, _description, ticket\.RowVersion\);'
         Description = ', _description'
@@ -1152,7 +1180,13 @@ function Convert-OptionalAxisLines {
     $blocks = 0
 
     foreach ($edit in $optionalAxisLines) {
-        if ($edit.Scope -eq 'app' -and $TemplateName -ne 'mmca-app') { continue }
+        $inScope = switch ($edit.Scope) {
+            'both' { $TemplateName -in @('mmca-app', 'mmca-module') }
+            'app' { $TemplateName -eq 'mmca-app' }
+            'ui' { $TemplateName -in @('mmca-app', 'mmca-page') }
+            default { throw "${TemplateName}: unknown per-shape rewrite scope '$($edit.Scope)' for $($edit.Path)." }
+        }
+        if (-not $inScope) { continue }
 
         $full = Join-Path $Root $edit.Path
         if (-not (Test-Path $full)) {
@@ -1741,6 +1775,336 @@ Write-Host "mmca-module: $moduleEagerLoads eager-load argument(s) made condition
 $moduleFileCount = (Get-ChildItem -Path $moduleStaging -Recurse -File -Force).Count
 Write-Host "mmca-module staged: $moduleFileCount files -> $moduleStaging"
 
+# ---- mmca-page: the five page patterns, staged from the seed's own pages ------------------------
+# Same rule as every other template here: the seed's pages ARE the template. Each pattern is one real
+# page the seed compiles and tests (list = Tickets, detail = TicketDetail, edit = TicketEdit, report =
+# TicketHistory, task = TicketStatusChange), staged with its resources and its component test at their
+# repo-relative paths, so instantiating from a solution root drops them into the UI host and its test
+# project. All five are staged together; mmca-page's sources.modifiers keep the one asked for.
+#
+# What it never does is edit an existing file, the mmca-command / mmca-query rule: the API client
+# methods a page calls, the UI host's reference to a later module and the links into the page are
+# PRINTED as post actions. The client methods are printed from the SEED client's own source below, so
+# the text an adopter pastes is the code this repository compiles and tests, cut to the module's shape
+# by the same per-shape segments mmca-app applies to that file.
+$pagesRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages'
+$pageTestsRelative = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages'
+$clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+
+# The client calls each pattern's page makes. Checked below against the calls the seed pages really
+# make, so the table cannot drift from them.
+$pagePatterns = [ordered]@{
+    list   = @{ Page = 'Tickets';            Extra = @();             Methods = @('GetTicketPageAsync', 'CreateTicketAsync', 'DeleteTicketAsync') }
+    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
+    edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
+    report = @{ Page = 'TicketHistory';      Extra = @('.razor.cs');  Methods = @() }
+    task   = @{ Page = 'TicketStatusChange'; Extra = @('.razor.cs');  Methods = @('GetTicketAsync', 'ChangeTicketStatusAsync') }
+}
+
+# A client method that only exists while an axis of the module does. Its printed text is conditioned
+# on that axis, the way the seed client keeps it inside a marker region.
+$clientMethodAxes = @{
+    ChangeTicketStatusAsync  = 'noStatus'
+    AddTicketCommentAsync    = 'flat'
+    EditTicketCommentAsync   = 'flat'
+    RemoveTicketCommentAsync = 'flat'
+}
+
+$pageStaging = Join-Path $OutputPath 'mmca-page'
+if (Test-Path $pageStaging) { Remove-Item -Recurse -Force $pageStaging }
+New-Item -ItemType Directory -Path $pageStaging -Force | Out-Null
+
+$pageFilesByPattern = [ordered]@{}
+foreach ($pattern in $pagePatterns.Keys) {
+    $entry = $pagePatterns[$pattern]
+    $pageFilesByPattern[$pattern] = @(
+        foreach ($suffix in @('.razor', '.resx', '.es.resx') + $entry.Extra) { "$pagesRelative/$($entry.Page)$suffix" }
+        "$pageTestsRelative/$($entry.Page)PageTests.cs"
+    )
+
+    foreach ($relative in $pageFilesByPattern[$pattern]) {
+        if (-not (Test-Path (Join-Path $repoRoot $relative))) {
+            throw "mmca-page stages its $pattern pattern from $relative, which no longer exists. The seed page or its test moved; update `$pagePatterns in stage.ps1 and the pattern's exclusion in templates/mmca-page/.template.config/template.json together."
+        }
+    }
+
+    # The calls the page really makes, from its markup and its code-behind. A call missing from the
+    # table would be printed nowhere, and the adopter's page would not compile against a client that
+    # lacks it; an extra entry would print a method the page never uses.
+    $calls = @(@(
+        foreach ($suffix in @('.razor', '.razor.cs')) {
+            $file = Join-Path $repoRoot "$pagesRelative/$($entry.Page)$suffix"
+            if (Test-Path $file) {
+                [regex]::Matches((Get-Content $file -Raw), '\bApi\.(\w+)\(') | ForEach-Object { $_.Groups[1].Value }
+            }
+        }) | Sort-Object -Unique)
+    $listed = @($entry.Methods | Sort-Object -Unique)
+    if (($listed -join ',') -ne ($calls -join ',')) {
+        throw "mmca-page: the $pattern page ($($entry.Page)) calls the API client's $($calls -join ', '), but `$pagePatterns lists $($listed -join ', '). Update the table in stage.ps1 so the printed client methods are exactly the ones the page calls."
+    }
+}
+
+Copy-Tree -Source $repoRoot -Destination $pageStaging -Include @($pageFilesByPattern.Values | ForEach-Object { $_ })
+
+$pageConfigSource = Join-Path $sliceRoot 'mmca-page/.template.config'
+if (-not (Test-Path $pageConfigSource)) { throw "No .template.config for mmca-page at $pageConfigSource" }
+Copy-Item -Path $pageConfigSource -Destination (Join-Path $pageStaging '.template.config') -Recurse -Force
+
+# Two page-only rewrites, applied to the staged copies alone because the seed's pages are right for
+# the seed. A generated page usually serves a module added AFTER the first one:
+# 1. The list page of the first module also answers '/', and only one page may: a second one is an
+#    ambiguous route, which the router refuses at run time rather than at build time.
+# 2. The UI host's _Imports.razor imports the first module's Shared namespace only, so a page for any
+#    other module names its DTOs in a namespace nothing imports. The page brings its own using, which
+#    is harmless where _Imports already has it (the razor compiler folds a repeated using).
+$listPage = Join-Path $pageStaging "$pagesRelative/Tickets.razor"
+$listText = Get-Content $listPage -Raw
+$rootRoute = '(?m)^@page "/"\r?\n'
+if (([regex]::Matches($listText, $rootRoute)).Count -ne 1) {
+    throw "mmca-page: expected exactly one '@page `"/`"' line in the seed's list page. It moved or was reworded; update stage.ps1 rather than shipping a list page that claims the root route a second time."
+}
+Set-Content -Path $listPage -Value ([regex]::Replace($listText, $rootRoute, '')) -NoNewline
+
+$sharedUsing = '@using MMCA.Helpdesk.Tickets.Shared.Tickets'
+$usingsAdded = 0
+foreach ($razor in Get-ChildItem -Path $pageStaging -Recurse -File -Filter '*.razor') {
+    $text = Get-Content $razor.FullName -Raw
+    if ($text -notmatch '\bTicket\w*(DTO|Status|Id)\b' -or $text.Contains($sharedUsing)) { continue }
+
+    $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = [System.Collections.Generic.List[string]]::new([string[]]($text -split "`r?`n"))
+    $lastRoute = -1
+    while ($lastRoute + 1 -lt $lines.Count -and $lines[$lastRoute + 1].StartsWith('@page ')) { $lastRoute++ }
+    if ($lastRoute -lt 0) {
+        throw "mmca-page: $($razor.Name) does not open with its @page directive(s), so there is no place to put the module's using. Update stage.ps1."
+    }
+    $lines.Insert($lastRoute + 1, $sharedUsing)
+    Set-Content -Path $razor.FullName -Value ($lines -join $newline) -NoNewline
+    $usingsAdded++
+}
+if ($usingsAdded -ne 4) {
+    throw "mmca-page: the module's Shared using went into $usingsAdded page(s), expected 4 (every pattern but the report names the module's DTOs). A seed page changed what it references; check the pages and update stage.ps1."
+}
+Write-Host "mmca-page: the list page's root route dropped, the module's Shared using added to $usingsAdded page(s)"
+
+# The option alternatives that land in a page or page-test file (the one-statement forms of a
+# description-less shape), injected exactly as mmca-app injects them, so both templates emit the
+# same shapes.
+$pageAlternatives = @($optionAlternatives | Where-Object { $_.Path -like "$pagesRelative/*" -or $_.Path -like "$pageTestsRelative/*" })
+if ($pageAlternatives.Count -ne 2) {
+    throw "mmca-page: $($pageAlternatives.Count) option alternative(s) target a page or page test, expected 2 (the singleField entries of the edit page and the list page test). Without them a shape with no description ships a one-statement block body that fails IDE0022 / IDE0053; restore them in `$optionAlternatives or update this count."
+}
+foreach ($alternative in $pageAlternatives) {
+    Add-EngineAlternative -Path (Join-Path $pageStaging $alternative.Path) -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-page'
+}
+
+Convert-TemplateMarkers -Root $pageStaging -TemplateName 'mmca-page' -StripLabels $moduleStripLabels
+Convert-OptionalAxisLines -Root $pageStaging -TemplateName 'mmca-page'
+# No Protect-ResxSchemaToken here: the page resources carry no ResX schema block, so there is nothing
+# to escape and that pass would throw on finding none. The resx hazard guard below still sweeps this
+# tree, so a page resource that grows the schema attribute fails staging there.
+
+# The client methods, printed. One post action per pattern that calls any, one manualInstructions
+# entry per combination of the module axes that change its text (the first entry whose condition
+# holds is the one dotnet new prints). applyFileRenamesToManualInstructions runs the template's
+# fileRename symbols over the text, which is how the printed code arrives under the adopter's names:
+# every renaming symbol in mmca-page therefore declares a fileRename, even where no file carries it.
+$clientLines = @(Get-Content (Join-Path $repoRoot $clientRelative))
+$clientAxisLines = @($optionalAxisLines | Where-Object { $_.Path -eq $clientRelative })
+if ($clientAxisLines.Count -eq 0) {
+    throw "mmca-page: `$optionalAxisLines has no entry for $clientRelative, so the printed create and update methods would keep the description and owner arguments in every shape. Restore the entries."
+}
+
+function Get-ClientMethodLines {
+    param([string] $Name)
+
+    $declared = @(for ($i = 0; $i -lt $clientLines.Count; $i++) { if ($clientLines[$i] -match "^    public Task<.+> $Name\(") { $i } })
+    if ($declared.Count -ne 1) {
+        throw "mmca-page prints $Name from $clientRelative, which declares it $($declared.Count) time(s). A page calls it; restore it or update `$pagePatterns."
+    }
+
+    $start = $declared[0]
+    while ($start -gt 0 -and $clientLines[$start - 1] -match '^    ///') { $start-- }
+    $end = $declared[0]
+    while ($end -lt $clientLines.Count -and $clientLines[$end] -ne '            cancellationToken);') { $end++ }
+    if ($end -ge $clientLines.Count) {
+        throw "mmca-page: $Name in $clientRelative does not end in the 'cancellationToken);' line every expression-bodied client method ends in. Update Get-ClientMethodLines in stage.ps1."
+    }
+
+    $block = @($clientLines[$start..$end])
+    if (@($block | Where-Object { $_ -match 'template:(begin|end)' })) {
+        throw "mmca-page: a template marker sits inside $Name in $clientRelative, and printed text has no conditional form. Keep the markers around whole methods."
+    }
+    return , $block
+}
+
+$clientAxisHits = @{}
+function Get-ClientMethodVariant {
+    param([string[]] $Lines, [bool] $NoDescription, [bool] $NoOwner, [switch] $Count)
+
+    foreach ($line in $Lines) {
+        $variant = $line
+        foreach ($edit in $clientAxisLines) {
+            if ($line -notmatch $edit.Anchor) { continue }
+            if ($Count) { $clientAxisHits[$edit.Anchor] = 1 + ($clientAxisHits[$edit.Anchor] ?? 0) }
+            foreach ($drop in @(@{ On = $NoDescription; Pattern = $edit.Description }, @{ On = $NoOwner; Pattern = $edit.Owner })) {
+                if (-not $drop.On -or -not $drop.Pattern) { continue }
+                $shrunk = [regex]::Replace($variant, $drop.Pattern, '')
+                if ($shrunk -eq $variant) {
+                    throw "mmca-page: the per-shape segment /$($drop.Pattern)/ does not match the printed client line '$($line.Trim())'."
+                }
+                $variant = $shrunk
+            }
+        }
+        $variant
+    }
+}
+
+$methodBlocks = @{}
+foreach ($name in @($pagePatterns.Values | ForEach-Object { $_.Methods } | Sort-Object -Unique)) {
+    $methodBlocks[$name] = Get-ClientMethodLines -Name $name
+    Get-ClientMethodVariant -Lines $methodBlocks[$name] -NoDescription $false -NoOwner $false -Count | Out-Null
+}
+foreach ($edit in $clientAxisLines) {
+    if (($clientAxisHits[$edit.Anchor] ?? 0) -ne $edit.Hits) {
+        throw "mmca-page: the per-shape client line /$($edit.Anchor)/ matched $($clientAxisHits[$edit.Anchor] ?? 0) time(s) across the printed methods, expected $($edit.Hits). The printed create or update method would keep an argument its shape drops."
+    }
+}
+
+$generatedPostActions = @(
+    foreach ($pattern in $pagePatterns.Keys) {
+        $methods = @($pagePatterns[$pattern].Methods)
+        if ($methods.Count -eq 0) { continue }
+
+        # The axes that change this pattern's text. The task pattern is the status change, so its
+        # post action does not run without a status axis and that axis cannot vary its text.
+        $axes = @()
+        foreach ($axis in @('noDescription', 'noOwner')) {
+            $segment = if ($axis -eq 'noDescription') { 'Description' } else { 'Owner' }
+            $touched = $false
+            foreach ($method in $methods) {
+                foreach ($edit in $clientAxisLines) {
+                    if (-not $edit[$segment]) { continue }
+                    foreach ($line in $methodBlocks[$method]) {
+                        if ($line -match $edit.Anchor) { $touched = $true }
+                    }
+                }
+            }
+            if ($touched) { $axes += $axis }
+        }
+        foreach ($axis in @('noStatus', 'flat')) {
+            if ($pattern -eq 'task' -and $axis -eq 'noStatus') { continue }
+            if (@($methods | Where-Object { $clientMethodAxes[$_] -eq $axis }).Count -gt 0) { $axes += $axis }
+        }
+
+        $instructions = @(
+            for ($combination = 0; $combination -lt (1 -shl $axes.Count); $combination++) {
+                $on = @{}
+                $terms = @()
+                for ($a = 0; $a -lt $axes.Count; $a++) {
+                    $on[$axes[$a]] = ($combination -band (1 -shl $a)) -ne 0
+                    if ($on[$axes[$a]]) { $terms += $axes[$a] } else { $terms += "!$($axes[$a])" }
+                }
+
+                $blocks = foreach ($method in $methods) {
+                    $requires = $clientMethodAxes[$method]
+                    if ($requires -and $on[$requires]) { continue }
+                    (Get-ClientMethodVariant -Lines $methodBlocks[$method] -NoDescription ([bool] $on['noDescription']) -NoOwner ([bool] $on['noOwner'])) -join "`n"
+                }
+
+                $text = @(
+                    "Add each method below that $clientRelative does not declare yet to that class, beside its other public methods (above the private helper). Skip one it already declares: every name carries the aggregate, so a method that is there already is this module's own."
+                    '---- client methods ----'
+                    ($blocks -join "`n`n")
+                    '---- end of client methods ----'
+                ) -join "`n"
+
+                $item = [ordered]@{}
+                if ($terms) { $item.condition = "($($terms -join ' && '))" }
+                $item.text = $text
+                $item
+            })
+
+        $condition = if ($pattern -eq 'task') { "(pattern == `"$pattern`" && !noStatus)" } else { "(pattern == `"$pattern`")" }
+        [ordered]@{
+            id = "clientMethods-$pattern"
+            condition = $condition
+            description = 'Add the API client methods this page calls.'
+            applyFileRenamesToManualInstructions = $true
+            manualInstructions = $instructions
+            actionId = 'AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C'
+            continueOnError = $true
+        }
+    })
+
+$pageTemplateJson = Join-Path $pageStaging '.template.config/template.json'
+$pageJsonText = Get-Content $pageTemplateJson -Raw
+$postActionsAnchor = '"postActions": ['
+if (([regex]::Matches($pageJsonText, [regex]::Escape($postActionsAnchor))).Count -ne 1) {
+    throw "mmca-page's template.json has no single '$postActionsAnchor' line to put the printed client methods under."
+}
+$generatedJson = ($generatedPostActions | ForEach-Object { $_ | ConvertTo-Json -Depth 8 }) -join ",`n"
+Set-Content -Path $pageTemplateJson -NoNewline -Value $pageJsonText.Replace($postActionsAnchor, "$postActionsAnchor`n$generatedJson,")
+
+# Asserted on the STAGED declaration, because a condition on an undeclared symbol is silently false:
+# a page shipped with a '!noStatus' region and no noStatus symbol would drop its status section in
+# every shape, and the generated app would still build.
+$pageConfig = Get-Content $pageTemplateJson -Raw | ConvertFrom-Json
+$pageSymbols = @($pageConfig.symbols.PSObject.Properties.Name)
+
+foreach ($bool in @('flat', 'noStatus', 'noDescription', 'noOwner', 'noSpanish')) {
+    if ($pageSymbols -notcontains $bool -or $pageConfig.symbols.$bool.datatype -ne 'bool') {
+        throw "mmca-page's template.json does not declare the bool parameter $bool. Its pages carry regions conditioned on it; restore it in templates/mmca-page/.template.config/template.json."
+    }
+}
+
+$declaredPatterns = @($pageConfig.symbols.pattern.choices | ForEach-Object { $_.choice })
+if ((@($pagePatterns.Keys) -join ',') -ne ($declaredPatterns -join ',')) {
+    throw "mmca-page's --pattern choices ($($declaredPatterns -join ', ')) are not the staged patterns ($(@($pagePatterns.Keys) -join ', '))."
+}
+
+$pageModifiers = @($pageConfig.sources[0].modifiers)
+foreach ($pattern in $pagePatterns.Keys) {
+    $own = @($pageModifiers | Where-Object { $_.condition -like "(pattern != `"$pattern`"*" })
+    if ($own.Count -ne 1) {
+        throw "mmca-page's template.json has $($own.Count) exclusion(s) for every pattern but $pattern, expected 1."
+    }
+    $missing = @($pageFilesByPattern[$pattern] | Where-Object { @($own[0].exclude) -notcontains $_ })
+    if ($missing) {
+        throw "mmca-page's exclusion for the $pattern pattern does not name $($missing -join ', '), so those files would be generated for every pattern. Add them to templates/mmca-page/.template.config/template.json."
+    }
+}
+
+if (-not @($pageModifiers | Where-Object { $_.condition -eq '(pattern != "task" || noStatus)' })) {
+    throw "mmca-page's task exclusion no longer applies to a module without a status axis. Without it --pattern task --no-status writes a page around a status that module does not have."
+}
+if (-not @($pageConfig.postActions | Where-Object { $_.id -eq 'taskNeedsStatus' -and $_.condition -eq '(pattern == "task" && noStatus)' })) {
+    throw "mmca-page's template.json lost the taskNeedsStatus note, so --pattern task --no-status would generate nothing and say nothing."
+}
+if (-not @($pageModifiers | Where-Object { $_.condition -eq '(noSpanish)' -and @($_.exclude) -contains '**/*.es.resx' })) {
+    throw "mmca-page's template.json no longer excludes '**/*.es.resx' under noSpanish; an English-only app would receive Spanish resource files."
+}
+
+$generatedIds = @($pageConfig.postActions | Where-Object { $_.id -like 'clientMethods-*' })
+if ($generatedIds.Count -ne @($pagePatterns.Values | Where-Object { $_.Methods.Count -gt 0 }).Count) {
+    throw "mmca-page: the staged template.json carries $($generatedIds.Count) client-method post action(s), expected one per pattern that calls the client."
+}
+
+$undeclared = @(
+    Get-ChildItem -Path $pageStaging -Recurse -File -Force |
+        Where-Object { $_.FullName -notmatch '[\\/]\.template\.config[\\/]' } |
+        ForEach-Object { Select-String -Path $_.FullName -Pattern '#if \((.*)\)' -AllMatches } |
+        ForEach-Object { $_.Matches } |
+        ForEach-Object { [regex]::Matches($_.Groups[1].Value, '[A-Za-z_]\w*') | ForEach-Object { $_.Value } } |
+        Sort-Object -Unique |
+        Where-Object { $pageSymbols -notcontains $_ })
+if ($undeclared) {
+    throw "mmca-page's staged pages condition on $($undeclared -join ', '), which its template.json does not declare. An undeclared symbol is silently false; declare it in templates/mmca-page/.template.config/template.json or strip its markers for this template."
+}
+
+$pageFileCount = (Get-ChildItem -Path $pageStaging -Recurse -File -Force).Count
+Write-Host "mmca-page staged: $pageFileCount files, $($pagePatterns.Count) patterns, $($generatedIds.Count) printed client-method set(s) -> $pageStaging"
+
 # The seed's own local.props must never reach an adopter. It is ACTIVE (UseLocalMMCA=true), so a
 # generated app carrying it would fail to build with a confusing MSBuild error the moment
 # ../MMCA.Common/Source is not on disk. Only the overlay's opt-in copy may ship.
@@ -1770,7 +2134,7 @@ Either give them an extension or exclude them in `$excludedFiles / Test-Excluded
 # 1. A marker that reached staging unconverted is invisible: the template packs, the app generates,
 #    and the generated file carries "// template:begin child" as a comment forever. Convert-
 #    TemplateMarkers throws on anything it cannot handle, so this only catches a tree it never saw.
-$stagedRoots = @($appStaging, $moduleStaging) + ($slices | ForEach-Object { Join-Path $OutputPath $_.Name })
+$stagedRoots = @($appStaging, $moduleStaging, $pageStaging) + ($slices | ForEach-Object { Join-Path $OutputPath $_.Name })
 
 $survivingMarkers = @(
     foreach ($root in $stagedRoots) {

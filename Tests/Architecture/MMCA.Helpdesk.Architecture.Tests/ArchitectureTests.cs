@@ -149,10 +149,26 @@ public sealed class SliceCohesionTests : SliceCohesionTestsBase
 // which is what the framework base asks of a single-locale repo.
 public sealed class TranslationCompletenessTests : LocalizationResourceTestsBase
 {
+    // Non-vacuous floor: one base resource per UI page plus the module's error resources, each with a
+    // Spanish sibling. A list rather than a number, so the shape without a status axis drops the
+    // status-change page's entry together with the page; SpanishAccentTests reads the same count.
+    private static readonly string[] ShippedBaseResources =
+    [
+        "Tickets",
+        "TicketDetail",
+        "TicketEdit",
+        "TicketHistory",
+        // template:begin status
+        "TicketStatusChange",
+        // template:end status
+        "TicketsErrorResources",
+    ];
+
+    internal static int ShippedBaseResourceCount => ShippedBaseResources.Length;
+
     protected override IReadOnlyCollection<string> RequiredCultures => ["es"];
 
-    // Non-vacuous floor: Tickets + TicketDetail page pairs and the TicketsErrorResources pair.
-    protected override int MinimumBaseResources => 3;
+    protected override int MinimumBaseResources => ShippedBaseResourceCount;
 }
 
 // template:end spanish
@@ -164,7 +180,8 @@ public sealed class LocalizedTextConventionTests : LocalizedTextConventionTestsB
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 
-    // The seed has 8 razor files; a floor of 5 catches a wrong scan root.
+    // The seed has 11 razor files (10 without the status-change page); a floor of 5 catches a wrong
+    // scan root.
     protected override int MinimumScannedFiles => 5;
 }
 

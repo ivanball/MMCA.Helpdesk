@@ -24,6 +24,7 @@ per-database migrations project, and domain, application, and architecture-fitne
 | `mmca-module` | a new business module across all five layers, plus its test and migrations projects |
 | `mmca-command` | one write-side vertical slice inside an existing module: command record + its validator + handler |
 | `mmca-query` | one read-side vertical slice inside an existing module: cacheable query record + handler |
+| `mmca-page` | one Blazor page for an existing module, in one of five patterns (list, detail, edit, report, task): the page, its resources, its bUnit test |
 
 ## `mmca-app` parameters
 
@@ -138,6 +139,53 @@ Run these from an existing module's `UseCases` folder.
 `--domain-method` is the one thing the scaffold cannot invent. Add that method to your aggregate
 returning `Result` before the slice compiles, or you get
 `'Order' does not contain a definition for 'Cancel'`.
+
+## `mmca-page` parameters
+
+Run it from your solution root, through the explicit `create` verb: without it `dotnet new` reads a
+bare `list` argument as its own `list` command (`--pattern=list` also works).
+
+```bash
+dotnet new create mmca-page --pattern list --app Contoso.Support --module Shipping --aggregate Shipment
+```
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `--pattern` | required | `list`, `detail`, `edit`, `report` or `task` (below) |
+| `--app` | required | your solution / root namespace; names the UI host and its test project |
+| `-m, --module` | required | the module the page shows, plural PascalCase |
+| `-a, --aggregate` | required | that module's aggregate root, singular PascalCase |
+| `-c, --child` | `Comment` | the child entity, as the module was generated with it |
+| `--title` | `Title` | the main text property, as the module was generated with it |
+| `--event-verb` | `Opened` | the creation verb, as the module was generated with it (words the create confirmation) |
+| `--flat`, `--no-status`, `--no-description`, `--no-owner` | off | the module's shape; pass the flags it was generated with |
+| `--no-spanish` | off | write no Spanish resource file, for an English-only solution |
+
+| Pattern | Page (route) | Writes |
+|---|---|---|
+| `list` | `<Module>` (`/<module>`): rows paged by cursor with load more, a quick create form, per-row view, status and delete | page, resources, `<Module>PageTests` |
+| `detail` | `<Aggregate>Detail` (`/<module>/{id}`): details with save, status, the child list with add, edit and remove, delete | page, scoped CSS, resources, `<Aggregate>DetailPageTests` |
+| `edit` | `<Aggregate>Edit` (`/<module>/new`, `/<module>/{id}/edit`): create and edit, per-field refusals, a reload offer on a stale row version | page, code-behind, resources, `<Aggregate>EditPageTests` |
+| `report` | `<Aggregate>History` (`/<module>/{id}/history`): the change history, oldest first, through the framework's audit-history endpoint | page, code-behind, resources, `<Aggregate>HistoryPageTests` |
+| `task` | `<Aggregate>StatusChange` (`/<module>/{id}/status`): one command (the status change), then back to `returnUrl` | page, code-behind, resources, `<Aggregate>StatusChangePageTests` |
+
+The template writes new files only. Everything that belongs in a file you already have is PRINTED
+after generation, the way `mmca-module` prints its wire-ups:
+
+- **The API client methods the page calls**, as code cut to the module's shape, to add to
+  `Services/<App>ApiClient.cs` where the client does not declare them yet. Every name carries the
+  aggregate (`Get<Aggregate>Async`, `Change<Aggregate>StatusAsync`, `Add<Aggregate><Child>Async`),
+  so one that is already there is that module's own. The report pattern needs none: it reads
+  through `IAuditHistoryUIService`, which the client already implements.
+- **The UI host's reference to the module**: for a module added after the first one, a
+  `ProjectReference` to its Shared project and its `using` in the client. The page carries its own
+  `@using`.
+- **The links into the page.** The layout has no menu; the patterns link to each other (list to
+  detail, edit and task; detail to edit and report).
+
+Two limits. The `task` pattern is the status change, so with `--no-status` it writes nothing and
+prints why. And `dotnet new` refuses to create a page that already exists (the first module's five
+come with `mmca-app`), so it never overwrites one: delete the page first if you mean to regenerate it.
 
 Full reference: <https://ivanball.github.io/docs/guides/common-TEMPLATES.html>.
 Getting started (six steps to a running app):

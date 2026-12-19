@@ -197,6 +197,95 @@ function Find-TokenResidue {
     }
 }
 
+# mmca-page, generated the way an adopter generates it and wired up by following ITS OWN printed
+# instructions. The template changes no existing file: it prints the API client methods the page
+# calls, the UI host's reference to a later module and the using the client needs, so the proof that
+# those instructions are right is to apply exactly what was printed and build. Always through the
+# explicit create verb: without it dotnet new reads a bare 'list' argument as its own list command.
+function Invoke-PageTemplate {
+    param([string] $AppRoot, [string] $Pattern, [string[]] $TemplateArgs)
+
+    Push-Location $AppRoot
+    try {
+        $lines = @(dotnet new create mmca-page --pattern $Pattern @TemplateArgs 2>&1 | ForEach-Object { "$_" })
+        $exit = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($exit -ne 0) {
+        throw "dotnet new create mmca-page --pattern $Pattern failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+    }
+    $lines | ForEach-Object { Write-Host "  | $_" }
+    return ($lines -join "`n")
+}
+
+function Add-PrintedPageWireUp {
+    param([string] $AppRoot, [string] $AppName, [string] $Printed)
+
+    $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
+    $short = $AppName.Split('.')[-1]
+    $client = Join-Path $uiRoot "Services/${short}ApiClient.cs"
+    $csproj = Join-Path $uiRoot "$AppName.UI.Web.csproj"
+    $applied = @()
+
+    # The module reference and the client's using, as printed.
+    $reference = [regex]::Match($Printed, '<ProjectReference Include="[^"]+" />')
+    $using = [regex]::Match($Printed, '(?m)^\s+(using [\w.]+;)\s*$')
+    if ($reference.Success) {
+        $text = Get-Content $csproj -Raw
+        if (-not $text.Contains($reference.Value)) {
+            $anchor = [regex]::Matches($text, '(?m)^([ \t]*)<ProjectReference [^\r\n]*\r?\n')
+            if ($anchor.Count -eq 0) { throw "$csproj has no ProjectReference line to put the printed one beside." }
+            $last = $anchor[$anchor.Count - 1]
+            $text = $text.Insert($last.Index + $last.Length, $last.Groups[1].Value + $reference.Value + "`r`n")
+            Set-Content -Path $csproj -Value $text -NoNewline
+            $applied += 'module reference'
+        }
+    }
+    if ($using.Success) {
+        $text = Get-Content $client -Raw
+        if (-not $text.Contains($using.Groups[1].Value)) {
+            $anchor = [regex]::Matches($text, '(?m)^using [^\r\n]*\r?\n')
+            $last = $anchor[$anchor.Count - 1]
+            $text = $text.Insert($last.Index + $last.Length, $using.Groups[1].Value + "`r`n")
+            Set-Content -Path $client -Value $text -NoNewline
+            $applied += 'client using'
+        }
+    }
+
+    # The client methods: each printed method the client does not declare yet goes in above the
+    # private helper, which is where the printed text says to put it.
+    $block = [regex]::Match($Printed, '(?s)---- client methods ----\r?\n(.*?)\r?\n---- end of client methods ----')
+    if ($block.Success) {
+        $lines = $block.Groups[1].Value -split "\r?\n"
+        # A member starts at a column-four doc line or signature that follows a blank line; the blank
+        # lines inside a method body sit before deeper-indented lines, so they never split one.
+        $starts = @(for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^    (///|public )' -and ($i -eq 0 -or $lines[$i - 1] -eq '')) { $i }
+        })
+        $methods = @(for ($s = 0; $s -lt $starts.Count; $s++) {
+            $from = $starts[$s]
+            $to = if ($s + 1 -lt $starts.Count) { $starts[$s + 1] - 2 } else { $lines.Count - 1 }
+            , @($lines[$from..$to])
+        })
+
+        $text = Get-Content $client -Raw
+        foreach ($method in $methods) {
+            $name = [regex]::Match(($method -join "`n"), 'public Task<.+> (\w+)\(').Groups[1].Value
+            if (-not $name) { throw "A printed client method has no recognizable signature:`n$($method -join "`n")" }
+            if ($text -match "public Task<.+> $name\(") { continue }
+
+            $helper = [regex]::Match($text, '(?m)^    /// <summary>\r?\n    /// Builds a conditional PUT')
+            if (-not $helper.Success) { throw "$client has no private ConditionalPut helper to put the printed methods above." }
+            $text = $text.Insert($helper.Index, (($method -join "`r`n") + "`r`n`r`n"))
+            $applied += $name
+        }
+        Set-Content -Path $client -Value $text -NoNewline
+    }
+
+    Write-Host "  applied from the printed instructions: $(if ($applied) { $applied -join ', ' } else { 'nothing new' })"
+}
+
 # The deploy recipe: infrastructure as code plus the workflow that runs it. It ships with a SQL
 # Server scaffold and with no other engine (the templates provision Azure SQL), so every case below
 # asserts one of two things: all six files arrived and compile, or none of them arrived.
@@ -738,6 +827,32 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
             }
         }
 
+        # mmca-page in the BILINGUAL shape, which the first case (English only) cannot prove: the
+        # Spanish resources arrive and the app's translation-completeness and accent tests read
+        # them. Both modules here keep the default child name, so the detail pattern also proves the
+        # printed child methods carry the aggregate in their names and do not collide with the first
+        # module's (an AddCommentAsync on both would not compile, or would call the wrong route).
+        Invoke-Step "Generate the list, detail and task pages into $secondModule (bilingual)" {
+            $journalFlags = @('--app', $appName, '--module', $secondModule, '--aggregate', $secondAggregate)
+            foreach ($pattern in @('list', 'detail', 'task')) {
+                Write-Host "  -- $pattern"
+                $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern $pattern -TemplateArgs $journalFlags
+                Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+            }
+
+            $journalPages = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+            foreach ($page in @($secondModule, "${secondAggregate}Detail", "${secondAggregate}StatusChange")) {
+                foreach ($leaf in @("$page.razor", "$page.resx", "$page.es.resx")) {
+                    if (-not (Test-Path (Join-Path $journalPages $leaf))) { throw "No $leaf in the bilingual app." }
+                }
+            }
+            $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.cs") -Raw
+            foreach ($aggregate in @($case.Aggregate, $secondAggregate)) {
+                if ($client -notmatch "public Task<Result> Add${aggregate}CommentAsync\(") { throw "The client has no Add${aggregate}CommentAsync." }
+            }
+            Write-Host "  3 pages with Spanish resources; both modules' child methods side by side"
+        }
+
         Invoke-Step "Rebuild $appName with two sqlite modules" { dotnet build $slnx -c Release }
 
         if (-not $SkipTests) {
@@ -1194,11 +1309,103 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         Write-Host "  named navigation with --child-collection (command and query)"
     }
 
+    # ---- mmca-page: all five patterns, into the module added above --------------------------------
+    # The renamed module with the richest shape in the run: a child named Item, a status, a renamed
+    # main text property and creation verb, and no owner or description, inside an English-only app
+    # whose first module is flat and has no status. Every pattern is generated with the flags the
+    # module was added with, every printed wire-up is applied as printed, and the rebuild and test
+    # run below are what prove the pages, their component tests and the printed client methods
+    # compile and pass together. The first module's own pages are left as mmca-app wrote them.
+    $pageFlags = @('--app', $appName, '--module', $newModule, '--aggregate', $newAggregate, '--child', $newChild,
+        '--title', $newTitle, '--event-verb', $newEventVerb, '--no-owner', '--no-description')
+    if ($case.NoSpanish) { $pageFlags += '--no-spanish' }
+    $pagesDir = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+    $pageTestsDir = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/Pages"
+    $pageNames = [ordered]@{
+        list = $newModule; detail = "${newAggregate}Detail"; edit = "${newAggregate}Edit"
+        report = "${newAggregate}History"; task = "${newAggregate}StatusChange"
+    }
+
+    Invoke-Step "Generate every mmca-page pattern into $newModule and apply what each prints" {
+        foreach ($pattern in $pageNames.Keys) {
+            Write-Host "  -- $pattern"
+            $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern $pattern -TemplateArgs $pageFlags
+            Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+        }
+    }
+
+    Invoke-Step "mmca-page output in $newModule" {
+        $generated = @()
+        foreach ($pattern in $pageNames.Keys) {
+            $page = $pageNames[$pattern]
+            $expected = @((Join-Path $pagesDir "$page.razor"), (Join-Path $pagesDir "$page.resx"), (Join-Path $pageTestsDir "${page}PageTests.cs"))
+            foreach ($file in $expected) {
+                if (-not (Test-Path $file)) { throw "--pattern $pattern produced no $(Split-Path $file -Leaf)." }
+            }
+            $spanish = Join-Path $pagesDir "$page.es.resx"
+            if ($case.NoSpanish -and (Test-Path $spanish)) { throw "--pattern $pattern --no-spanish still wrote $page.es.resx." }
+            if (-not $case.NoSpanish -and -not (Test-Path $spanish)) { throw "--pattern $pattern wrote no $page.es.resx in a bilingual app." }
+            $generated += @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File | Where-Object { $_.Name -like "$page.*" -or $_.Name -eq "${page}PageTests.cs" })
+        }
+
+        # The same two sweeps the app and the module get: no seed token anywhere (resources
+        # included), and no word of an axis the module dropped or renamed.
+        $seed = @($generated | Where-Object { Select-String -Path $_.FullName -Pattern 'helpdesk|ticket' -Quiet })
+        if ($seed) { throw "Residual seed tokens in generated pages: $($seed.Name -join ', ')" }
+        $offenders = @(Find-TokenResidue -Roots @($generated.FullName) -Patterns @('Requester', 'requester', 'Description', 'description', 'Title', 'title', 'Opened', 'opened', 'Comment', 'comment', '#if', '#endif') -Base $appRoot)
+        if ($offenders) { throw "Generated pages still carry a dropped axis, an un-renamed word or a directive:`n  $($offenders -join "`n  ")" }
+
+        # A later module's list page must not claim the root route the first module's list page has.
+        if (Select-String -Path (Join-Path $pagesDir "$newModule.razor") -Pattern '^@page "/"\s*$' -Quiet) {
+            throw "The generated list page claims '/', which the first module's list page already answers."
+        }
+
+        Write-Host "  $($generated.Count) file(s) for 5 patterns, no seed token, no dropped axis, no root route"
+    }
+
+    # Two refusals, neither of which may write anything. The task pattern is the status change, so a
+    # module without a status gets no page and a note; and a page that already exists (the first
+    # module's history page, which mmca-app wrote) is never overwritten: dotnet new refuses first.
+    Invoke-Step "mmca-page refusals in $appName" {
+        $before = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+
+        $noStatusArgs = @('--app', $appName, '--module', $case.Module, '--aggregate', $case.Aggregate, '--no-status', '--flat', '--no-owner')
+        if ($case.Title) { $noStatusArgs += @('--title', $case.Title) }
+        if ($case.NoSpanish) { $noStatusArgs += '--no-spanish' }
+        $note = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'task' -TemplateArgs $noStatusArgs
+        if ($note -notmatch 'no page was written') { throw "--pattern task --no-status printed no note saying why nothing was generated." }
+
+        $history = Join-Path $pagesDir "$($case.Aggregate)History.razor"
+        $historyBefore = Get-Content $history -Raw
+        Push-Location $appRoot
+        try {
+            $refused = @(dotnet new create mmca-page --pattern report @noStatusArgs 2>&1 | ForEach-Object { "$_" })
+            $refusedExit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        if ($refusedExit -eq 0) { throw "mmca-page overwrote the first module's existing history page:`n  $($refused -join "`n  ")" }
+        if ((Get-Content $history -Raw) -ne $historyBefore) { throw "The refused run still changed $history." }
+
+        $after = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+        if ($after -ne $before) { throw "A refused mmca-page run wrote $($after - $before) file(s)." }
+        Write-Host "  task without a status: no file and the note; an existing page: refused, unchanged"
+    }
+
     Invoke-Step "Rebuild $appName with two modules" { dotnet build $slnx -c Release }
 
     if (-not $SkipTests) {
         Invoke-Step "Test $appName with two modules" {
             dotnet test --solution $slnx -c Release --no-build --minimum-expected-tests 1
+        }
+
+        # The solution run above passes just as happily if the generated component tests were never
+        # discovered, so they are run again on their own with a floor: at least one test per pattern.
+        Invoke-Step "Component tests of the generated $newModule pages" {
+            $uiTests = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/$appName.UI.Web.Tests.csproj"
+            $filters = @($pageNames.Values | ForEach-Object { @('--filter-class', "*.${_}PageTests") })
+            dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests $pageNames.Count @filters
         }
     }
 }

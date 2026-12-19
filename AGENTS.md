@@ -8,7 +8,7 @@ MMCA.Helpdesk is the **runnable reference application** for [MMCA.Common](../MMC
 
 ## This repo is ALSO the dotnet-new template source
 
-The `MMCA.Templates` pack (`mmca-app`, `mmca-module`, `mmca-command`, `mmca-query`) is packed from **this tree**, not a copy. `.template.config/` makes the seed itself a template; `build/templates/stage.ps1` is the only mechanical step, dropping repo-only files and laying `build/templates/overlay/` on top.
+The `MMCA.Templates` pack (`mmca-app`, `mmca-module`, `mmca-command`, `mmca-query`, `mmca-page`) is packed from **this tree**, not a copy. `.template.config/` makes the seed itself a template; `build/templates/stage.ps1` is the only mechanical step, dropping repo-only files and laying `build/templates/overlay/` on top.
 
 - **Never create a parallel copy of the solution for the template.** The single-source property is the whole design: the app whose CI keeps it green IS what adopters get.
 - **Renaming or moving anything `stage.ps1` anchors on breaks the pack loudly, by design** (it throws rather than shipping a half-staged template). Update the anchors there.

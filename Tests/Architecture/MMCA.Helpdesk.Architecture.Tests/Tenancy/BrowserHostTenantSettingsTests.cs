@@ -15,7 +15,7 @@ namespace MMCA.Helpdesk.Architecture.Tests.Tenancy;
 /// </summary>
 /// <remarks>
 /// Also pins that the retired <c>Api:TenantId</c> setting is gone from every settings file of both hosts
-/// and from the AppHost, so nothing still hands the UI host a fixed tenant.
+/// and from the orchestration host, so nothing still hands the UI host a fixed tenant.
 /// </remarks>
 public sealed class BrowserHostTenantSettingsTests
 {
@@ -63,6 +63,7 @@ public sealed class BrowserHostTenantSettingsTests
         offenders.Should().BeEmpty("the UI host names the tenant from the visitor's address; Api:TenantId is retired");
     }
 
+    // template:begin aspire
     [Fact]
     public void RetiredTenantSetting_IsNotHandedOut_ByTheAppHost()
     {
@@ -79,6 +80,7 @@ public sealed class BrowserHostTenantSettingsTests
         source.Should().NotContain("Api:TenantId", "the AppHost no longer hands the UI a fixed tenant");
     }
 
+    // template:end aspire
     private static BrowserHostTenantSettings DevelopmentList()
     {
         const string developmentFile = "appsettings.Development.json";

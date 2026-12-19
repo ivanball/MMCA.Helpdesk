@@ -1,0 +1,305 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Ivan Ball-llovera",
+  "classifications": [ "Blazor", "MudBlazor", "Web", "MMCA" ],
+  "identity": "MMCA.Templates.Page",
+  "name": "MMCA Blazor page (list, detail, edit, report or task)",
+  "shortName": "mmca-page",
+  "description": "One Blazor Server + MudBlazor page for an existing MMCA module, in one of five patterns: list (paged by cursor, with a quick create form and per-row actions), detail (the aggregate with its details, status and child sections), edit (create and edit with row-version conflict handling), report (the aggregate's change history, oldest first, through the framework's audit-history endpoint) or task (one command on one aggregate, the status change, then back). Each writes the page and its code-behind, the English resources and the Spanish ones unless --no-spanish, and its bUnit component test. It changes no existing file: the API client methods the page calls, the UI host's reference to the module, and the links into the page are PRINTED for you to add where the client does not have them yet. Run it from your solution root, with the same shape flags the module was generated with, as 'dotnet new create mmca-page --pattern <pattern> ...': without the explicit create verb, dotnet new reads a bare 'list' argument as its own list command.",
+  "tags": {
+    "language": "C#",
+    "type": "item"
+  },
+  "preferNameDirectory": false,
+
+  "symbols": {
+    "pattern": {
+      "type": "parameter",
+      "datatype": "choice",
+      "isRequired": true,
+      "choices": [
+        { "choice": "list", "description": "The module's list page at /<module>: one page of rows at a time by cursor with 'load more', a quick create form, and per-row view, status and delete actions." },
+        { "choice": "detail", "description": "One aggregate at /<module>/{id}: its details with save, its status, its child list with add, edit and remove, and delete." },
+        { "choice": "edit", "description": "Create at /<module>/new and edit at /<module>/{id}/edit, with per-field refusals and a reload offer when the row version is stale." },
+        { "choice": "report", "description": "The aggregate's change history at /<module>/{id}/history, oldest first, read through the framework's audit-history endpoint." },
+        { "choice": "task", "description": "One command on one aggregate at /<module>/{id}/status: change the status, then return to the returnUrl. Needs the status axis: with --no-status nothing is generated and a note says why." }
+      ],
+      "description": "Which page to generate."
+    },
+    "app": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "replaces": "MMCA.Helpdesk",
+      "fileRename": "MMCA.Helpdesk",
+      "description": "The solution / root namespace, for example Contoso.Support. It names the UI host and its test project, so it must be the name the solution was generated with."
+    },
+    "appShortName": {
+      "type": "derived",
+      "valueSource": "app",
+      "valueTransform": "toLastSegment",
+      "replaces": "Helpdesk",
+      "fileRename": "Helpdesk",
+      "description": "Last dotted segment of the app name: the typed API client <Short>ApiClient and the browser-tab text."
+    },
+    "module": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "replaces": "Tickets",
+      "fileRename": "Tickets",
+      "description": "The module the page shows, plural PascalCase, for example Billing. It names the list page, the API route and the Shared namespace."
+    },
+    "moduleLower": {
+      "type": "derived",
+      "valueSource": "module",
+      "valueTransform": "lowerCase",
+      "replaces": "tickets",
+      "fileRename": "tickets",
+      "description": "Lower-case module name: the page routes."
+    },
+    "aggregate": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "replaces": "Ticket",
+      "fileRename": "Ticket",
+      "description": "The module's aggregate root, singular PascalCase, for example Invoice."
+    },
+    "aggregateLower": {
+      "type": "derived",
+      "valueSource": "aggregate",
+      "valueTransform": "lowerCase",
+      "replaces": "ticket",
+      "fileRename": "ticket",
+      "description": "Lower-case aggregate name: local variables and resource-string prose."
+    },
+    "title": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "Title",
+      "replaces": "Title",
+      "fileRename": "Title",
+      "description": "The aggregate's main text property, as the module was generated with it (--title). No file is named after it; the fileRename only carries it into the printed client methods."
+    },
+    "titleCamel": {
+      "type": "derived",
+      "valueSource": "title",
+      "valueTransform": "firstLowerCase",
+      "replaces": "title",
+      "fileRename": "title",
+      "description": "Camel-case form of the main text property: fields, parameters and named arguments."
+    },
+    "eventVerb": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "Opened",
+      "replaces": "Opened",
+      "description": "Verb of the module's creation event, as the module was generated with it (--event-verb). It only words the create confirmation, so the page reads like the rest of the module."
+    },
+    "eventVerbLower": {
+      "type": "derived",
+      "valueSource": "eventVerb",
+      "valueTransform": "lowerCase",
+      "replaces": "opened",
+      "description": "Lower-case verb: the create confirmation's prose."
+    },
+    "child": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "Comment",
+      "replaces": "Comment",
+      "fileRename": "Comment",
+      "description": "The aggregate's child entity, as the module was generated with it (--child). IGNORED with --flat."
+    },
+    "childLower": {
+      "type": "derived",
+      "valueSource": "child",
+      "valueTransform": "lowerCase",
+      "replaces": "comment",
+      "fileRename": "comment",
+      "description": "Lower-case child name: loop variables and prose."
+    },
+    "childPlural": {
+      "type": "derived",
+      "valueSource": "child",
+      "valueTransform": "toPlural",
+      "replaces": "Comments",
+      "fileRename": "Comments",
+      "description": "Plural child name: the navigation collection on the DTO."
+    },
+    "childPluralLower": {
+      "type": "derived",
+      "valueSource": "child",
+      "valueTransform": "toPluralLower",
+      "replaces": "comments",
+      "fileRename": "comments",
+      "description": "Lower-case plural child name: the child route segment the client calls."
+    },
+    "flat": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "The module has no child collection (it was generated with --flat): the detail page carries no child section and calls no child endpoint."
+    },
+    "noStatus": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "The module has no status axis (--no-status): no status column, section or action. The task pattern is the status change, so with this flag it generates nothing and prints why."
+    },
+    "noDescription": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "The module has no long-text property (--no-description): no description field, column or argument."
+    },
+    "noOwner": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "The module has no owning-user property (--no-owner): no requester field, column or argument."
+    },
+    "noSpanish": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Write no Spanish resource file, for a solution generated with dotnet new mmca-app --no-spanish (one with no *.es.resx under Source/)."
+    }
+  },
+
+  "forms": {
+    "lowerCase": { "identifier": "lowerCase" },
+    "firstLowerCase": { "identifier": "firstLowerCase" },
+    "toLastSegment": { "identifier": "replace", "pattern": "^.*\\.", "replacement": "" },
+    "pluralConsonantY": { "identifier": "replace", "pattern": "([^aeiouAEIOU])[yY]$", "replacement": "$1ie" },
+    "pluralSibilant": { "identifier": "replace", "pattern": "([sxzSXZ]|[cC][hH]|[sS][hH])$", "replacement": "$1e" },
+    "pluralS": { "identifier": "replace", "pattern": "$", "replacement": "s" },
+    "toPlural": { "identifier": "chain", "steps": [ "pluralConsonantY", "pluralSibilant", "pluralS" ] },
+    "toPluralLower": { "identifier": "chain", "steps": [ "toPlural", "lowerCase" ] }
+  },
+
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "modifiers": [
+        {
+          "condition": "(pattern != \"list\")",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketsPageTests.cs"
+          ]
+        },
+        {
+          "condition": "(pattern != \"detail\")",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor.css",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs"
+          ]
+        },
+        {
+          "condition": "(pattern != \"edit\")",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketEditPageTests.cs"
+          ]
+        },
+        {
+          "condition": "(pattern != \"report\")",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketHistory.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketHistory.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketHistory.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketHistory.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketHistoryPageTests.cs"
+          ]
+        },
+        {
+          "comment": "The task pattern IS the status change, so it is excluded both for another pattern and for a module without a status axis. The second case generates nothing at all and the taskNeedsStatus note below says why; build/templates/stage.ps1 asserts both halves.",
+          "condition": "(pattern != \"task\" || noStatus)",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketStatusChangePageTests.cs"
+          ]
+        },
+        {
+          "comment": "English-only solutions: the same exclusion mmca-app and mmca-module make.",
+          "condition": "(noSpanish)",
+          "exclude": [ "**/*.es.resx" ]
+        }
+      ],
+      "exclude": [ ".template.config/**" ]
+    }
+  ],
+
+  "postActions": [
+    {
+      "id": "taskNeedsStatus",
+      "condition": "(pattern == \"task\" && noStatus)",
+      "description": "Nothing was generated.",
+      "applyFileRenamesToManualInstructions": true,
+      "manualInstructions": [
+        {
+          "text": "The task pattern is the Ticket status change, and this module was generated without a status axis (--no-status), so there is no status to change and no page was written. For another one-command task page, add the command with dotnet new mmca-command, map it in the module's controller, and model the page on the generated pattern of a module that has a status."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "moduleReference",
+      "condition": "(pattern != \"report\" && !(pattern == \"task\" && noStatus))",
+      "description": "Reference the module from the UI host (once per module).",
+      "applyFileRenamesToManualInstructions": true,
+      "manualInstructions": [
+        {
+          "text": "Skip this when Tickets is the module the solution was generated with. A module added later (build/add-module.ps1 or dotnet new mmca-module) is not referenced by the UI host yet, and the page and the client methods use its DTOs. Add\n    <ProjectReference Include=\"..\\..\\..\\Modules\\Tickets\\MMCA.Helpdesk.Tickets.Shared\\MMCA.Helpdesk.Tickets.Shared.csproj\" />\nto Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj, and\n    using MMCA.Helpdesk.Tickets.Shared.Tickets;\nto Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs. The page itself already carries that using."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "navigation",
+      "condition": "(!(pattern == \"task\" && noStatus))",
+      "description": "Link to the page.",
+      "applyFileRenamesToManualInstructions": true,
+      "manualInstructions": [
+        {
+          "condition": "(pattern == \"list\")",
+          "text": "The page answers /tickets. Unlike the list page mmca-app generates for the first module, it does not also claim '/', which only one page may. The layout has no menu, so link to it from a page or the layout, for example <MudButton Href=\"/tickets\">. Its rows link to /tickets/{id} (the detail pattern) and, with a status axis, to /tickets/{id}/status (the task pattern); its New button links to /tickets/new (the edit pattern). Generate those patterns too, or remove the links you do not want: an unmatched address renders the router's not-found content."
+        },
+        {
+          "condition": "(pattern == \"detail\")",
+          "text": "The page answers /tickets/{id}; the list pattern links each row to it. Its Edit and History buttons lead to /tickets/{id}/edit and /tickets/{id}/history (the edit and report patterns), and Back and Delete return to /tickets (the list pattern)."
+        },
+        {
+          "condition": "(pattern == \"edit\")",
+          "text": "The page answers /tickets/new and /tickets/{id}/edit; the list pattern's New button and the detail pattern's Edit button lead to it. A save lands on /tickets/{id} (the detail pattern)."
+        },
+        {
+          "condition": "(pattern == \"report\")",
+          "text": "The page answers /tickets/{id}/history; the detail pattern's History button leads to it and its Back button returns to /tickets/{id}. It reads through IAuditHistoryUIService, which HelpdeskApiClient already implements for the whole application, so it needs no client method and no module reference. The history it shows is the audit trail's, so the aggregate must be audited (IAuditedEntity), as every module mmca-module generates is."
+        },
+        {
+          "condition": "(pattern == \"task\")",
+          "text": "The page answers /tickets/{id}/status, and returns to the app-relative path in its returnUrl query value (the detail page /tickets/{id} without one). The list pattern's status button leads to it with returnUrl=/tickets."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    }
+  ]
+}

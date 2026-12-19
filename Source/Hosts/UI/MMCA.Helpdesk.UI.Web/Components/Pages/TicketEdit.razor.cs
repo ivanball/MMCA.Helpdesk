@@ -257,13 +257,13 @@ public partial class TicketEdit
         return invalid;
     }
 
+    // template:begin descriptionPair
     private void ClearFieldErrors()
     {
         _titleError = null;
-        // template:begin description
         _descriptionError = null;
-        // template:end description
     }
+    // template:end descriptionPair
 
     // First invalid control wins, in visual order, which is what a sighted user would reach first too.
     // Each optional field adds one line that only fills the slot while no earlier field has.
