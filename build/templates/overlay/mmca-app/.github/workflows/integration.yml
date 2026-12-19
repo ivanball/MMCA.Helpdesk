@@ -55,7 +55,7 @@ jobs:
         run: >-
           dotnet test --solution MMCA.Helpdesk.Integration.slnx -c Release --no-build --minimum-expected-tests 1
           --report-xunit-xml --report-xunit-xml-filename MMCA.Helpdesk.Integration.Tests.xml
-          --results-directory "${{ runner.temp }}/integration-results"
+          --results-directory "$RUNNER_TEMP/integration-results"
 
       # The xUnit report is the one record of what this tier proved (tenant separation) on a machine
       # with a database, so it is kept whether the run passed or failed.
