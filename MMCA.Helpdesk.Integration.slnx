@@ -1,0 +1,9 @@
+<Solution>
+  <!-- The integration tier, kept out of MMCA.Helpdesk.slnx so the default solution test run needs no
+       database. A solution filter cannot name a project its solution does not list, so the tier is a
+       solution of its own: build it with the main solution, run it where a SQL Server is reachable.
+       Its project reference pulls the API host and everything the host references. -->
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Integration/MMCA.Helpdesk.Integration.Tests/MMCA.Helpdesk.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

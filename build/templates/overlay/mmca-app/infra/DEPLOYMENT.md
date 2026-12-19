@@ -31,9 +31,11 @@ group and cannot grant roles. The workflow runs only when someone starts it.
 It is staged, because two things cannot happen in one pass: the database users can only be created
 once the databases exist, and the apps cannot start until those users exist.
 
-1. **Fill in `infra/main.bicepparam`**: the app name, the modules, the dedicated tenants, sizing, the
-   budget and its start date (the first of a month; fixed once created). The resource group's region
-   is the deployment region.
+1. **Fill in `infra/main.bicepparam`**: the app name, the modules, the dedicated tenants, the tenant
+   the UI's own address stands for (`generatedAddressTenant`), sizing, the budget and its start date
+   (the first of a month; fixed once created). Leave `customDomainTenants` empty for now: a custom
+   domain is added once the UI app exists (see "Adding an organisation"). The resource group's
+   region is the deployment region.
 2. **Run the identity phase**, then set the six values it prints as variables of the `production`
    environment:
 
@@ -64,6 +66,45 @@ before the run, and the run fails. A first full deployment has nothing to return
 about it. `build/add-module.ps1` adds the module to `main.bicepparam`; add a tenant there by hand. Then
 repeat steps 3 to 5: an infrastructure-only run creates the database, the database phase creates the
 user (every step it takes is safe to repeat), and a full run deploys the app.
+
+## Organisations and addresses
+
+The UI names the tenant of every API call from the host name the visitor used: the UI app receives
+the list of addresses it serves as `BrowserHostTenants__Hosts__<n>__Host` and
+`BrowserHostTenants__Hosts__<n>__Tenant` settings, and an address with no entry reaches no tenant (the
+API refuses its calls). `main.bicep` builds that list from two parameters: the app's own generated
+address (`<app>-ui.<environment domain>`, the `uiGeneratedHost` output) stands for
+`generatedAddressTenant`, and each entry of `customDomainTenants` adds one custom domain. The UI app
+refuses to start when the list is empty, so keep `generatedAddressTenant` set until at least one
+custom domain is in place. The tenant is chosen by address, not by identity: it is safe because the
+API's ingress is internal, so the UI app is its only caller.
+
+### Adding an organisation
+
+A new organisation needs a custom domain bound to the UI app and one more list entry. Run these
+after the first full deployment, since a domain can only be added to an app that exists.
+
+1. **If the tenant has a database of its own**, add it to `dedicatedTenants` and to the API host's
+   `Tenancy:Tenants` first, and create its database and database user as "Every later release"
+   describes. A tenant that shares the pool needs nothing on the API side.
+2. **Create two DNS records** for the domain (a subdomain such as `globex.example.com`): a CNAME to
+   the `uiGeneratedHost` output, and a TXT record named `asuid.<the domain>` holding the
+   `customDomainVerificationId` output.
+3. **Add the host name to the UI app**, without a certificate (the deployment creates that):
+
+   ```bash
+   az containerapp hostname add --resource-group <rg> --name <app>-ui --hostname <the domain>
+   ```
+
+4. **Add one entry to `customDomainTenants`** in `infra/main.bicepparam`, for example
+   `{ host: 'globex.example.com', tenant: 'globex' }`, and run the Deploy workflow with `deploy_apps`
+   on. The deployment issues a free managed certificate for the domain, binds it to the UI app, and
+   restarts the UI with the longer list.
+
+Every domain the UI serves has to stay in `customDomainTenants`: each deployment replaces the UI
+app's ingress, so a domain bound by hand and missing from the list is unbound by the next run. To
+retire the generated address once every organisation has a domain, set `generatedAddressTenant` to
+`''`.
 
 ## Secrets
 

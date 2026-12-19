@@ -23,8 +23,9 @@ public sealed class TenantResolutionTests : TenantResolutionTestsBase
 
     /// <summary>
     /// Header resolution is deliberate here. This seed runs issuer-less, so no request carries a signed
-    /// tenant claim, and the only caller of the API is the Blazor UI host, a server-side client that stamps
-    /// <c>X-Tenant-Id</c> from <c>Api:TenantId</c> itself; the host also sets <c>TrustTenantHeader</c>.
+    /// tenant claim, and the only caller of the API is the Blazor UI host, a server-side client that sets
+    /// <c>X-Tenant-Id</c> itself from the host name the visitor used (<c>BrowserHostTenants</c>); the host
+    /// also sets <c>TrustTenantHeader</c>.
     /// An app with a real issuer resolves the tenant from the claim, removes <c>Header</c> and the trust
     /// flag, and deletes this override (unless a gateway it controls sets the header).
     /// </summary>

@@ -8,6 +8,9 @@
 <PageHeading Text="@(L["Browser.Tab", Id].Value)" />
 
 <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack" Class="mb-4">@L["Button.Back"]</MudButton>
+@* The full edit page (TicketEdit) and the ticket's change history (TicketHistory), oldest first. *@
+<MudButton StartIcon="@Icons.Material.Filled.Edit" Href="@($"/tickets/{Id}/edit")" Class="mb-4 ml-2">@L["Button.Edit"]</MudButton>
+<MudButton StartIcon="@Icons.Material.Filled.History" Href="@($"/tickets/{Id}/history")" Class="mb-4 ml-2">@L["Button.History"]</MudButton>
 <MudButton StartIcon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="mb-4 ml-2">
     @L["Button.Delete"]
 </MudButton>
@@ -309,7 +312,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.ChangeStatusAsync(Id, _status, ticket.RowVersion);
+            var result = await Api.ChangeTicketStatusAsync(Id, _status, ticket.RowVersion);
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.StatusUpdated"]);
@@ -345,7 +348,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.AddCommentAsync(Id, _newComment, authorUserId: 1);
+            var result = await Api.AddTicketCommentAsync(Id, _newComment, authorUserId: 1);
             if (result.IsSuccess)
             {
                 // Cleared through the control, not by assigning the bound field: a value pushed in from
@@ -413,7 +416,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.EditCommentAsync(Id, commentId, _editCommentBody, ticket.RowVersion);
+            var result = await Api.EditTicketCommentAsync(Id, commentId, _editCommentBody, ticket.RowVersion);
             if (result.IsSuccess)
             {
                 _restoreFocusTo = commentId;
@@ -436,7 +439,7 @@ else
         _busy = true;
         try
         {
-            var result = await Api.RemoveCommentAsync(Id, commentId);
+            var result = await Api.RemoveTicketCommentAsync(Id, commentId);
             if (result.IsSuccess)
             {
                 await LoadAsync();

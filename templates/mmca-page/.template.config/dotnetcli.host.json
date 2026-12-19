@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json.schemastore.org/dotnetcli.host",
+  "symbolInfo": {
+    "pattern": { "longName": "pattern", "shortName": "" },
+    "app": { "longName": "app", "shortName": "" },
+    "module": { "longName": "module", "shortName": "m" },
+    "aggregate": { "longName": "aggregate", "shortName": "a" },
+    "title": { "longName": "title", "shortName": "" },
+    "eventVerb": { "longName": "event-verb", "shortName": "" },
+    "child": { "longName": "child", "shortName": "c" },
+    "flat": { "longName": "flat", "shortName": "" },
+    "noStatus": { "longName": "no-status", "shortName": "" },
+    "noDescription": { "longName": "no-description", "shortName": "" },
+    "noOwner": { "longName": "no-owner", "shortName": "" },
+    "noSpanish": { "longName": "no-spanish", "shortName": "" }
+  },
+  "usageExamples": [
+    "--pattern=list --app Contoso.Support --module Billing --aggregate Invoice",
+    "--pattern detail --app Contoso.Support --module Shipping --aggregate Shipment --child Item --no-owner",
+    "--pattern task --app Contoso.Support --module Shipping --aggregate Shipment --no-spanish"
+  ]
+}

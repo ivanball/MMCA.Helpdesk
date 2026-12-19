@@ -5,7 +5,7 @@
   "identity": "MMCA.Templates.App",
   "name": "MMCA modular monolith (DDD + CQRS + Aspire)",
   "shortName": "mmca-app",
-  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Build the monolith now, extract a module into its own service later.",
+  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Decide what ships switched on with --no-webhooks (outbound webhooks wired but off), --no-spanish (English resources only) and --integration-tests (a SQL Server integration tier in its own solution). Build the monolith now, extract a module into its own service later.",
   "tags": {
     "language": "C#",
     "type": "solution"
@@ -287,6 +287,29 @@
       "description": "Generate the solution WITHOUT the Aspire AppHost: no orchestration project, no Aspire.Hosting.* pins, and the UI host reaches the API through a fixed localhost address instead of service discovery. The hosts keep AddServiceDefaults() (telemetry, health endpoints, resilience) either way, so adding an AppHost later is additive. Run the two hosts yourself: dotnet run the API host, then the UI host."
     },
 
+    "noWebhooks": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Ship outbound webhooks switched OFF: Webhooks:Enabled is false in the API host's settings and the settings test pins it off instead of on. The wiring stays (AddWebhooks, the delivery pipeline step, the per-event registrations, the subscription controller, which answers 404 while the feature is off, and the subscription table the migrations create), so switching webhooks on later is a settings change, not a rebuild or a migration."
+    },
+    "noSpanish": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate an English-only app: no *.es.resx resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, and no culture endpoint or language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Everything stays localizable: the English resources and every IStringLocalizer use remain, so adding a language later is resource files plus that wiring."
+    },
+    "integrationTests": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Add Tests/Integration/<App>.Integration.Tests: the real API host booted in-process against a throwaway SQL Server database (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase and IntegrationTestBase), holding one test that proves two tenants never see, change or remove each other's rows. It sits in its own <App>.Integration.slnx, outside the main solution, so the default test run still needs no database, and .github/workflows/integration.yml runs it beside a SQL Server service container. SQL Server scaffolds only: with --database sqlite or postgresql the option is IGNORED and dotnet new prints a note saying so, because the fixture base creates, migrates and drops a SQL Server database."
+    },
+    "includeIntegrationTests": {
+      "type": "computed",
+      "value": "(integrationTests && database == \"sqlserver\")"
+    },
+
     "frameworkVersion": {
       "type": "parameter",
       "datatype": "text",
@@ -391,7 +414,12 @@
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketLifecycleTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/ChangeTicketStatusHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/TicketStatusContractTests.cs",
-            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs"
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketStatusChangePageTests.cs"
           ]
         },
         {
@@ -464,6 +492,23 @@
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.standalone.json",
             "README.standalone.md"
           ]
+        },
+        {
+          "comment": "--no-spanish: every Spanish resource file, and the one test that exists only to check them. The translation-completeness subclass and the UI host's culture switcher, culture endpoint and language-switching wiring are marker regions in the seed instead (label spanish), and build/templates/stage.ps1 injects the English-only request culture beside the switching one. mmca-module declares the same symbol for the module's own error resources, and build/add-module.ps1 passes it when the solution has no Spanish resource left.",
+          "condition": "(noSpanish)",
+          "exclude": [
+            "**/*.es.resx",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Governance/SpanishAccentTests.cs"
+          ]
+        },
+        {
+          "comment": "--integration-tests, SQL Server scaffolds only (includeIntegrationTests): the integration project, the solution that holds it, and the workflow that runs it. The seed keeps all three (the pack is staged from compiled code), and every other shape drops them. build/templates/stage.ps1 asserts this declaration names all three paths.",
+          "condition": "(!includeIntegrationTests)",
+          "exclude": [
+            "Tests/Integration/**",
+            "MMCA.Helpdesk.Integration.slnx",
+            ".github/workflows/integration.yml"
+          ]
         }
       ],
       "exclude": [
@@ -485,6 +530,18 @@
   ],
 
   "postActions": [
+    {
+      "id": "integrationTestsIgnored",
+      "condition": "(integrationTests && !includeIntegrationTests)",
+      "description": "The integration-tests option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The integration-tests option builds on SQL Server only (its fixture creates, migrates and drops a SQL Server database), and this solution was generated for another database engine, so no integration test project was generated. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
     {
       "id": "restore",
       "condition": "(!skipRestore)",

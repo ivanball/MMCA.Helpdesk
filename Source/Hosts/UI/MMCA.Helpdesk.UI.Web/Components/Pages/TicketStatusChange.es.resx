@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Browser.Tab" xml:space="preserve">
+    <value>Estado del ticket {0}</value>
+  </data>
+  <data name="Heading" xml:space="preserve">
+    <value>Cambiar el estado del ticket n.º {0}</value>
+  </data>
+  <data name="Button.Back" xml:space="preserve">
+    <value>Volver</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Cargando el ticket n.º {0} ...</value>
+  </data>
+  <data name="Load.Failed" xml:space="preserve">
+    <value>No se pudo cargar el ticket n.º {0}.</value>
+  </data>
+  <data name="Detail.Current" xml:space="preserve">
+    <value>Estado actual:</value>
+  </data>
+  <data name="Field.Status" xml:space="preserve">
+    <value>Nuevo estado</value>
+  </data>
+  <data name="Button.Save" xml:space="preserve">
+    <value>Cambiar estado</value>
+  </data>
+  <data name="Button.Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Button.Reload" xml:space="preserve">
+    <value>Cargar la versión más reciente</value>
+  </data>
+  <data name="Conflict.Message" xml:space="preserve">
+    <value>Otra persona cambió este ticket después de que usted lo cargara, así que su estado no se cambió. Cargue la versión más reciente y vuelva a elegir.</value>
+  </data>
+  <data name="Snackbar.LoadFailed" xml:space="preserve">
+    <value>No se pudo cargar el ticket: {0}</value>
+  </data>
+  <data name="Snackbar.StatusUpdated" xml:space="preserve">
+    <value>Estado actualizado.</value>
+  </data>
+  <data name="Snackbar.StatusChangeFailed" xml:space="preserve">
+    <value>No se pudo cambiar el estado: {0}</value>
+  </data>
+  <data name="Status.Open" xml:space="preserve">
+    <value>Abierto</value>
+  </data>
+  <data name="Status.InProgress" xml:space="preserve">
+    <value>En curso</value>
+  </data>
+  <data name="Status.Resolved" xml:space="preserve">
+    <value>Resuelto</value>
+  </data>
+  <data name="Status.Closed" xml:space="preserve">
+    <value>Cerrado</value>
+  </data>
+</root>

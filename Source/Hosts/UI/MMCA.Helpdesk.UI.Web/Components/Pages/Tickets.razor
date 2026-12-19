@@ -12,6 +12,12 @@
    Typo.h4 alone renders an h4 that the selector never matches (WCAG 1.3.1 / 2.4.1). *@
 <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">@L["Heading"]</MudText>
 
+@* The full create page (TicketEdit). The quick form below stays for a ticket that needs only the
+   required fields. *@
+<MudButton StartIcon="@Icons.Material.Filled.Add" Variant="Variant.Outlined" Color="Color.Primary" Href="/tickets/new" Class="mb-4">
+    @L["Button.New"]
+</MudButton>
+
 <MudPaper Class="pa-4 mb-6" Elevation="1">
     <SectionHeading>@L["Section.Open"]</SectionHeading>
     <MudGrid>
@@ -81,6 +87,13 @@
                        aria-label="@L["Aria.View", context.Id]">
                 @L["Button.View"]
             </MudButton>
+            @* template:begin status *@
+            @* The status task page returns to the address it is given, so a change made from the list
+               comes back to the list. *@
+            <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Size="Size.Small" Color="Color.Secondary"
+                           Href="@StatusChangeUrl(context.Id)"
+                           aria-label="@L["Aria.ChangeStatus", context.Id]" />
+            @* template:end status *@
             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
                            OnClick="@(() => DeleteAsync(context.Id))" Disabled="_busy"
                            aria-label="@L["Aria.Delete", context.Id]" />
@@ -133,6 +146,11 @@
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
+    @* template:begin status *@
+    private static string StatusChangeUrl(int id) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/tickets/{id}/status?returnUrl={Uri.EscapeDataString("/tickets")}");
+
+    @* template:end status *@
     // Reloads from the first page: after a write the rows already shown may have changed.
     private async Task LoadAsync() => await LoadPageAsync(cursor: null);
 

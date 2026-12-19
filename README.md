@@ -125,9 +125,10 @@ curl -H "X-Tenant-Id: acme"   https://localhost:<port>/Tickets
 curl -H "X-Tenant-Id: globex" https://localhost:<port>/Tickets
 ```
 
-The Blazor UI sends the header on every server-side call from `Api:TenantId` (default `acme`, and
-required: the UI refuses to start without it), so switching that one setting re-points the whole front
-end at the other tenant. `Tenancy:RequireTenant` keeps the framework's fail-closed default, so a call
+The Blazor UI sends the header on every server-side call, naming the tenant from the address the
+visitor used (`BrowserHostTenants:Hosts`, a list of host name and tenant pairs). Locally
+`https://localhost:<port>` is `acme` and `https://globex.localhost:<port>` is `globex`, so both tenants
+can be browsed side by side; an address the list does not name reaches no tenant at all. `Tenancy:RequireTenant` keeps the framework's fail-closed default, so a call
 with no tenant is answered 400 (health probes excepted), and `Tenancy:TrustTenantHeader` is `true`
 because the only caller is that server-side UI. An app with a real issuer resolves the tenant from
 the signed claim and drops the header and the trust flag. Alongside tenancy, the seed turns on the framework's

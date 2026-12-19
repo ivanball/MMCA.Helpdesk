@@ -9,8 +9,9 @@ namespace MMCA.Helpdesk.Architecture.Tests.Tickets;
 /// <c>appsettings.json</c> plus <c>appsettings.{Environment}.json</c> layering the host applies, so no
 /// host is started and no database is involved.
 /// <list type="bullet">
-/// <item>Webhooks are on in every environment: the seed demonstrates the feature rather than shipping it
-/// dormant.</item>
+/// <item><c>Webhooks:Enabled</c> holds the same value in every environment, and the first test below pins
+/// which one: on where the app demonstrates the feature, off where it ships the wiring dormant until a
+/// settings change switches it on.</item>
 /// <item>Insecure targets (plain http, a loopback or private address) are allowed in Development only,
 /// so a developer can point a subscription at a local receiver and no other environment can.</item>
 /// <item>Internal commands are never switched off. Deliveries are internal commands, and the dedicated
@@ -36,6 +37,7 @@ public sealed class WebhookHostSettingsTests
     private static readonly string InternalCommandsEnabledKey =
         $"{InternalCommandsSettings.SectionName}:{nameof(InternalCommandsSettings.Enabled)}";
 
+    // template:begin webhooks
     [Fact]
     public void Webhooks_AreEnabled_InEveryEnvironment()
     {
@@ -47,6 +49,7 @@ public sealed class WebhookHostSettingsTests
         off.Should().BeEmpty("{0} is the worked example's opt-in; it is off in: {1}", EnabledKey, string.Join("; ", off));
     }
 
+    // template:end webhooks
     [Fact]
     public void InsecureTargets_AreAllowed_InDevelopmentOnly()
     {

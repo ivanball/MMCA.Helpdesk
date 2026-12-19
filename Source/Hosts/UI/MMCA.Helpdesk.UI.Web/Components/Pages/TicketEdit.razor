@@ -1,0 +1,65 @@
+@page "/tickets/new"
+@page "/tickets/{Id:int}/edit"
+
+@* One page creates a ticket (/tickets/new) and edits one (/tickets/{Id}/edit). The state and the calls
+   live in the code-behind (TicketEdit.razor.cs); this file is the markup alone. *@
+<PageHeading Text="@BrowserTab" />
+
+<MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Href="@BackUrl" Class="mb-4">@L["Button.Back"]</MudButton>
+
+@* HtmlTag, not just the type scale: Routes.razor focuses Selector="h1" on every navigation, and
+   Typo.h4 alone renders an h4 that the selector never matches (WCAG 1.3.1 / 2.4.1). *@
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">@Heading</MudText>
+
+@if (_conflict)
+{
+    @* A stale save is never retried with the newer version, which would overwrite the other change
+       without anyone having seen it. The alert says what happened and offers the reload; the user
+       then decides again on the latest values. MudAlert renders role="alert", so it is announced. *@
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+        <div class="d-flex align-center flex-wrap">
+            <span class="mr-2">@L["Conflict.Message"]</span>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="ReloadAsync" Disabled="_busy">
+                @L["Button.Reload"]
+            </MudButton>
+        </div>
+    </MudAlert>
+}
+
+@if (!IsNew && _ticket is null)
+{
+    if (_loadFailed)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@L["Load.Failed", Id ?? 0]</MudAlert>
+    }
+    else
+    {
+        @* The framework's loading placeholder is a role="status" live region, so the wait is announced
+           rather than rendered as a silent line of text. *@
+        <PageLoadingState Label="@L["Loading", Id ?? 0].Value" />
+    }
+}
+else
+{
+    <MudPaper Class="pa-4 mb-6" Elevation="1">
+        @* Required marks the control required for assistive technology; Error/ErrorText carry what a
+           rejected save found, the page's own required check or the API's message for that field, so
+           the failure lands ON the field instead of only in a toast (WCAG 3.3.1). *@
+        <MudTextField @ref="_titleField" @bind-Value="_title" Label="@L["Field.Title"].Value" Variant="Variant.Outlined" Class="mb-3"
+                      MaxLength="TicketDTO.TitleMaxLength"
+                      Required="true" RequiredError="@L["Validation.TitleRequired"].Value"
+                      Error="@(_titleError is not null)" ErrorText="@_titleError" />
+        @* template:begin description *@
+        <MudTextField @ref="_descriptionField" @bind-Value="_description" Label="@L["Field.Description"].Value" Variant="Variant.Outlined" Lines="5" Class="mb-3"
+                      MaxLength="TicketDTO.DescriptionMaxLength"
+                      Required="true" RequiredError="@L["Validation.DescriptionRequired"].Value"
+                      Error="@(_descriptionError is not null)" ErrorText="@_descriptionError" />
+        @* template:end description *@
+        <div class="d-flex align-center">
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">
+                @(IsNew ? L["Button.Create"] : L["Button.Save"])
+            </MudButton>
+            <MudButton Variant="Variant.Text" Href="@BackUrl" Class="ml-2">@L["Button.Cancel"]</MudButton>
+        </div>
+    </MudPaper>
+}

@@ -17,8 +17,8 @@ it first.
    aggregate that does not exist, stop and ask. For a whole new module, run
    `pwsh build/add-module.ps1 -Name <Module> -Aggregate <Aggregate>` from the solution root instead,
    then come back here for its slices.
-2. **Check the templates are installed:** `dotnet new list mmca`. If `mmca-command` and
-   `mmca-query` are missing, stop and tell the user to run `dotnet new install MMCA.Templates`
+2. **Check the templates are installed:** `dotnet new list mmca`. If `mmca-command`,
+   `mmca-query` or `mmca-page` is missing, stop and tell the user to run `dotnet new install MMCA.Templates`
    (installing a package is their call).
 3. **Read the nearest existing slice** in
    `Source/Modules/<Module>/<App>.<Module>.Application/<Module>/UseCases/` and the module's

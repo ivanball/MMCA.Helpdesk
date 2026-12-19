@@ -1,7 +1,9 @@
 using System.Globalization;
 using MMCA.Common.Shared.Abstractions;
+using MMCA.Common.Shared.Auditing;
 using MMCA.Common.Shared.Http;
 using MMCA.Common.UI.Services.Api;
+using MMCA.Common.UI.Services.Auditing;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 
 namespace MMCA.Helpdesk.UI.Web.Services;
@@ -23,8 +25,13 @@ namespace MMCA.Helpdesk.UI.Web.Services;
 /// Pages branch on the result with the ergonomics in <c>MMCA.Common.UI.Common</c>
 /// (<c>TryGetValue</c>, <c>LocalizedErrorMessage</c>) instead of catching.
 /// </para>
+/// <para>
+/// It is also this host's <see cref="IAuditHistoryUIService"/>, the client the framework's
+/// <c>AuditHistoryPanel</c> reads the audit-history endpoint through, so that read carries the same
+/// tenant header and visitor forwarding as every other call (see <see cref="GetPageAsync"/>).
+/// </para>
 /// </summary>
-public sealed class HelpdeskApiClient(HttpClient httpClient)
+public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUIService
 {
     /// <summary>
     /// Reads one page of tickets, newest first, through the cursor-paged list endpoint
@@ -117,7 +124,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient)
 
     // template:begin status
     /// <summary>Changes a ticket's status. Conditional on the ticket's token, like the details update.</summary>
-    public Task<Result> ChangeStatusAsync(int id, TicketStatus status, byte[] rowVersion, CancellationToken cancellationToken = default) =>
+    public Task<Result> ChangeTicketStatusAsync(int id, TicketStatus status, byte[] rowVersion, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -130,7 +137,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient)
 
     // template:end status
     // template:begin child
-    public Task<Result> AddCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
+    public Task<Result> AddTicketCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -146,7 +153,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient)
     /// Edits a comment's body. The precondition is the OWNING ticket's token: concurrency is an
     /// aggregate-level invariant, and the ticket read's <c>ETag</c> is what carries it.
     /// </summary>
-    public Task<Result> EditCommentAsync(int id, TicketCommentId commentId, string body, byte[] rowVersion, CancellationToken cancellationToken = default) =>
+    public Task<Result> EditTicketCommentAsync(int id, TicketCommentId commentId, string body, byte[] rowVersion, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -157,7 +164,7 @@ public sealed class HelpdeskApiClient(HttpClient httpClient)
             },
             cancellationToken);
 
-    public Task<Result> RemoveCommentAsync(int id, TicketCommentId commentId, CancellationToken cancellationToken = default) =>
+    public Task<Result> RemoveTicketCommentAsync(int id, TicketCommentId commentId, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
@@ -170,6 +177,67 @@ public sealed class HelpdeskApiClient(HttpClient httpClient)
             cancellationToken);
 
     // template:end child
+    /// <summary>
+    /// Reads one page of an entity's recorded changes from the framework's audit-history endpoint
+    /// (<c>AuditHistoryControllerBase</c>, mounted once per application by the module's
+    /// <c>AuditHistoryController</c>): <c>{routePrefix}/{entityAlias}/{entityKey}?page=&amp;pageSize=</c>,
+    /// with <c>&amp;order=OldestFirst</c> appended for <see cref="AuditHistoryOrder.OldestFirst"/>. The
+    /// endpoint orders and pages; nothing here re-sorts what it answers.
+    /// <para>
+    /// The framework's own implementation (registered by <c>AddAuditHistoryUI</c>) reads a bearer
+    /// token and the <c>"APIClient"</c> pipeline that <c>AddUIShared</c> builds. This issuer-less host
+    /// has neither, so the typed client implements the interface itself and the history read leaves
+    /// through the same handlers as every other call: without the tenant header the API refuses it.
+    /// </para>
+    /// </summary>
+    /// <param name="routePrefix">The audit-history route prefix, <c>Admin/AuditHistory</c> in this app.</param>
+    /// <param name="entityAlias">The audited entity's simple type name, for example the aggregate's.</param>
+    /// <param name="entityKey">The entity's key as an invariant string.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size.</param>
+    /// <param name="order">The order to ask the endpoint for; newest first sends no order value.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The page's entries in the order the endpoint sent them, or a failure.</returns>
+    public Task<Result<IReadOnlyList<AuditHistoryEntryDTO>>> GetPageAsync(
+        string routePrefix,
+        string entityAlias,
+        string entityKey,
+        int page,
+        int pageSize,
+        AuditHistoryOrder order = AuditHistoryOrder.NewestFirst,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(routePrefix);
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityAlias);
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityKey);
+
+        // Newest first is the endpoint's default, so it names nothing; an undefined value is a caller
+        // bug rather than a server answer, and is refused before any request leaves.
+        var orderQuery = order switch
+        {
+            AuditHistoryOrder.NewestFirst => string.Empty,
+            AuditHistoryOrder.OldestFirst => "&order=" + nameof(AuditHistoryOrder.OldestFirst),
+            _ => throw new ArgumentOutOfRangeException(nameof(order), order, "The audit history order is not a defined AuditHistoryOrder value."),
+        };
+
+        var url = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{routePrefix.TrimEnd('/')}/{Uri.EscapeDataString(entityAlias)}/{Uri.EscapeDataString(entityKey)}?page={page}&pageSize={pageSize}{orderQuery}");
+
+        return HttpResultExecutor.ExecuteAsync(
+            async () =>
+            {
+                using var response = await httpClient
+                    .GetAsync(new Uri(url, UriKind.Relative), cancellationToken)
+                    .ConfigureAwait(false);
+
+                return await ProblemDetailsResultReader
+                    .ReadAsync<IReadOnlyList<AuditHistoryEntryDTO>>(response, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            },
+            cancellationToken);
+    }
+
     /// <summary>
     /// Builds a conditional PUT: the caller's last-read concurrency token rendered as the weak
     /// entity tag the <c>If-Match</c> header carries (<see cref="ConcurrencyETag"/>). The header is
