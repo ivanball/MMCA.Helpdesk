@@ -21,6 +21,12 @@
   <data name="Button.Delete" xml:space="preserve">
     <value>Delete ticket</value>
   </data>
+  <data name="Button.Edit" xml:space="preserve">
+    <value>Edit ticket</value>
+  </data>
+  <data name="Button.History" xml:space="preserve">
+    <value>History</value>
+  </data>
   <data name="Loading" xml:space="preserve">
     <value>Loading ticket #{0} ...</value>
   </data>

@@ -1121,6 +1121,24 @@ $optionalAxisLines = @(
         Description = ', _description'
         Owner = ''
         Hits = 1
+    },
+    @{
+        # The create-and-edit page makes the same two calls as the list and detail pages, from its
+        # code-behind.
+        Scope = 'app'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
+        Description = ', _description'
+        Owner = ', requesterUserId: 1'
+        Hits = 1
+    },
+    @{
+        Scope = 'app'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Anchor = 'await Api\.UpdateTicketAsync\(id, _title, _description, ticket\.RowVersion\);'
+        Description = ', _description'
+        Owner = ''
+        Hits = 1
     }
 )
 

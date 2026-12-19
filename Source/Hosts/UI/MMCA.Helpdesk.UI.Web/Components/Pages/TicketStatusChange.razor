@@ -1,0 +1,60 @@
+@page "/tickets/{Id:int}/status"
+
+@* A task page: one command (change the status) on one ticket, then back to where the user came from
+   (the returnUrl query value, the ticket's detail page by default). The state and the calls live in
+   the code-behind (TicketStatusChange.razor.cs). *@
+<PageHeading Text="@(L["Browser.Tab", Id].Value)" />
+
+<MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Href="@ReturnTarget" Class="mb-4">@L["Button.Back"]</MudButton>
+
+@* HtmlTag, not just the type scale: Routes.razor focuses Selector="h1" on every navigation, and
+   Typo.h4 alone renders an h4 that the selector never matches (WCAG 1.3.1 / 2.4.1). *@
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">@L["Heading", Id]</MudText>
+
+@if (_conflict)
+{
+    @* A stale change is never retried with the newer version, which would overwrite the other change
+       without anyone having seen it. The alert says what happened and offers the reload; the user then
+       decides again on the current status. MudAlert renders role="alert", so it is announced. *@
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+        <div class="d-flex align-center flex-wrap">
+            <span class="mr-2">@L["Conflict.Message"]</span>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="ReloadAsync" Disabled="_busy">
+                @L["Button.Reload"]
+            </MudButton>
+        </div>
+    </MudAlert>
+}
+
+@if (_ticket is null)
+{
+    if (_loadFailed)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@L["Load.Failed", Id]</MudAlert>
+    }
+    else
+    {
+        @* The framework's loading placeholder is a role="status" live region, so the wait is announced
+           rather than rendered as a silent line of text. *@
+        <PageLoadingState Label="@L["Loading", Id].Value" />
+    }
+}
+else
+{
+    <MudPaper Class="pa-4 mb-6" Elevation="1">
+        @* Enum display localizes via Status.* keys; the wire/enum value itself stays untranslated. *@
+        <MudText Typo="Typo.body2" Class="mb-3">@L["Detail.Current"] <b>@L[$"Status.{_ticket.Status}"]</b></MudText>
+        <MudSelect T="TicketStatus" @bind-Value="_status" Label="@L["Field.Status"].Value" Variant="Variant.Outlined" Class="mb-3">
+            @foreach (var status in Enum.GetValues<TicketStatus>())
+            {
+                <MudSelectItem Value="status">@L[$"Status.{status}"]</MudSelectItem>
+            }
+        </MudSelect>
+        <div class="d-flex align-center">
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">
+                @L["Button.Save"]
+            </MudButton>
+            <MudButton Variant="Variant.Text" Href="@ReturnTarget" Class="ml-2">@L["Button.Cancel"]</MudButton>
+        </div>
+    </MudPaper>
+}

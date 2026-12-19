@@ -3,6 +3,7 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
+using MMCA.Common.UI.Services.Auditing;
 using MMCA.Common.UI.Services.Capabilities;
 // template:begin spanish
 using MMCA.Common.UI.Services.Culture;
@@ -115,6 +116,14 @@ builder.Services.AddTrustedCallerHeader(builder.Configuration);
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
     .AddBrowserOriginForwarding()
     .AddTenantFromBrowserHost(builder.Configuration);
+
+// The ticket history page renders the framework's AuditHistoryPanel over IAuditHistoryUIService, the
+// framework's client for its audit-history endpoint. AddAuditHistoryUI is deliberately NOT called: the
+// implementation it registers reads a bearer token and the "APIClient" pipeline that AddUIShared
+// builds, neither of which this issuer-less host has. The typed client above implements the interface
+// instead, so the history read carries the tenant header and the visitor forwarding like every other
+// call. (AddAuditHistoryUI keeps a registration made before it, so adding it later changes nothing.)
+builder.Services.AddTransient<IAuditHistoryUIService>(services => services.GetRequiredService<HelpdeskApiClient>());
 
 var app = builder.Build();
 

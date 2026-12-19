@@ -67,6 +67,14 @@
   <data name="Aria.Delete" xml:space="preserve">
     <value>Delete ticket #{0}</value>
   </data>
+  <!-- template:begin status -->
+  <data name="Aria.ChangeStatus" xml:space="preserve">
+    <value>Change the status of ticket #{0}</value>
+  </data>
+  <!-- template:end status -->
+  <data name="Button.New" xml:space="preserve">
+    <value>New ticket</value>
+  </data>
   <data name="Table.Label" xml:space="preserve">
     <value>Support tickets</value>
   </data>

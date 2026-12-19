@@ -8,6 +8,9 @@
 <PageHeading Text="@(L["Browser.Tab", Id].Value)" />
 
 <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack" Class="mb-4">@L["Button.Back"]</MudButton>
+@* The full edit page (TicketEdit) and the ticket's change history (TicketHistory), oldest first. *@
+<MudButton StartIcon="@Icons.Material.Filled.Edit" Href="@($"/tickets/{Id}/edit")" Class="mb-4 ml-2">@L["Button.Edit"]</MudButton>
+<MudButton StartIcon="@Icons.Material.Filled.History" Href="@($"/tickets/{Id}/history")" Class="mb-4 ml-2">@L["Button.History"]</MudButton>
 <MudButton StartIcon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="mb-4 ml-2">
     @L["Button.Delete"]
 </MudButton>

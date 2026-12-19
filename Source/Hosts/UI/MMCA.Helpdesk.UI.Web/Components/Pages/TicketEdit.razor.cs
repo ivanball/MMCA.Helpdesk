@@ -1,0 +1,281 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
+using MMCA.Common.Shared.Abstractions;
+using MMCA.Common.UI.Common;
+using MMCA.Common.UI.Common.Interfaces;
+using MMCA.Helpdesk.Tickets.Shared.Tickets;
+using MMCA.Helpdesk.UI.Web.Services;
+using MudBlazor;
+
+namespace MMCA.Helpdesk.UI.Web.Components.Pages;
+
+/// <summary>
+/// The create-and-edit page of a ticket: <c>/tickets/new</c> creates one, <c>/tickets/{Id}/edit</c>
+/// changes the details of an existing one. A save first checks the required fields on the page, then
+/// sends the write; the API's answer decides what happens next.
+/// <list type="bullet">
+///   <item>Success navigates to the ticket's detail page.</item>
+///   <item>A refused field (the API's validation or invariant message, translated by the module's
+///   error resources) lands on the field it names, and the whole failure is toasted.</item>
+///   <item>A stale edit (the API answers 412 because the row version this page read is no longer the
+///   current one) shows an alert that offers to reload the ticket. The page never retries the write
+///   with the newer version on its own, so nothing is overwritten silently.</item>
+/// </list>
+/// </summary>
+public partial class TicketEdit
+{
+    private TicketDTO? _ticket;
+    private string _title = string.Empty;
+    // template:begin description
+    private string _description = string.Empty;
+    // template:end description
+    private bool _busy;
+    private bool _conflict;
+    private bool _loadFailed;
+
+    // Validation state per field: the message the field shows, or null when it is valid. A rejected
+    // save marks the control and puts focus on it rather than only raising a toast (WCAG 3.3.1 / 3.3.3).
+    private MudTextField<string>? _titleField;
+    private string? _titleError;
+
+    // template:begin description
+    private MudTextField<string>? _descriptionField;
+    private string? _descriptionError;
+
+    // template:end description
+    /// <summary>Gets or sets the ticket to edit, or <see langword="null"/> to create a new one.</summary>
+    [Parameter] public int? Id { get; set; }
+
+    [Inject] private HelpdeskApiClient Api { get; set; } = default!;
+
+    [Inject] private IToastService Toast { get; set; } = default!;
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    [Inject] private IStringLocalizer<TicketEdit> L { get; set; } = default!;
+
+    private bool IsNew => Id is null;
+
+    private string BrowserTab => Id is { } id ? L["Browser.Tab.Edit", id].Value : L["Browser.Tab.New"].Value;
+
+    private string Heading => Id is { } id ? L["Heading.Edit", id].Value : L["Heading.New"].Value;
+
+    // Back and Cancel lead where the user most likely came from: the list for a new ticket, the
+    // ticket's own detail page for an edit.
+    private string BackUrl => Id is { } id ? DetailUrl(id) : "/tickets";
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        // The same instance serves both routes, so moving between them starts from a clean page.
+        _conflict = false;
+        _loadFailed = false;
+        ClearFieldErrors();
+
+        if (Id is { } id)
+        {
+            if (_ticket?.Id != id)
+            {
+                _ticket = null;
+            }
+
+            await LoadAsync(id);
+            return;
+        }
+
+        _ticket = null;
+        _title = string.Empty;
+        // template:begin description
+        _description = string.Empty;
+        // template:end description
+    }
+
+    private static string DetailUrl(int id) => string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}");
+
+    // The messages the API sent for one field: an error belongs to the field its Target names. The
+    // validators name the request property and the aggregate's invariants name the parameter, so the
+    // comparison takes the last dotted segment and ignores case.
+    private static string? FieldError(Result result, string field)
+    {
+        List<string> messages =
+        [
+            .. result.Errors
+                .Where(error => error.Type is ErrorType.Validation or ErrorType.Invariant
+                    && error.Target is { } target
+                    && string.Equals(target[(target.LastIndexOf('.') + 1)..], field, StringComparison.OrdinalIgnoreCase))
+                .Select(error => error.Message)
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        return messages.Count == 0 ? null : string.Join(" ", messages);
+    }
+
+    private async Task<bool> LoadAsync(int id)
+    {
+        _busy = true;
+        try
+        {
+            // A missing ticket is a NotFound failure, not a null value, so the one branch below covers
+            // both "gone" and "the call failed".
+            var result = await Api.GetTicketAsync(id);
+            if (result.TryGetValue(out var ticket))
+            {
+                _ticket = ticket;
+                _title = ticket.Title;
+                // template:begin description
+                _description = ticket.Description;
+                // template:end description
+                return true;
+            }
+
+            _loadFailed = _ticket is null;
+            Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            return false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // The conflict alert's action: read the current version again, replacing what the form holds with
+    // what is stored now. The alert stays when the read fails, so the user can try again.
+    private async Task ReloadAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        ClearFieldErrors();
+        if (await LoadAsync(id))
+        {
+            _conflict = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _conflict = false;
+
+        // One accumulator per field rather than one boolean expression: each optional field of the
+        // scaffold then occupies its own lines, which is what lets a shape drop it whole.
+        _titleError = string.IsNullOrWhiteSpace(_title) ? L["Validation.TitleRequired"].Value : null;
+        // template:begin description
+        _descriptionError = string.IsNullOrWhiteSpace(_description) ? L["Validation.DescriptionRequired"].Value : null;
+        // template:end description
+        if (HasFieldErrors())
+        {
+            // The toast alone is a WCAG 3.3.1 gap: it says something is wrong, never which control.
+            // The per-field messages above put the text on the control; this puts the caret there too.
+            Toast.Warning(L["Snackbar.RequiredFields"]);
+            await FocusFirstInvalidAsync();
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            if (Id is { } id)
+            {
+                await UpdateAsync(id);
+            }
+            else
+            {
+                await CreateAsync();
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        // template:begin owner
+        // The requester is the placeholder user the list page sends too: the seed has no Identity
+        // module, so there is no signed-in user to name.
+        // template:end owner
+        var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: 1);
+        if (result.TryGetValue(out var created))
+        {
+            Toast.Success(L["Snackbar.Opened"]);
+            Nav.NavigateTo(DetailUrl(created.Id));
+            return;
+        }
+
+        await ShowRefusalAsync(result, L["Snackbar.OpenFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+    }
+
+    private async Task UpdateAsync(int id)
+    {
+        // The write is conditional on the version this page read (ADR-035), so it needs the ticket in
+        // hand. The form only renders once it is there; the local makes that fact explicit.
+        var ticket = _ticket;
+        if (ticket is null)
+        {
+            return;
+        }
+
+        var result = await Api.UpdateTicketAsync(id, _title, _description, ticket.RowVersion);
+        if (result.IsSuccess)
+        {
+            Toast.Success(L["Snackbar.Updated"]);
+            Nav.NavigateTo(DetailUrl(id));
+            return;
+        }
+
+        // The API answers a stale version with 412 and a Conflict error; the alert takes it from here.
+        if (result.HasErrorType(ErrorType.Conflict))
+        {
+            _conflict = true;
+            return;
+        }
+
+        await ShowRefusalAsync(result, L["Snackbar.UpdateFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+    }
+
+    private Task ShowRefusalAsync(Result result, string toast)
+    {
+        _titleError = FieldError(result, nameof(TicketDTO.Title));
+        // template:begin description
+        _descriptionError = FieldError(result, nameof(TicketDTO.Description));
+        // template:end description
+        Toast.Error(toast);
+        return FocusFirstInvalidAsync();
+    }
+
+    private bool HasFieldErrors()
+    {
+        bool invalid = _titleError is not null;
+        // template:begin description
+        invalid = invalid || _descriptionError is not null;
+        // template:end description
+        return invalid;
+    }
+
+    private void ClearFieldErrors()
+    {
+        _titleError = null;
+        // template:begin description
+        _descriptionError = null;
+        // template:end description
+    }
+
+    // First invalid control wins, in visual order, which is what a sighted user would reach first too.
+    // Each optional field adds one line that only fills the slot while no earlier field has.
+    private async Task FocusFirstInvalidAsync()
+    {
+        var first = _titleError is not null ? _titleField : null;
+        // template:begin description
+        first ??= _descriptionError is not null ? _descriptionField : null;
+        // template:end description
+        if (first is not null)
+        {
+            await first.FocusAsync();
+        }
+    }
+}

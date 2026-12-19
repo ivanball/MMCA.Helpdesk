@@ -414,7 +414,11 @@
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketLifecycleTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/ChangeTicketStatusHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/TicketStatusContractTests.cs",
-            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs"
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx"
           ]
         },
         {
