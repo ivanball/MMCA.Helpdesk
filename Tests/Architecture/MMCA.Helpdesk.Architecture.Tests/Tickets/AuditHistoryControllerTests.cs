@@ -51,6 +51,7 @@ public sealed class AuditHistoryControllerTests
                 "7",
                 1,
                 50,
+                AuditHistoryOrder.NewestFirst,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(entries);
         var controller = new AuditHistoryController(reader.Object)
@@ -63,11 +64,12 @@ public sealed class AuditHistoryControllerTests
             "7",
             1,
             50,
+            AuditHistoryOrder.NewestFirst,
             TestContext.Current.CancellationToken);
 
         response.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(entries);
         reader.Verify(
-            r => r.GetForEntityAsync(typeof(Ticket).FullName!, "7", 1, 50, It.IsAny<CancellationToken>()),
+            r => r.GetForEntityAsync(typeof(Ticket).FullName!, "7", 1, 50, AuditHistoryOrder.NewestFirst, It.IsAny<CancellationToken>()),
             Times.Once,
             "the route names the aggregate by its simple type name, in any case, and the trail is keyed by its full name");
     }
