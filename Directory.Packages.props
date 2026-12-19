@@ -88,6 +88,8 @@
     <PackageVersion Include="MMCA.Common.API" Version="1.346.0" />
     <PackageVersion Include="MMCA.Common.Aspire" Version="1.346.0" />
     <PackageVersion Include="MMCA.Common.Aspire.Hosting" Version="1.346.0" />
+    <PackageVersion Include="MMCA.Common.Azure" Version="1.346.0" />
+    <PackageVersion Include="MMCA.Common.Azure.Startup" Version="1.346.0" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Yarp" Version="10.11.1" />
     <PackageVersion Include="MMCA.Common.Testing" Version="1.346.0" />

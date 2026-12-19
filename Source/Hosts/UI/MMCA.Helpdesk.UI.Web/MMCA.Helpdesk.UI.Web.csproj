@@ -2,6 +2,9 @@
   <ItemGroup>
     <PackageReference Include="MudBlazor" />
     <PackageReference Include="MMCA.Common.Aspire" />
+    <!-- Key Vault configuration, the Azure Monitor exporter and the persisted DataProtection key ring,
+         each inert until configured. The start-up package alone: this host opens no database. -->
+    <PackageReference Include="MMCA.Common.Azure.Startup" />
     <!-- For HttpResultExecutor (turns a transport fault into a failure Result) and the page ergonomics
          in MMCA.Common.UI.Common (TryGetValue / LocalizedErrorMessage), plus the shared Common.UI
          components this host renders in its layout: CultureSwitcher + ThemeToggle (ADR-027/028) and the

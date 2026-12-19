@@ -1,6 +1,7 @@
 using MMCA.Common.API.Startup;
 using MMCA.Common.Aspire;
 using MMCA.Common.Aspire.Security;
+using MMCA.Common.Azure;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Culture;
 using MMCA.Common.UI.Theme;
@@ -14,8 +15,16 @@ using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Azure start-up wiring (MMCA.Common.Azure.Startup), each call inert until its own setting is present,
+// exactly as in the API host: KeyVault:Uri first so everything below reads the vault, the exporter
+// after AddServiceDefaults, and the persisted key ring (DataProtection:BlobStorageUri) that keeps
+// circuits and antiforgery tokens readable across a restart or a second replica.
+builder.AddAzureKeyVaultConfiguration();
+
 // OpenTelemetry, health checks, service discovery, and HTTP resilience (MMCA.Common.Aspire).
 builder.AddServiceDefaults();
+builder.AddAzureMonitorExporter();
+builder.AddAzureDataProtection();
 
 // Own-host UI hardening (ADR-088), called piece by piece because this host does not take the composed
 // AddMmcaBlazorWebHost (that call also wires cookie sign-in, the same-origin API proxy and AddUIShared,

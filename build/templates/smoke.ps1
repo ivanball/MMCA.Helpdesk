@@ -19,11 +19,17 @@ Scratch directory for the generated solutions. Defaults to a temp folder.
 
 .PARAMETER SkipTests
 Build only. The generated tests need no database, so there is rarely a reason to pass this.
+
+.PARAMETER SkipBicep
+Do not compile the generated deploy recipe. The Bicep compiler comes with the Azure CLI
+(`az bicep`), which a workstation may lack; without this switch a missing `az` stops the run
+rather than passing with the recipe unread. CI never passes it.
 #>
 [CmdletBinding()]
 param(
     [string] $WorkPath,
-    [switch] $SkipTests
+    [switch] $SkipTests,
+    [switch] $SkipBicep
 )
 
 $ErrorActionPreference = 'Stop'
@@ -180,6 +186,43 @@ function Find-TokenResidue {
     }
 }
 
+# The deploy recipe: infrastructure as code plus the workflow that runs it. It ships with a SQL
+# Server scaffold and with no other engine (the templates provision Azure SQL), so every case below
+# asserts one of two things: all six files arrived and compile, or none of them arrived.
+$deployRecipeFiles = @(
+    'infra/foundation.bicep'
+    'infra/main.bicep'
+    'infra/main.bicepparam'
+    'infra/bootstrap.ps1'
+    'infra/DEPLOYMENT.md'
+    '.github/workflows/deploy.yml'
+)
+
+if (-not $SkipBicep -and -not (Get-Command az -ErrorAction SilentlyContinue)) {
+    throw "The Azure CLI (az) is not on PATH, so the generated Bicep cannot be compiled. Install it, or pass -SkipBicep to leave the deploy recipe unchecked on purpose."
+}
+
+# Compiles one generated template or parameter file and fails on any diagnostic, warnings included:
+# nothing deploys these in CI, so the compiler is the only reader they get before an adopter's first
+# deployment. A parameter file is compiled against the template it names, which is what proves that
+# every value it sets is a parameter the template still declares, with the type it expects.
+function Invoke-BicepCompile {
+    param([string] $AppRoot, [string] $Relative)
+
+    $full = Join-Path $AppRoot $Relative
+    if (-not (Test-Path $full)) { throw "No $Relative in the generated app, so there is nothing to compile." }
+
+    $verb = if ($Relative -like '*.bicepparam') { 'build-params' } else { 'build' }
+    $output = @(& az bicep $verb --file $full --stdout 2>&1 | ForEach-Object { "$_" })
+    $exit = $LASTEXITCODE
+    $diagnostics = @($output | Where-Object { $_ -match '\) : (Warning|Error) ' })
+
+    if ($exit -ne 0 -or $diagnostics) {
+        $shown = if ($diagnostics) { $diagnostics } else { $output | Select-Object -Last 15 }
+        throw "az bicep $verb failed for $Relative (exit code $exit, $($diagnostics.Count) diagnostic(s)):`n  $($shown -join "`n  ")"
+    }
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -273,6 +316,129 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
 "@
         }
         Write-Host "  no residual 'helpdesk' or 'ticket' tokens"
+    }
+
+    $shipsDeployRecipe = -not $case.Database
+
+    if (-not $shipsDeployRecipe) {
+        # The templates provision Azure SQL, so a scaffold on another engine must get no recipe at
+        # all rather than one that deploys a database its code cannot talk to.
+        Invoke-Step "No deploy recipe in $appName (--database $($case.Database))" {
+            $arrived = @($deployRecipeFiles | Where-Object { Test-Path (Join-Path $appRoot $_) })
+            if (Test-Path (Join-Path $appRoot 'infra')) { $arrived += 'infra/' }
+            if ($arrived) {
+                throw "A --database $($case.Database) scaffold received deploy recipe file(s) that provision SQL Server: $($arrived -join ', '). Check the exclusion in .template.config/template.json."
+            }
+            Write-Host "  none of the $($deployRecipeFiles.Count) recipe files arrived"
+        }
+    } else {
+        Invoke-Step "Deploy recipe of $appName" {
+            $missing = @($deployRecipeFiles | Where-Object { -not (Test-Path (Join-Path $appRoot $_)) })
+            if ($missing) {
+                throw "The generated app is missing deploy recipe file(s): $($missing -join ', '). Check build/templates/overlay/mmca-app/ and the must-land list in build/templates/stage.ps1."
+            }
+
+            if ($SkipBicep) {
+                Write-Host "  skipped: -SkipBicep was passed, so the generated Bicep was not compiled"
+            } else {
+                foreach ($file in @('infra/foundation.bicep', 'infra/main.bicep', 'infra/main.bicepparam')) {
+                    Invoke-BicepCompile -AppRoot $appRoot -Relative $file
+                }
+                Write-Host "  both templates and the parameter file compile with no diagnostic"
+            }
+
+            $mainBicep = Get-Content (Join-Path $appRoot 'infra/main.bicep') -Raw
+            $paramFile = Get-Content (Join-Path $appRoot 'infra/main.bicepparam') -Raw
+            $workflow = Get-Content (Join-Path $appRoot '.github/workflows/deploy.yml') -Raw
+
+            # One database per module: the scaffold's own module is the parameter file's one entry.
+            $moduleEntries = ([regex]::Matches($paramFile, "'" + [regex]::Escape($case.Module) + "'")).Count
+            if ($moduleEntries -ne 1) {
+                throw "infra/main.bicepparam names module '$($case.Module)' $moduleEntries time(s); expected exactly 1. The module rename did not reach the parameter file, or reached it twice."
+            }
+
+            # The deployed API must be given every setting the local orchestration gives it, or the
+            # app that ran under the AppHost starts in Azure with a setting missing. The names are
+            # read from the generated AppHost rather than listed here, so a setting added there
+            # later fails this step until the template carries it too. Two name parts differ by
+            # deployment and are matched loosely: the tenant a per-tenant override belongs to, and
+            # the id of a signing key.
+            $appHostProgram = Join-Path $appRoot "Source/Hosting/$appName.AppHost/Program.cs"
+            if (Test-Path $appHostProgram) {
+                $localSettings = @([regex]::Matches((Get-Content $appHostProgram -Raw), 'WithEnvironment\(\s*"([^"]+)"') |
+                    ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+                if ($localSettings.Count -lt 5) {
+                    throw "Read only $($localSettings.Count) setting name(s) from $appHostProgram; the parity check would pass having compared almost nothing. Its WithEnvironment pattern moved."
+                }
+
+                $absent = @(foreach ($setting in $localSettings) {
+                    $pattern = [regex]::Escape($setting)
+                    $pattern = $pattern -replace '(?<=Tenancy__Tenants__)[^_]+(?=__)', '[^_]+'
+                    $pattern = $pattern -replace '(?<=__Keys__).+$', ''
+                    if ($mainBicep -notmatch $pattern) { $setting }
+                })
+                if ($absent) {
+                    throw "infra/main.bicep does not set $($absent.Count) setting(s) the AppHost gives the app locally:`n  $($absent -join "`n  ")"
+                }
+
+                # WithSQLServerDataSource sets this one itself, per module, so no literal names it.
+                if ($mainBicep -notmatch 'DataSources__' -or $mainBicep -notmatch '__SQLServerConnectionString') {
+                    throw "infra/main.bicep sets no per-module data source (DataSources__<Module>__SQLServerConnectionString), which is what routes a module to its own database."
+                }
+                Write-Host "  all $($localSettings.Count) AppHost settings and the per-module data source are set by main.bicep"
+            }
+
+            # The posture the recipe promises: no password on the SQL server, nothing reachable from
+            # the public internet, and no rule admitting every address inside Azure.
+            foreach ($promise in @(
+                @{ Pattern = 'azureADOnlyAuthentication:\s*true'; What = 'Entra-only authentication on the SQL server' }
+                @{ Pattern = "Microsoft\.Network/privateEndpoints@"; What = 'a private endpoint' }
+                @{ Pattern = "Microsoft\.Network/virtualNetworks@"; What = 'a virtual network for the container apps' }
+            )) {
+                if ($mainBicep -notmatch $promise.Pattern) { throw "infra/main.bicep no longer declares $($promise.What)." }
+            }
+            $closed = ([regex]::Matches($mainBicep, "publicNetworkAccess:\s*'Disabled'")).Count
+            if ($closed -lt 2) {
+                throw "infra/main.bicep turns public network access off on $closed resource(s); the SQL server and the storage account both have to be closed."
+            }
+            foreach ($refusal in @(
+                @{ Pattern = '0\.0\.0\.0'; What = 'the firewall rule that admits every Azure-hosted address' }
+                @{ Pattern = "publicNetworkAccess:\s*'Enabled'"; What = 'a resource with public network access on' }
+                @{ Pattern = 'administratorLoginPassword'; What = 'a SQL administrator password' }
+            )) {
+                if ($mainBicep -match $refusal.Pattern) { throw "infra/main.bicep declares $($refusal.What)." }
+            }
+
+            # Nothing that identifies one subscription, tenant or principal may ship in a public
+            # template: those arrive as parameters and repository variables. Built-in role ids are
+            # identifiers of the same shape, which is one more reason the role grants live in the
+            # bootstrap script by role NAME and not in the templates.
+            $identifier = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+            foreach ($file in $deployRecipeFiles) {
+                $hit = Select-String -Path (Join-Path $appRoot $file) -Pattern $identifier -List
+                if ($hit) { throw "$file line $($hit.LineNumber) carries an identifier literal: $($hit.Line.Trim())" }
+            }
+
+            # The workflow runs when someone starts it and never on a push, signs in with a
+            # short-lived token rather than a stored credential, and builds its images with the SDK.
+            foreach ($promise in @(
+                @{ Pattern = '(?m)^\s*workflow_dispatch:'; What = 'the workflow_dispatch trigger' }
+                @{ Pattern = 'id-token:\s*write'; What = 'the id-token permission OIDC sign-in needs' }
+                @{ Pattern = '(?m)^\s*environment:\s*production\s*$'; What = 'the production environment on its deploying job(s)' }
+                @{ Pattern = 'PublishContainer'; What = 'the SDK container publish' }
+            )) {
+                if ($workflow -notmatch $promise.Pattern) { throw ".github/workflows/deploy.yml no longer has $($promise.What)." }
+            }
+            foreach ($refusal in @(
+                @{ Pattern = '(?m)^\s*(push|pull_request|pull_request_target|schedule):'; What = 'a trigger other than workflow_dispatch, which would deploy without anyone asking' }
+                @{ Pattern = 'AZURE_CREDENTIALS|client-secret'; What = 'a stored Azure credential' }
+            )) {
+                if ($workflow -match $refusal.Pattern) { throw ".github/workflows/deploy.yml has $($refusal.What)." }
+            }
+            if (Test-Path (Join-Path $appRoot 'Dockerfile')) { throw "A Dockerfile arrived at the root of $appName; the recipe builds its images with the SDK." }
+
+            Write-Host "  module entry, network posture, no identifier literal, manual OIDC workflow"
+        }
     }
 
     # The shape flags remove code rather than disable it, and the vocabulary flags rename it rather
@@ -755,6 +921,26 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         Assert-Match $contract ([regex]::Escape("$newModule.$newAggregate$newEventVerb.v1 { ${newAggregate}Id:Int32 }")) 'frozen wire-contract entry'
 
         Write-Host "  solution, both csproj files, the alias link, the map, Program.cs, the AppHost and the wire contract"
+    }
+
+    # The AppHost gave the new module its own database two assertions up; the deploy recipe has to
+    # do the same or the module that works locally has nowhere to live in Azure. The first module's
+    # entry must survive the edit, and the file must still compile against the template.
+    Invoke-Step "Deploy recipe lists $newModule after add-module.ps1" {
+        $paramFile = Get-Content (Join-Path $appRoot 'infra/main.bicepparam') -Raw
+        foreach ($module in @($case.Module, $newModule)) {
+            $entries = ([regex]::Matches($paramFile, "'" + [regex]::Escape($module) + "'")).Count
+            if ($entries -ne 1) {
+                throw "infra/main.bicepparam names module '$module' $entries time(s) after add-module.ps1; expected exactly 1."
+            }
+        }
+
+        if ($SkipBicep) {
+            Write-Host "  skipped: -SkipBicep was passed, so the edited parameter file was not compiled"
+        } else {
+            Invoke-BicepCompile -AppRoot $appRoot -Relative 'infra/main.bicepparam'
+            Write-Host "  both modules listed once, and the parameter file still compiles"
+        }
     }
 
     # appsettings.json gets its own step because the script does not merely ADD to it: this is the

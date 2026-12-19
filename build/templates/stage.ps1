@@ -1145,12 +1145,36 @@ $overlayExpectations = @(
     'Source/Hosts/MMCA.Helpdesk.Web/appsettings.sqlite.json'
     'Source/Hosts/MMCA.Helpdesk.Web/appsettings.postgresql.json'
     'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.standalone.json'
+    # The deploy recipe: infrastructure as code, the one-time bootstrap a person runs, the steps in
+    # order, and the workflow. They provision Azure SQL, so template.json drops all six from a
+    # scaffold on another engine (asserted further down); smoke.ps1 compiles the generated copies.
+    'infra/foundation.bicep'
+    'infra/main.bicep'
+    'infra/main.bicepparam'
+    'infra/bootstrap.ps1'
+    'infra/DEPLOYMENT.md'
+    '.github/workflows/deploy.yml'
 )
 
 foreach ($expected in $overlayExpectations) {
     if (-not (Test-Path (Join-Path $appStaging $expected))) {
         throw "Overlay file '$expected' did not reach staging. Check build/templates/overlay/mmca-app/ and whether a .gitignore is hiding it from the repo."
     }
+}
+
+# The deploy recipe provisions Azure SQL, so it must leave with either non-default engine. One
+# modifier has to exclude the whole infra folder and the workflow under BOTH engine symbols:
+# smoke.ps1 generates a sqlite app and would catch that half, but no smoke case generates a
+# postgresql one, so a condition that named only useSqlite would ship a SQL Server recipe into
+# every postgresql scaffold with a green run. Asserted on the declaration for that reason.
+$appTemplateJson = Get-Content (Join-Path $appStaging '.template.config/template.json') -Raw | ConvertFrom-Json
+$recipeExclusion = @($appTemplateJson.sources | ForEach-Object { if ($_.PSObject.Properties['modifiers']) { $_.modifiers } } | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.PSObject.Properties['exclude'] -and
+    $_.condition -match 'useSqlite' -and $_.condition -match 'usePostgreSQL' -and $_.condition -notmatch '!' -and
+    @($_.exclude) -contains 'infra/**' -and @($_.exclude) -contains '.github/workflows/deploy.yml'
+})
+if ($recipeExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($recipeExclusion.Count) modifier(s) excluding 'infra/**' and '.github/workflows/deploy.yml' under (useSqlite || usePostgreSQL); expected exactly 1. Without it a sqlite or postgresql scaffold ships a deploy recipe for a database engine its code does not use."
 }
 
 # ---- derived: pin the template's framework version to the seed's own ----------------------------

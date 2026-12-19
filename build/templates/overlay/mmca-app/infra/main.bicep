@@ -1,0 +1,612 @@
+// Everything the app needs beyond foundation.bicep: a virtual network, the Container Apps environment
+// inside it, the API and UI container apps, one Azure SQL database per module (and per dedicated
+// tenant) on one server, the Key Vault holding the two runtime secrets, the storage account holding
+// the DataProtection key ring, Application Insights, and a monthly budget.
+//
+// Posture: SQL, storage and the vault are closed to the public network and reached through private
+// endpoints only. SQL has no password at all (Entra-only); the apps sign in as one user-assigned
+// managed identity. That identity and every role grant are created by bootstrap.ps1, never here: the
+// deploy principal is Contributor without role-assignment rights. Order of first deployment, and why
+// it is staged: DEPLOYMENT.md.
+targetScope = 'resourceGroup'
+
+// ---- set in main.bicepparam --------------------------------------------------------------------
+
+// The app's short name, PascalCase, as the solution names it. It names every resource (lower-cased)
+// and the first module's database (as is), exactly as the local orchestration names that database.
+@minLength(1)
+@maxLength(20)
+param appName string
+
+param location string = resourceGroup().location
+
+// The modules, first one first. The first module's database is the Default source (named after the
+// app); every later module gets its own database, <AppName>_<Module>. build/add-module.ps1 appends here.
+@minLength(1)
+param modules string[]
+
+// Tenants routed onto a database of their own (Tenancy:Tenants:<id>:DataSources in the API host's
+// appsettings.json), each one named <AppName>_<Tenant>. Tenants without an override share the pool.
+param dedicatedTenants string[] = [ 'globex' ]
+
+// The Microsoft Entra group that administers the SQL server: its display name and object id. People
+// who run the database phase of bootstrap.ps1 must be members.
+param sqlEntraAdminGroupName string
+param sqlEntraAdminGroupObjectId string
+
+// Sizing. The database tier applies to every database; the container sizing to both apps.
+param sqlDatabaseSku string = 'Basic'
+param containerCpu string = '0.5'
+param containerMemory string = '1Gi'
+@minValue(1)
+param maxReplicas int = 2
+
+// Monthly budget in the billing currency; 0 creates none. The start date is the first of a month
+// and is fixed at creation: Azure refuses to move it on an existing budget.
+param monthlyBudgetAmount int = 100
+param budgetStartDate string
+// Where budget alerts go besides the resource group owners; empty notifies the owners only.
+param alertEmail string = ''
+
+// ---- set by deploy.yml (main.bicepparam reads them from the environment) -----------------------
+
+param acrName string
+param logAnalyticsName string
+
+// Both empty on an infrastructure-only run: the container apps are then left out entirely.
+param apiImage string = ''
+param uiImage string = ''
+
+// Written to the vault only when given. deploy.yml generates a value only when the vault has no such
+// secret yet, so a redeploy never rotates the signing key under messages still in flight.
+@secure()
+param originSigningKey string = ''
+@secure()
+param trustedCallerSecret string = ''
+
+// ---- names -------------------------------------------------------------------------------------
+
+var prefix = toLower(appName)
+var resourceToken = uniqueString(resourceGroup().id)
+var deployApps = !empty(apiImage) && !empty(uiImage)
+
+var commonTags = {
+  application: prefix
+  managedBy: 'bicep'
+}
+
+// bootstrap.ps1 creates the identity under this same name.
+var appIdentityName = '${prefix}-apps-identity'
+var sqlServerName = '${prefix}-sql-${resourceToken}'
+var sqlServerFqdn = '${sqlServerName}${environment().suffixes.sqlServerHostname}'
+var apiAppName = '${prefix}-api'
+var uiAppName = '${prefix}-ui'
+
+// One database per module, as the local orchestration declares them, then one per dedicated tenant.
+var moduleDatabaseNames = [for (module, index) in modules: index == 0 ? appName : '${appName}_${module}']
+var tenantDatabaseNames = [for tenant in dedicatedTenants: '${appName}_${toUpper(take(tenant, 1))}${skip(tenant, 1)}']
+var databaseNames = concat(moduleDatabaseNames, tenantDatabaseNames)
+
+// The two runtime secrets. deploy.yml checks for these exact names before generating a value.
+var originSigningSecretName = 'origin-signing-key'
+var trustedCallerSecretName = 'trusted-caller-secret'
+
+// Origin signing (MMCA.Common): the key id this deployment signs with, and the instant from which an
+// unsigned or altered origin is refused. A fixed literal, never the deploy time, which would restart
+// the grace window on every deployment; a new database holds no unsigned row to wait for.
+var originSigningKeyId = 'azure1'
+var originSigningEnforceAfterUtc = '2026-12-12T18:00:00Z'
+
+// Managed-identity sign-in, no password: the SqlClient Entra provider comes with MMCA.Common.Azure.
+func sqlConnection(serverFqdn string, database string, clientId string) string =>
+  'Server=tcp:${serverFqdn},1433;Database=${database};Authentication=Active Directory Managed Identity;User Id=${clientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;'
+
+// ---- existing resources -------------------------------------------------------------------------
+
+resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
+  name: acrName
+}
+
+resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
+  name: logAnalyticsName
+}
+
+resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
+  name: appIdentityName
+}
+
+// ---- network -----------------------------------------------------------------------------------
+
+// Two subnets: the Container Apps environment (delegated, workload-profiles environment) and the
+// private endpoints of SQL, storage and the vault.
+resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
+  name: '${prefix}-vnet'
+  location: location
+  tags: commonTags
+  properties: {
+    addressSpace: { addressPrefixes: [ '10.40.0.0/16' ] }
+    subnets: [
+      {
+        name: 'apps'
+        properties: {
+          addressPrefix: '10.40.0.0/23'
+          delegations: [
+            {
+              name: 'container-apps'
+              properties: { serviceName: 'Microsoft.App/environments' }
+            }
+          ]
+        }
+      }
+      {
+        name: 'private-endpoints'
+        properties: { addressPrefix: '10.40.2.0/24' }
+      }
+    ]
+  }
+}
+
+resource appsSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' existing = {
+  parent: vnet
+  name: 'apps'
+}
+
+resource endpointsSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-01-01' existing = {
+  parent: vnet
+  name: 'private-endpoints'
+}
+
+// ---- SQL ---------------------------------------------------------------------------------------
+
+resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
+  name: sqlServerName
+  location: location
+  tags: commonTags
+  properties: {
+    minimalTlsVersion: '1.2'
+    // Reached through its private endpoint only. bootstrap.ps1 opens it for the operator's own
+    // address for the one-time database users and closes it again; the next deployment closes it too.
+    publicNetworkAccess: 'Disabled'
+    // Entra-only: no SQL login and no password exist. The apps connect as their managed identity, a
+    // contained user of each database (bootstrap.ps1, database phase), never a server administrator.
+    administrators: {
+      administratorType: 'ActiveDirectory'
+      azureADOnlyAuthentication: true
+      login: sqlEntraAdminGroupName
+      sid: sqlEntraAdminGroupObjectId
+      principalType: 'Group'
+      tenantId: subscription().tenantId
+    }
+  }
+}
+
+// The API host migrates each database at startup, so the databases only have to exist. The managed
+// identity cannot create one: it is a user of each database, not of the server.
+resource databases 'Microsoft.Sql/servers/databases@2023-08-01-preview' = [
+  for name in databaseNames: {
+    parent: sqlServer
+    name: name
+    location: location
+    tags: commonTags
+    sku: { name: sqlDatabaseSku }
+  }
+]
+
+// ---- key ring storage --------------------------------------------------------------------------
+
+// The DataProtection key ring of both hosts (webhook secrets in the API, the circuit and antiforgery
+// data of the Blazor UI). Shared-key access off: only Entra identities reach it.
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: 'st${take(prefix, 9)}${resourceToken}'
+  location: location
+  tags: commonTags
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
+  properties: {
+    publicNetworkAccess: 'Disabled'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    networkAcls: {
+      defaultAction: 'Deny'
+      bypass: 'AzureServices'
+    }
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource keyRingContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'dataprotection'
+}
+
+// ---- Key Vault ---------------------------------------------------------------------------------
+
+// RBAC-authorized and closed to the public network. The secrets below are written through Azure
+// Resource Manager, not the vault's data plane, which is why a closed vault can still receive them.
+// Purge protection keeps a deleted vault recoverable for the retention window, and its name reserved.
+resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv${take(prefix, 9)}${resourceToken}'
+  location: location
+  tags: commonTags
+  properties: {
+    sku: { family: 'A', name: 'standard' }
+    tenantId: subscription().tenantId
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 90
+    enablePurgeProtection: true
+    publicNetworkAccess: 'Disabled'
+    networkAcls: {
+      defaultAction: 'Deny'
+      bypass: 'AzureServices'
+    }
+  }
+}
+
+resource originSigningSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(originSigningKey)) {
+  parent: keyVault
+  name: originSigningSecretName
+  properties: { value: originSigningKey }
+}
+
+resource trustedCallerVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(trustedCallerSecret)) {
+  parent: keyVault
+  name: trustedCallerSecretName
+  properties: { value: trustedCallerSecret }
+}
+
+// ---- private endpoints -------------------------------------------------------------------------
+
+// One endpoint and one private DNS zone per closed resource. The zone names come from the cloud's own
+// suffixes; the vault's private-link zone is its DNS suffix with "vault" spelled "vaultcore".
+var privateLinks = [
+  {
+    name: 'sql'
+    groupId: 'sqlServer'
+    zone: 'privatelink${environment().suffixes.sqlServerHostname}'
+    target: sqlServer.id
+  }
+  {
+    name: 'blob'
+    groupId: 'blob'
+    zone: 'privatelink.blob.${environment().suffixes.storage}'
+    target: storage.id
+  }
+  {
+    name: 'vault'
+    groupId: 'vault'
+    zone: 'privatelink${replace(environment().suffixes.keyvaultDns, '.vault.', '.vaultcore.')}'
+    target: keyVault.id
+  }
+]
+
+resource privateDnsZones 'Microsoft.Network/privateDnsZones@2020-06-01' = [
+  for link in privateLinks: {
+    name: link.zone
+    location: 'global'
+    tags: commonTags
+  }
+]
+
+resource privateDnsZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = [
+  for (link, index) in privateLinks: {
+    parent: privateDnsZones[index]
+    name: vnet.name
+    location: 'global'
+    tags: commonTags
+    properties: {
+      registrationEnabled: false
+      virtualNetwork: { id: vnet.id }
+    }
+  }
+]
+
+resource privateEndpoints 'Microsoft.Network/privateEndpoints@2024-01-01' = [
+  for link in privateLinks: {
+    name: '${prefix}-pe-${link.name}'
+    location: location
+    tags: commonTags
+    properties: {
+      subnet: { id: endpointsSubnet.id }
+      privateLinkServiceConnections: [
+        {
+          name: link.name
+          properties: {
+            privateLinkServiceId: link.target
+            groupIds: [ link.groupId ]
+          }
+        }
+      ]
+    }
+  }
+]
+
+resource privateDnsZoneGroups 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = [
+  for (link, index) in privateLinks: {
+    parent: privateEndpoints[index]
+    name: 'default'
+    properties: {
+      privateDnsZoneConfigs: [
+        {
+          name: link.name
+          properties: { privateDnsZoneId: privateDnsZones[index].id }
+        }
+      ]
+    }
+  }
+]
+
+// ---- observability -----------------------------------------------------------------------------
+
+// Workspace-based Application Insights. Both hosts export to it through AddAzureMonitorExporter(),
+// gated on APPLICATIONINSIGHTS_CONNECTION_STRING.
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: '${prefix}-appi'
+  location: location
+  tags: commonTags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalytics.id
+  }
+}
+
+// ---- container apps ----------------------------------------------------------------------------
+
+// VNet-integrated, workload-profiles environment (Consumption profile). Not internal: the UI app has
+// external ingress; the API app's ingress is internal to the environment.
+resource appsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: '${prefix}-cae'
+  location: location
+  tags: commonTags
+  properties: {
+    vnetConfiguration: {
+      infrastructureSubnetId: appsSubnet.id
+      internal: false
+    }
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logAnalytics.properties.customerId
+        sharedKey: logAnalytics.listKeys().primarySharedKey
+      }
+    }
+  }
+}
+
+// Settings both hosts take. AZURE_CLIENT_ID tells DefaultAzureCredential which identity to use (the
+// key ring), the blob URI turns on AddAzureDataProtection(), the connection string turns on
+// AddAzureMonitorExporter().
+var sharedEnv = [
+  { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
+  { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }
+]
+
+// Startup and liveness read /alive (the process only, so a database outage never restarts a replica);
+// readiness reads /health/ready (the dependencies too, so a new revision takes traffic only once it
+// can serve). Startup allows about 2.5 minutes for a cold start and the first migration.
+var probes = [
+  {
+    type: 'Startup'
+    httpGet: { path: '/alive', port: 8080, scheme: 'HTTP' }
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 30
+  }
+  {
+    type: 'Liveness'
+    httpGet: { path: '/alive', port: 8080, scheme: 'HTTP' }
+    periodSeconds: 30
+    timeoutSeconds: 3
+    failureThreshold: 3
+  }
+  {
+    type: 'Readiness'
+    httpGet: { path: '/health/ready', port: 8080, scheme: 'HTTP' }
+    initialDelaySeconds: 3
+    periodSeconds: 30
+    timeoutSeconds: 6
+    successThreshold: 1
+    failureThreshold: 3
+  }
+]
+
+// The API host. Internal ingress: only the UI app, inside the environment, reaches it.
+//
+// It receives every setting the local orchestration gives it: the top-level connection string and
+// one data source per module (equal values for the first module, which is what collapses it onto
+// the Default source), one override per dedicated tenant, the origin-signing key and its mode, and
+// the trusted-caller secret the UI presents.
+resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: apiAppName
+  location: location
+  tags: commonTags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${appIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: appsEnvironment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'http'
+        allowInsecure: false
+      }
+      registries: [ { server: registry.properties.loginServer, identity: appIdentity.id } ]
+      // Key Vault references, resolved by the platform with the app identity at revision start.
+      secrets: [
+        {
+          name: originSigningSecretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${originSigningSecretName}'
+          identity: appIdentity.id
+        }
+        {
+          name: trustedCallerSecretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
+          identity: appIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: apiImage
+          resources: { cpu: json(containerCpu), memory: containerMemory }
+          env: concat(
+            sharedEnv,
+            [
+              { name: 'DataProtection__BlobStorageUri', value: '${storage.properties.primaryEndpoints.blob}${keyRingContainer.name}/api-keys.xml' }
+              {
+                name: 'ConnectionStrings__SQLServerConnectionString'
+                value: sqlConnection(sqlServerFqdn, moduleDatabaseNames[0], appIdentity.properties.clientId)
+              }
+              { name: 'MessageBus__OriginSigning__Keys__${originSigningKeyId}', secretRef: originSigningSecretName }
+              { name: 'MessageBus__OriginSigning__CurrentKeyId', value: originSigningKeyId }
+              { name: 'MessageBus__OriginSigning__Mode', value: 'Enforce' }
+              { name: 'MessageBus__OriginSigning__EnforceAfterUtc', value: originSigningEnforceAfterUtc }
+              { name: 'RateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
+            ],
+            map(range(0, length(modules)), index => {
+              name: 'DataSources__${modules[index]}__SQLServerConnectionString'
+              value: sqlConnection(sqlServerFqdn, moduleDatabaseNames[index], appIdentity.properties.clientId)
+            }),
+            map(range(0, length(dedicatedTenants)), index => {
+              name: 'Tenancy__Tenants__${dedicatedTenants[index]}__DataSources__Default__SQLServerConnectionString'
+              value: sqlConnection(sqlServerFqdn, tenantDatabaseNames[index], appIdentity.properties.clientId)
+            })
+          )
+          probes: probes
+        }
+      ]
+      // One replica at least, so the migration at startup has a single applier on a cold start
+      // (EF serializes concurrent appliers in any case).
+      scale: { minReplicas: 1, maxReplicas: maxReplicas }
+    }
+  }
+  dependsOn: [
+    databases
+    originSigningSecret
+    trustedCallerVaultSecret
+    privateDnsZoneGroups
+    privateDnsZoneLinks
+  ]
+}
+
+// The Blazor Server UI. External ingress with sticky sessions: a circuit lives on one replica.
+resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: uiAppName
+  location: location
+  tags: commonTags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${appIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: appsEnvironment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'http'
+        allowInsecure: false
+        stickySessions: { affinity: 'sticky' }
+      }
+      registries: [ { server: registry.properties.loginServer, identity: appIdentity.id } ]
+      secrets: [
+        {
+          name: trustedCallerSecretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
+          identity: appIdentity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'ui'
+          image: uiImage
+          resources: { cpu: json(containerCpu), memory: containerMemory }
+          env: concat(
+            sharedEnv,
+            [
+              { name: 'DataProtection__BlobStorageUri', value: '${storage.properties.primaryEndpoints.blob}${keyRingContainer.name}/ui-keys.xml' }
+              // The API's internal address, over the environment's own TLS. A plain address passes
+              // through service discovery unchanged, and it is also the origin the trusted-caller
+              // secret is presented to.
+              { name: 'Api__BaseAddress', value: 'https://${api!.properties.configuration.ingress.fqdn}' }
+              { name: 'GatewayRateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
+            ]
+          )
+          probes: probes
+        }
+      ]
+      scale: { minReplicas: 1, maxReplicas: maxReplicas }
+    }
+  }
+  dependsOn: [
+    trustedCallerVaultSecret
+    privateDnsZoneGroups
+    privateDnsZoneLinks
+  ]
+}
+
+// ---- cost --------------------------------------------------------------------------------------
+
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (monthlyBudgetAmount > 0) {
+  name: '${prefix}-monthly'
+  properties: {
+    category: 'Cost'
+    amount: monthlyBudgetAmount
+    timeGrain: 'Monthly'
+    timePeriod: { startDate: budgetStartDate }
+    notifications: {
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactRoles: [ 'Owner' ]
+        contactEmails: empty(alertEmail) ? [] : [ alertEmail ]
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactRoles: [ 'Owner' ]
+        contactEmails: empty(alertEmail) ? [] : [ alertEmail ]
+      }
+    }
+  }
+}
+
+// ---- read by bootstrap.ps1 and deploy.yml -------------------------------------------------------
+
+output sqlServerName string = sqlServer.name
+output databaseNames string[] = databaseNames
+output keyVaultName string = keyVault.name
+output storageAccountName string = storage.name
+output appIdentityName string = appIdentity.name
+output apiAppName string = apiAppName
+output uiAppName string = uiAppName
+output uiUrl string = deployApps ? 'https://${ui!.properties.configuration.ingress.fqdn}' : ''

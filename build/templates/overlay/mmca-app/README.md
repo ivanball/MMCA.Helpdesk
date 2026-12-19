@@ -258,6 +258,14 @@ carries is a real one. Keep it and grow its rules as the command grows a payload
 `CommandValidatorCoverageTests` fails any handled command that carries data and has no validator, so
 deleting it turns your next test run red.
 
+## Deploying to Azure
+
+A SQL Server scaffold ships a deploy recipe: `infra/` (the Bicep, a one-time bootstrap script, and
+`infra/DEPLOYMENT.md` with the steps in order) and `.github/workflows/deploy.yml`, which runs only
+when started by hand. It puts both hosts on Azure Container Apps, with Azure SQL, Key Vault and the
+key-ring storage behind private endpoints, no password anywhere and no stored cloud credential. A
+SQLite or PostgreSQL scaffold ships none of it.
+
 ## Where to look next
 
 - **[Getting started](https://ivanball.github.io/docs/guides/common-GETTING-STARTED.html)**: the

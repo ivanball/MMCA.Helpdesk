@@ -1,0 +1,162 @@
+name: Deploy
+
+# Deploys to Azure Container Apps: foundation.bicep, then the two images, then main.bicep, then a
+# probe that rolls both apps back to their previous revision when the release does not serve.
+# Manual only: nothing here runs on a push. The first deployment is staged (infrastructure only,
+# then the database phase of infra/bootstrap.ps1, then a full run); infra/DEPLOYMENT.md has the
+# steps and the repository variables this reads.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_apps:
+        description: Build the images and deploy the two container apps. Off for an infrastructure-only run.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write   # the OIDC token azure/login exchanges; no stored Azure credential exists
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      SQL_ADMIN_GROUP_NAME: ${{ vars.SQL_ADMIN_GROUP_NAME }}
+      SQL_ADMIN_GROUP_OBJECT_ID: ${{ vars.SQL_ADMIN_GROUP_OBJECT_ID }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        if: inputs.deploy_apps
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy foundation
+        run: |
+          set -euo pipefail
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors
+          app_name=$(sed -n "s/^param appName = '\([A-Za-z0-9]*\)'.*/\1/p" infra/main.bicepparam)
+          if [ -z "$app_name" ]; then echo "::error::No appName in infra/main.bicepparam"; exit 1; fi
+          az deployment group create -g "$RESOURCE_GROUP" -n foundation \
+            -f infra/foundation.bicep -p appName="$app_name" \
+            --query properties.outputs -o json > foundation-outputs.json
+          echo "ACR_NAME=$(jq -r .acrName.value foundation-outputs.json)" >> "$GITHUB_ENV"
+          echo "ACR_LOGIN_SERVER=$(jq -r .acrLoginServer.value foundation-outputs.json)" >> "$GITHUB_ENV"
+          echo "LOG_ANALYTICS_NAME=$(jq -r .logAnalyticsName.value foundation-outputs.json)" >> "$GITHUB_ENV"
+
+      # The SDK builds and pushes each image itself (no Dockerfile). The push signs in with the
+      # registry token az acr login stores for the docker credential helper.
+      - name: Build and push images
+        if: inputs.deploy_apps
+        run: |
+          set -euo pipefail
+          az acr login --name "$ACR_NAME"
+          publish() {
+            dotnet publish "$1" -c Release -t:PublishContainer \
+              -p:ContainerRegistry="$ACR_LOGIN_SERVER" \
+              -p:ContainerRepository="$2" \
+              -p:ContainerImageTag="$IMAGE_TAG"
+          }
+          publish Source/Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj api
+          publish Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj ui
+          echo "API_IMAGE=$ACR_LOGIN_SERVER/api:$IMAGE_TAG" >> "$GITHUB_ENV"
+          echo "UI_IMAGE=$ACR_LOGIN_SERVER/ui:$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      # The vault is closed to the public network, so a secret cannot be read or written from here
+      # through its data plane. Existence is checked through Azure Resource Manager instead, and a
+      # value is generated only for a secret that does not exist yet: main.bicep writes it through
+      # Resource Manager, and every later run leaves it alone, so the signing key never rotates
+      # under messages still in flight. The names match main.bicep.
+      - name: Generate missing runtime secrets
+        run: |
+          set -euo pipefail
+          vault_id=$(az keyvault list -g "$RESOURCE_GROUP" --query "[0].id" -o tsv)
+          for pair in origin-signing-key:ORIGIN_SIGNING_KEY trusted-caller-secret:TRUSTED_CALLER_SECRET; do
+            name="${pair%%:*}"; variable="${pair##*:}"
+            if [ -n "$vault_id" ] && az resource show --ids "$vault_id/secrets/$name" --api-version 2023-07-01 -o none 2>/dev/null; then
+              echo "$name exists; left unchanged"
+            else
+              value=$(openssl rand -hex 32)
+              echo "::add-mask::$value"
+              echo "$variable=$value" >> "$GITHUB_ENV"
+              echo "$name is new; generated"
+            fi
+          done
+
+      # Remembered before the deployment so a failed probe can return each app to it.
+      - name: Record the serving revisions
+        id: record
+        if: inputs.deploy_apps
+        run: |
+          set -euo pipefail
+          az containerapp list -g "$RESOURCE_GROUP" \
+            --query "[].[name, properties.latestReadyRevisionName]" -o tsv > previous-revisions.tsv
+          cat previous-revisions.tsv
+
+      - name: Deploy main
+        run: |
+          set -euo pipefail
+          az deployment group create -g "$RESOURCE_GROUP" -n main \
+            --parameters infra/main.bicepparam -o none
+          az deployment group show -g "$RESOURCE_GROUP" -n main --query properties.outputs -o json > main-outputs.json
+
+      # Both apps must have made their newest revision ready, and the UI must answer its readiness
+      # probe and its home page from the public address. The API has internal ingress only, so its
+      # revision state is what is checked for it.
+      - name: Probe
+        id: probe
+        if: inputs.deploy_apps
+        run: |
+          set -euo pipefail
+          ui_url=$(jq -r .uiUrl.value main-outputs.json)
+          for app in $(jq -r '.apiAppName.value, .uiAppName.value' main-outputs.json); do
+            ready=""
+            for attempt in $(seq 1 30); do
+              read -r latest ready_rev <<< "$(az containerapp show -g "$RESOURCE_GROUP" -n "$app" \
+                --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" -o tsv | tr '\n' ' ')"
+              if [ -n "$latest" ] && [ "$latest" = "$ready_rev" ]; then ready=yes; break; fi
+              sleep 10
+            done
+            if [ -z "$ready" ]; then echo "::error::$app did not make its newest revision ready"; exit 1; fi
+            echo "$app serves $latest"
+          done
+          for path in /health/ready /; do
+            curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors \
+              --max-time 30 -o /dev/null "$ui_url$path"
+            echo "$ui_url$path answered"
+          done
+
+      - name: Roll back
+        if: failure() && steps.record.outcome == 'success'
+        run: |
+          set -uo pipefail
+          if [ ! -s previous-revisions.tsv ]; then
+            echo "::error::No app was serving before this run (a first full deployment), so there is nothing to roll back to."
+            exit 1
+          fi
+          failed=""
+          while IFS=$'\t' read -r app previous; do
+            if [ -z "$previous" ] || [ "$previous" = "None" ]; then continue; fi
+            current=$(az containerapp show -g "$RESOURCE_GROUP" -n "$app" --query properties.latestReadyRevisionName -o tsv)
+            if [ "$current" = "$previous" ]; then echo "$app still serves $previous"; continue; fi
+            echo "$app: $current -> $previous"
+            az containerapp revision copy -g "$RESOURCE_GROUP" -n "$app" --from-revision "$previous" -o none || failed="$failed $app"
+          done < previous-revisions.tsv
+          if [ -n "$failed" ]; then echo "::error::Rollback failed for:$failed. Intervene by hand."; fi
+          exit 1
