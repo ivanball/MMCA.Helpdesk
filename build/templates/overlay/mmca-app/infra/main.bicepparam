@@ -18,6 +18,13 @@ param dedicatedTenants = [
   'globex'
 ]
 
+// The organisations the UI serves, by address. The UI's own generated address stands for
+// generatedAddressTenant (empty for none). Each further organisation is a custom domain bound to the
+// UI app plus one entry here, for example { host: 'globex.example.com', tenant: 'globex' }: steps in
+// DEPLOYMENT.md, "Adding an organisation". An address with no entry reaches no tenant.
+param generatedAddressTenant = 'acme'
+param customDomainTenants = []
+
 // Sizing.
 param sqlDatabaseSku = 'Basic'
 param containerCpu = '0.5'

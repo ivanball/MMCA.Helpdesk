@@ -29,6 +29,24 @@ param modules string[]
 // appsettings.json), each one named <AppName>_<Tenant>. Tenants without an override share the pool.
 param dedicatedTenants string[] = [ 'globex' ]
 
+// A browser host name and the tenant it stands for.
+type hostTenant = {
+  // The bare host name, for example support.contoso.com: no scheme, port, path or white space.
+  host: string
+  // The tenant identifier, as the API host's Tenancy settings know it.
+  tenant: string
+}
+
+// The organisations the UI serves, by address. The UI host names the tenant of every API call from
+// the host name the visitor used, so each organisation is one custom domain bound to the UI app plus
+// one entry here. A host name with no entry reaches no tenant: the API refuses its calls.
+param customDomainTenants hostTenant[] = []
+
+// The tenant the UI app's own generated address (<app>-ui.<environment domain>) stands for. Empty
+// leaves that address with no tenant, once every organisation has a custom domain; the UI refuses to
+// start when this is empty and customDomainTenants is too.
+param generatedAddressTenant string = 'acme'
+
 // The Microsoft Entra group that administers the SQL server: its display name and object id. People
 // who run the database phase of bootstrap.ps1 must be members.
 param sqlEntraAdminGroupName string
@@ -81,6 +99,18 @@ var sqlServerName = '${prefix}-sql-${resourceToken}'
 var sqlServerFqdn = '${sqlServerName}${environment().suffixes.sqlServerHostname}'
 var apiAppName = '${prefix}-api'
 var uiAppName = '${prefix}-ui'
+
+// The address Container Apps generates for the UI app: its name under the environment's own domain
+// (external ingress in a non-internal environment). Known before the app exists, which is what lets
+// the app's own settings name it.
+var uiGeneratedHost = '${uiAppName}.${appsEnvironment.properties.defaultDomain}'
+
+// Every address the UI serves and its tenant: the generated address first (unless its tenant is
+// empty), then one entry per custom domain. The UI host reads them as BrowserHostTenants:Hosts.
+var browserHostTenants = concat(
+  empty(generatedAddressTenant) ? [] : [ { host: uiGeneratedHost, tenant: generatedAddressTenant } ],
+  customDomainTenants
+)
 
 // One database per module, as the local orchestration declares them, then one per dedicated tenant.
 var moduleDatabaseNames = [for (module, index) in modules: index == 0 ? appName : '${appName}_${module}']
@@ -510,7 +540,25 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   ]
 }
 
+// One managed (free, auto-renewed) certificate per custom domain, validated by the domain's CNAME
+// to the generated address. Azure issues one only for a host name already added to the UI app,
+// which is why DEPLOYMENT.md adds the host name before the entry reaches customDomainTenants.
+resource customDomainCertificates 'Microsoft.App/managedEnvironments/managedCertificates@2024-03-01' = [
+  for entry in customDomainTenants: if (deployApps) {
+    parent: appsEnvironment
+    name: '${prefix}-${replace(entry.host, '.', '-')}'
+    location: location
+    tags: commonTags
+    properties: {
+      subjectName: entry.host
+      domainControlValidation: 'CNAME'
+    }
+  }
+]
+
 // The Blazor Server UI. External ingress with sticky sessions: a circuit lives on one replica.
+// Its custom domains are declared here rather than only bound by hand: every deployment replaces
+// the app's ingress, so a domain this template does not name would be unbound by the next run.
 resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   name: uiAppName
   location: location
@@ -530,6 +578,13 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         transport: 'http'
         allowInsecure: false
         stickySessions: { affinity: 'sticky' }
+        customDomains: [
+          for (entry, index) in customDomainTenants: {
+            name: entry.host
+            bindingType: 'SniEnabled'
+            certificateId: customDomainCertificates[index].id
+          }
+        ]
       }
       registries: [ { server: registry.properties.loginServer, identity: appIdentity.id } ]
       secrets: [
@@ -555,7 +610,13 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               // secret is presented to.
               { name: 'Api__BaseAddress', value: 'https://${api!.properties.configuration.ingress.fqdn}' }
               { name: 'GatewayRateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
-            ]
+            ],
+            // The organisation of each address the UI serves (AddTenantFromBrowserHost): entry n
+            // of the list as BrowserHostTenants__Hosts__<n>__Host and BrowserHostTenants__Hosts__<n>__Tenant.
+            flatten(map(range(0, length(browserHostTenants)), index => [
+              { name: 'BrowserHostTenants__Hosts__${index}__Host', value: browserHostTenants[index].host }
+              { name: 'BrowserHostTenants__Hosts__${index}__Tenant', value: browserHostTenants[index].tenant }
+            ]))
           )
           probes: probes
         }
@@ -610,3 +671,6 @@ output appIdentityName string = appIdentity.name
 output apiAppName string = apiAppName
 output uiAppName string = uiAppName
 output uiUrl string = deployApps ? 'https://${ui!.properties.configuration.ingress.fqdn}' : ''
+// For a custom domain: the CNAME target, and the value of its asuid TXT record (DEPLOYMENT.md).
+output uiGeneratedHost string = uiGeneratedHost
+output customDomainVerificationId string = appsEnvironment.properties.customDomainConfiguration.customDomainVerificationId

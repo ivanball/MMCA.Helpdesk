@@ -3,6 +3,7 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
+using MMCA.Common.UI.Services.Capabilities;
 using MMCA.Common.UI.Services.Culture;
 using MMCA.Common.UI.Theme;
 using MMCA.Common.UI.Web;
@@ -51,6 +52,15 @@ builder.Services.AddMudServices();
 // ICultureApplier note below), so the facades are registered on their own over the Mud services above.
 builder.Services.AddCommonUiFacades();
 
+// The browser capabilities (MMCA.Common.UI): share, clipboard, announcements, connectivity, local
+// preferences and cache, and ISensitiveFileSaver, which saves a file the page built (an export) in the
+// visitor's browser through the package's own file-download.js module, served by MapStaticAssets, so
+// App.razor needs no script tag. AddMmcaBlazorWebHost would make this call after AddUIShared; this
+// seed calls neither, so the browser implementations are registered on their own, and nothing
+// registers a null default ahead of them. Without this call a page that injects the saver fails to
+// render.
+builder.Services.AddBrowserDeviceCapabilities();
+
 // Internationalization (ADR-027) + Day/Dark theme (ADR-028). The request-localization middleware and
 // the /culture/set endpoint below come from the shared MMCA.Common.API helpers (reached through
 // MMCA.Common.UI.Web), so the SupportedCultures allowlist and the Development-only pseudo locale are
@@ -67,18 +77,6 @@ builder.Services.AddScoped<ICultureApplier, EndpointCultureApplier>();
 // the service-discovery handler (from AddServiceDefaults) resolves the "web" API resource at runtime.
 var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
     ?? throw new InvalidOperationException("Api:BaseAddress is not configured.");
-// Multi-tenancy demo: the API resolves the tenant from a claim first, then the X-Tenant-Id header.
-// This client calls the API server-side and carries no user token, so it stamps the header from
-// config. Point Api:TenantId at "globex" to browse the tenant whose rows live in their own database,
-// with no other change anywhere in the UI. The setting is required: the API requires a tenant on
-// every request (Tenancy:RequireTenant) and trusts this header only because this server-side client
-// is the one that sets it, so a call without it would be refused rather than read anything.
-var tenantId = builder.Configuration["Api:TenantId"];
-if (string.IsNullOrWhiteSpace(tenantId))
-{
-    throw new InvalidOperationException("Api:TenantId is not configured. The API requires a tenant on every request.");
-}
-
 // Per-visitor anonymous metering at the API (MMCA.Common 1.344.0). The API counts anonymous requests
 // per client address (RateLimiting:AnonymousPermitLimit), and every call this client makes leaves
 // from this host's one address, so without the two pieces below every visitor shares one window:
@@ -97,12 +95,20 @@ if (string.IsNullOrWhiteSpace(tenantId))
 builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>("Api:ApiEndpoint", apiBaseAddress)]);
 builder.Services.AddTrustedCallerHeader(builder.Configuration);
 
-builder.Services.AddHttpClient<HelpdeskApiClient>(client =>
-{
-    client.BaseAddress = new Uri(apiBaseAddress);
-    client.DefaultRequestHeaders.Add("X-Tenant-Id", tenantId);
-})
-    .AddBrowserOriginForwarding();
+// Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
+// tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this
+// server-side client is its one caller. AddTenantFromBrowserHost sets the header on every call from
+// the visitor's host name, looked up in BrowserHostTenants:Hosts (a list of Host and Tenant pairs):
+// in Development, https://localhost:<port> browses acme and https://globex.localhost:<port> browses
+// globex, the tenant whose rows live in their own database, side by side with no other change. It
+// removes any tenant header set elsewhere on this client, sends none for a host the list does not
+// name (the API then refuses the call, since Tenancy:RequireTenant is on), and fails the boot when
+// the list is empty or malformed. The list lives in appsettings.Development.json, so a deployment
+// supplies its own addresses (BrowserHostTenants__Hosts__0__Host, __0__Tenant, and so on) and
+// inherits no local one.
+builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
+    .AddBrowserOriginForwarding()
+    .AddTenantFromBrowserHost(builder.Configuration);
 
 var app = builder.Build();
 
