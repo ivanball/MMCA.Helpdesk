@@ -7,8 +7,9 @@ namespace MMCA.Helpdesk.Architecture.Tests.Tenancy;
 /// <summary>
 /// The address list the UI host names tenants from, read from the same <c>appsettings.json</c> plus
 /// <c>appsettings.Development.json</c> layering the host applies, so no host is started. In
-/// Development <c>localhost</c> stands for one sample tenant and <c>globex.localhost</c> for the other,
-/// so both tenants of the multi-tenancy demo browse side by side. The sample tenants are the ones the
+/// Development each sample tenant has its own local address (<c>localhost</c>, plus
+/// <c>globex.localhost</c> wherever the API declares a second tenant), so the tenants of the
+/// multi-tenancy demo browse side by side. The sample tenants are the ones the
 /// API host's own <c>Tenancy:Tenants</c> section declares: a tenant the list names that the API does
 /// not know would be refused on every call, and a sample tenant the list leaves out could not be
 /// browsed at all.
@@ -25,16 +26,26 @@ public sealed class BrowserHostTenantSettingsTests
 
     private static readonly string ApiHostDirectory = Path.Combine(RepoRoot, "Source", "Hosts", "MMCA.Helpdesk.Web");
 
-    private static readonly string[] DevelopmentHosts = ["localhost", "globex.localhost"];
+    // The local addresses are an engine fact, like the tenants the API declares: localhost for the
+    // pooled tenant in every shape, plus globex.localhost where the API also declares the dedicated
+    // tenant. The sqlite shape is single-tenant, so dropping the region leaves localhost alone there;
+    // stage.ps1 injects the postgresql branch beside it.
+    private static readonly string[] DevelopmentHosts =
+    [
+        "localhost",
+        // template:begin sqlserver
+        "globex.localhost",
+        // template:end sqlserver
+    ];
 
     [Fact]
-    public void Development_ListsLocalhostAndGlobexLocalhost_AndNoOtherAddress()
+    public void Development_ListsExactlyTheLocalAddresses_OfThisShape()
     {
         var hosts = DevelopmentList().Hosts.Select(entry => entry.Host).ToList();
 
         hosts.Should().BeEquivalentTo(
             DevelopmentHosts,
-            "in Development each sample tenant has its own local address, browsed side by side on one port");
+            "in Development each sample tenant has its own local address, browsed side by side on one port, and no other address is listed");
         hosts.Should().OnlyHaveUniqueItems("an address stands for one tenant only");
     }
 
@@ -44,8 +55,11 @@ public sealed class BrowserHostTenantSettingsTests
         var apiTenants = ApiTenants();
         var listed = DevelopmentList().Hosts.Select(entry => entry.Tenant).ToList();
 
-        apiTenants.Should().HaveCount(2, "the multi-tenancy demo has one pooled and one dedicated sample tenant");
-        listed.Should().OnlyHaveUniqueItems("each sample tenant has its own address, so the two never share one");
+        apiTenants.Should().NotBeEmpty("the API requires a tenant on every request, so its settings declare at least one");
+        listed.Should().HaveCount(
+            apiTenants.Count,
+            "the list names exactly the tenants the API declares, each once");
+        listed.Should().OnlyHaveUniqueItems("each sample tenant has its own address, so no two addresses share one");
         listed.Should().BeEquivalentTo(
             apiTenants,
             "every tenant the UI names must be one the API knows (Tenancy:Tenants in {0}), and every sample tenant must be browsable",

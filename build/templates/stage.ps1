@@ -529,6 +529,42 @@ $engineAlternatives = @(
         Lines = @(
             '    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />'
         )
+    },
+    # The UI host's local addresses name exactly the tenants the API declares, and that set is an
+    # engine fact: the sqlite API (overlay appsettings.sqlite.json) declares acme alone, because the
+    # sqlite app is single-tenant (database per tenant needs a second server-backed database), while
+    # the SQL Server API and the postgresql overlay declare both acme and globex. An address for a tenant the API does not
+    # know would be refused on every call, so the sqlite list carries localhost alone and the
+    # postgresql branch repeats the seed's two entries.
+    @{
+        Scope = 'app'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.Development.json'
+        Marker = 'sqlserver'
+        Alternative = 'sqlite'
+        Lines = @(
+            '      { "Host": "localhost", "Tenant": "acme" }'
+        )
+    },
+    @{
+        Scope = 'app'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.Development.json'
+        Marker = 'sqlserver'
+        Alternative = 'postgresql'
+        Lines = @(
+            '      { "Host": "localhost", "Tenant": "acme" },'
+            '      { "Host": "globex.localhost", "Tenant": "globex" }'
+        )
+    },
+    # The test that pins that list address by address follows it: a postgresql scaffold keeps the
+    # second address, a sqlite scaffold (single-tenant) drops the region and is left with localhost.
+    @{
+        Scope = 'app'
+        Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tenancy/BrowserHostTenantSettingsTests.cs'
+        Marker = 'sqlserver'
+        Alternative = 'postgresql'
+        Lines = @(
+            '        "globex.localhost",'
+        )
     }
 )
 
