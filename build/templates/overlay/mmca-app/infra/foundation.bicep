@@ -11,6 +11,13 @@ param appName string
 
 param location string = resourceGroup().location
 
+// The most the workspace takes in one day (UTC), in GB; -1 for no ceiling. It is a guard against a
+// runaway bill (a log loop, an error storm), not a right-sized allowance: once it is reached Azure
+// STOPS taking logs and telemetry until midnight UTC, so keep it several times above a normal day,
+// and raise it before adding alert rules that read this workspace.
+@minValue(-1)
+param logDailyCapGb int = 1
+
 var prefix = toLower(appName)
 var resourceToken = uniqueString(resourceGroup().id)
 
@@ -29,6 +36,9 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
     sku: { name: 'PerGB2018' }
     // Retention is a cost lever: keep it to the shortest window your own obligations allow.
     retentionInDays: 30
+    workspaceCapping: {
+      dailyQuotaGb: logDailyCapGb
+    }
   }
 }
 
