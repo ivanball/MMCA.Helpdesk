@@ -47,10 +47,13 @@ param customDomainTenants hostTenant[] = []
 // start when this is empty and customDomainTenants is too.
 param generatedAddressTenant string = 'acme'
 
-// The Microsoft Entra group that administers the SQL server: its display name and object id. People
-// who run the database phase of bootstrap.ps1 must be members.
-param sqlEntraAdminGroupName string
-param sqlEntraAdminGroupObjectId string
+// Who administers the SQL server: an Entra group (its display name and object id) or one user (the
+// sign-in name and object id). bootstrap.ps1 prints all three; whoever runs its database phase must
+// be that user or a member of that group.
+param sqlEntraAdminName string
+param sqlEntraAdminObjectId string
+@allowed([ 'Group', 'User' ])
+param sqlEntraAdminType string = 'Group'
 
 // Sizing. The database tier applies to every database; the container sizing to both apps.
 param sqlDatabaseSku string = 'Basic'
@@ -202,9 +205,9 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
     administrators: {
       administratorType: 'ActiveDirectory'
       azureADOnlyAuthentication: true
-      login: sqlEntraAdminGroupName
-      sid: sqlEntraAdminGroupObjectId
-      principalType: 'Group'
+      login: sqlEntraAdminName
+      sid: sqlEntraAdminObjectId
+      principalType: sqlEntraAdminType
       tenantId: subscription().tenantId
     }
   }
