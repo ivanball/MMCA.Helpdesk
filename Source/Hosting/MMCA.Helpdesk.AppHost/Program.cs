@@ -80,8 +80,8 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
 // run as a user or tenant it picked. The key is a generated secret parameter (64 letters and digits)
 // template:end tenancySwap
 // persisted to this AppHost's user secrets, so it survives restarts and never sits in source; a
-// deployment brings its own key from its secret store (README, "Before you deploy"). Enforce refuses an
-// unsigned or altered origin from EnforceAfterUtc on: rows written before that instant, by a build
+// deployment brings its own key from its secret store (the settings are in MMCA.Common's UPGRADING.md,
+// 1.343.0). Enforce refuses an unsigned or altered origin from EnforceAfterUtc on: rows written before that instant, by a build
 // without the key, still run until then.
 var originSigningKey = builder.AddParameter(
     "origin-signing-key",
