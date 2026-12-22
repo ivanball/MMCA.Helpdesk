@@ -1,5 +1,6 @@
 @page "/tickets/new"
 @page "/tickets/{Id:int}/edit"
+@attribute [Authorize]
 
 @* One page creates a ticket (/tickets/new) and edits one (/tickets/{Id}/edit). The state and the calls
    live in the code-behind (TicketEdit.razor.cs); this file is the markup alone. *@

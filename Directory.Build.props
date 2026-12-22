@@ -61,6 +61,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)Source\Modules\Tickets\MMCA.Helpdesk.Tickets.Shared\MMCA.Helpdesk.Tickets.GlobalUsings.IdentifierType.cs"
              Link="GlobalUsings\MMCA.Helpdesk.Tickets.GlobalUsings.IdentifierType.cs"
              Condition="'$(MSBuildProjectName)' != 'MMCA.Helpdesk.Tickets.Shared'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Source\Modules\Identity\MMCA.Helpdesk.Identity.Shared\MMCA.Helpdesk.Identity.GlobalUsings.IdentifierType.cs"
+             Link="GlobalUsings\MMCA.Helpdesk.Identity.GlobalUsings.IdentifierType.cs"
+             Condition="'$(MSBuildProjectName)' != 'MMCA.Helpdesk.Identity.Shared'" />
   </ItemGroup>
 
   <!-- OpenAPI for extracted service hosts (added in the extraction phase) -->

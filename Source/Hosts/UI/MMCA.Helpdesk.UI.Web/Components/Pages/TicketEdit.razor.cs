@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Localization;
 using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.UI.Common;
@@ -46,6 +47,9 @@ public partial class TicketEdit
     // template:end description
     /// <summary>Gets or sets the ticket to edit, or <see langword="null"/> to create a new one.</summary>
     [Parameter] public int? Id { get; set; }
+
+    /// <summary>Gets or sets the signed-in person, cascaded by the router (the requester of a new ticket).</summary>
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
     [Inject] private HelpdeskApiClient Api { get; set; } = default!;
 
@@ -196,10 +200,9 @@ public partial class TicketEdit
     private async Task CreateAsync()
     {
         // template:begin owner
-        // The requester is the placeholder user the list page sends too: the seed has no Identity
-        // module, so there is no signed-in user to name.
+        // The requester is the person who is signed in, as on the list page's quick form.
         // template:end owner
-        var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: 1);
+        var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: await SignedInAccount.IdAsync(AuthenticationState));
         if (result.TryGetValue(out var created))
         {
             Toast.Success(L["Snackbar.Opened"]);

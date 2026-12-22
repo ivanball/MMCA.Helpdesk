@@ -26,7 +26,7 @@ public sealed class TicketComment : AuditableBaseEntity<TicketCommentId>, ITenan
 
     public string Body { get; private set; }
 
-    // The user id of the comment author (resolved from the Identity module once one is added).
+    // The user id of the comment author: an Identity account id where the app has sign-in.
     public int AuthorUserId { get; private set; }
 
     private TicketComment(string body, int authorUserId)

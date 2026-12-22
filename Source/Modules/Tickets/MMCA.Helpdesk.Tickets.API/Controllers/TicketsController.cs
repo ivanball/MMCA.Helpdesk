@@ -40,10 +40,10 @@ namespace MMCA.Helpdesk.Tickets.API.Controllers;
 [ApiController]
 [Route("[controller]")]
 [ApiVersion("1.0")]
-// [AllowAnonymous] because this monolith seed ships without an Identity issuer. Once you add the
-// Identity module (GETTING-STARTED.md Phase 8) and set Authentication:JwtBearer:Authority, switch
-// this to [Authorize] (optionally with a policy) to require authenticated callers.
-[AllowAnonymous]
+// Every action needs a signed-in caller: the app's Identity module issues the token (or, after an
+// extraction, the issuer named by Authentication:JwtBearer:Authority). The tenant filter then scopes
+// each read and write to the caller's tenant. Add a policy here to narrow it further.
+[Authorize]
 // Opts in to the framework's cursor-paged list read, GET Tickets/cursor (newest first by id), which
 // the UI's ticket list pages through with "load more". Without it the inherited action is removed.
 [SupportsCursorPaging]

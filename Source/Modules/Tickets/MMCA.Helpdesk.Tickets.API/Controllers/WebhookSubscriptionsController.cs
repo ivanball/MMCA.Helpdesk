@@ -20,7 +20,7 @@ namespace MMCA.Helpdesk.Tickets.API.Controllers;
 [Route("Admin/WebhookSubscriptions")]
 [ApiVersion("1.0")]
 // Re-declared from the base so the explicit-authorization fitness test sees a decision on this type.
-// Never anonymous: the responses carry signing secrets. In this issuer-less seed the gate denies every
-// caller, the safe direction; it opens once the Identity module is added and webhooks:manage granted.
+// Never anonymous: the responses carry signing secrets. Only a caller holding webhooks:manage passes,
+// which the Identity module grants to the Administrator role; with no issuer the gate denies everyone.
 [HasPermission(AdministrationPermissions.ManageWebhooks)]
 public sealed class WebhookSubscriptionsController : WebhookSubscriptionsControllerBase;

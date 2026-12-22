@@ -15,6 +15,13 @@
     <Project Path="Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Infrastructure/MMCA.Helpdesk.Tickets.Infrastructure.csproj" />
     <Project Path="Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/MMCA.Helpdesk.Tickets.API.csproj" />
   </Folder>
+  <Folder Name="/Source/Modules/Identity/">
+    <Project Path="Source/Modules/Identity/MMCA.Helpdesk.Identity.Shared/MMCA.Helpdesk.Identity.Shared.csproj" />
+    <Project Path="Source/Modules/Identity/MMCA.Helpdesk.Identity.Domain/MMCA.Helpdesk.Identity.Domain.csproj" />
+    <Project Path="Source/Modules/Identity/MMCA.Helpdesk.Identity.Application/MMCA.Helpdesk.Identity.Application.csproj" />
+    <Project Path="Source/Modules/Identity/MMCA.Helpdesk.Identity.Infrastructure/MMCA.Helpdesk.Identity.Infrastructure.csproj" />
+    <Project Path="Source/Modules/Identity/MMCA.Helpdesk.Identity.API/MMCA.Helpdesk.Identity.API.csproj" />
+  </Folder>
   <Folder Name="/Source/Hosts/">
     <Project Path="Source/Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj" />
     <Project Path="Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj" />
@@ -24,10 +31,13 @@
     <Project Path="Source/Hosting/MMCA.Helpdesk.AppHost/MMCA.Helpdesk.AppHost.csproj" />
     <!-- template:end aspire -->
     <Project Path="Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/MMCA.Helpdesk.Migrations.SqlServer.Tickets.csproj" />
+    <Project Path="Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/MMCA.Helpdesk.Migrations.SqlServer.Identity.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/MMCA.Helpdesk.Tickets.Domain.Tests.csproj" />
     <Project Path="Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/MMCA.Helpdesk.Tickets.Application.Tests.csproj" />
+    <Project Path="Tests/Modules/Identity/MMCA.Helpdesk.Identity.Domain.Tests/MMCA.Helpdesk.Identity.Domain.Tests.csproj" />
+    <Project Path="Tests/Modules/Identity/MMCA.Helpdesk.Identity.Application.Tests/MMCA.Helpdesk.Identity.Application.Tests.csproj" />
     <Project Path="Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/MMCA.Helpdesk.Architecture.Tests.csproj" />
     <Project Path="Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/MMCA.Helpdesk.UI.Web.Tests.csproj" />
   </Folder>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- The password material is internal to the account: the sign-in service reaches it through the
+         framework's IAuthUser, the entity configuration maps it, and the tests read it back. -->
+    <InternalsVisibleTo Include="MMCA.Helpdesk.Identity.Application" />
+    <InternalsVisibleTo Include="MMCA.Helpdesk.Identity.Infrastructure" />
+    <InternalsVisibleTo Include="MMCA.Helpdesk.Identity.Domain.Tests" />
+    <InternalsVisibleTo Include="MMCA.Helpdesk.Identity.Application.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MMCA.Common.Domain" />
+    <ProjectReference Include="..\MMCA.Helpdesk.Identity.Shared\MMCA.Helpdesk.Identity.Shared.csproj" />
+  </ItemGroup>
+</Project>

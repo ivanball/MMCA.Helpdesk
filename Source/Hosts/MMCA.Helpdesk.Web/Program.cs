@@ -8,6 +8,8 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Azure;
 using MMCA.Common.Infrastructure;
 using MMCA.Common.Infrastructure.Webhooks;
+using MMCA.Helpdesk.Identity.API;
+using MMCA.Helpdesk.Identity.Shared.Users;
 using MMCA.Helpdesk.Tickets.API;
 using MMCA.Helpdesk.Tickets.API.Resources;
 
@@ -42,6 +44,7 @@ using var loggerFactory = LoggerFactory.Create(logging => logging.AddConsole());
 var moduleHost = builder.AddModuleHost(
     [
         typeof(TicketsModule).Assembly,
+        typeof(IdentityModule).Assembly,
     ],
     loggerFactory.CreateLogger<ModuleLoader>());
 
@@ -61,11 +64,12 @@ services.AddCommonRateLimiting(builder.Configuration);
 services.AddOutputCache(options => options.AddBasePolicy(policy => policy.NoCache()));
 services.AddCommonResponseCompression();
 
-// Authentication. When an Identity issuer is configured (Authentication:JwtBearer:Authority), validate
-// RS256 tokens against its JWKS. This monolith seed ships WITHOUT an Identity module, so by default the
-// authority is unset and we register a bare auth scheme to satisfy the middleware pipeline; the Tickets
-// endpoints are [AllowAnonymous] until you add Identity (GETTING-STARTED.md Phase 8) and set the
-// authority, at which point you flip the controller back to [Authorize].
+// Authentication. By default this host is its own token issuer: the Identity module signs people in
+// (AuthController) and the framework's TokenService signs the access token with the Jwt section's
+// key, so the same host validates it in-process (AddCommonAuthentication in the else branch). When
+// sign-in moves to an extracted Identity service (GETTING-STARTED.md Phase 8), setting
+// Authentication:JwtBearer:Authority switches this host to validating that issuer's RS256 tokens
+// against its JWKS instead.
 // Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
 // tokens. It has no default (ADR-004): a host with an authority and no audience fails at startup
 // rather than validating against a value nobody configured.
@@ -84,20 +88,20 @@ if (!string.IsNullOrWhiteSpace(jwtAuthority))
 }
 else
 {
-    services.AddAuthentication();
-
-    // SECURITY (SEC-Common-16): AddAuthorizationPolicies, not the bare AddAuthorization, so both
-    // branches register the same authorization model. It brings the framework's fallback policy,
-    // which makes an endpoint declaring NO authorization metadata require an authenticated caller
-    // instead of publishing every inherited action anonymously. Nothing here relies on that today:
-    // every endpoint this host routes states its own decision (TicketsController is
-    // [AllowAnonymous]; the probes, JWKS and OIDC discovery endpoints the framework maps declare
-    // [AllowAnonymous] themselves, and /health, /alive and /.well-known are exempt by path prefix).
-    // The point is the next endpoint someone adds. A host that cannot annotate its anonymous
-    // surface yet opts out deliberately with
-    // AddAuthorizationPolicies(options => options.Enabled = false).
-    services.AddAuthorizationPolicies();
+    // Binds and validates the Jwt section on start (Issuer and Audience ship in appsettings.json; the
+    // signing key never does: a local run gets a generated HS256 secret from the AppHost, a deployment
+    // sets Jwt__SigningAlgorithm plus Jwt__RsaPrivateKeyPem and Jwt__RsaPublicKeyPem from its secret
+    // store). It also registers the framework's authorization policies (SEC-Common-16), whose fallback
+    // makes an endpoint that declares no authorization metadata require a signed-in caller. The
+    // session store and login protection come with AddInfrastructure below (RefreshSessions and
+    // LoginProtection sections).
+    services.AddCommonAuthentication(builder.Configuration);
 }
+
+// The role-to-permission grants the [HasPermission] gates read: an Administrator reads the audit
+// history and manages the webhooks. The TokenService bakes the signed-in role's permissions into the
+// access token as claims.
+services.AddPermissions(IdentityPermissions.Grant);
 
 services.AddCommonExceptionHandlers();
 

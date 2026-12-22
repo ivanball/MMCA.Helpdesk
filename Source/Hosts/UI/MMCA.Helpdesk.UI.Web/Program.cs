@@ -4,6 +4,7 @@ using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Auditing;
+using MMCA.Common.UI.Services.Auth;
 using MMCA.Common.UI.Services.Capabilities;
 // template:begin spanish
 using MMCA.Common.UI.Services.Culture;
@@ -14,6 +15,7 @@ using MMCA.Common.UI.Web.Hardening;
 using MMCA.Common.UI.Web.Hosting;
 using MMCA.Common.UI.Web.Pwa;
 using MMCA.Helpdesk.UI.Web.Components;
+using MMCA.Helpdesk.UI.Web.Hosting;
 using MMCA.Helpdesk.UI.Web.Services;
 using MudBlazor.Services;
 
@@ -32,7 +34,7 @@ builder.AddAzureDataProtection();
 
 // Own-host UI hardening (ADR-088), called piece by piece because this host does not take the composed
 // AddMmcaBlazorWebHost (that call also wires cookie sign-in, the same-origin API proxy and AddUIShared,
-// none of which this issuer-less seed uses). Every piece reads its own configuration section and runs
+// which this host registers itself where it uses them). Every piece reads its own configuration section and runs
 // on the framework defaults when the section is absent:
 //   RetentionFrom + AddBoundedBlazorCircuits  the circuit ceiling (BlazorCircuitLimits): a bound on
 //       disconnected circuits kept for reconnect, and on concurrently ACTIVE ones, so a loop over the
@@ -51,18 +53,16 @@ builder.Services.AddCommonSecurityHeaders(builder.Configuration);
 builder.Services.AddMudServices();
 
 // The vendor-neutral toast and confirm-dialog facades (IToastService, IAppDialogService) the Tickets
-// pages inject. AddUIShared would normally register them; this seed does not call it (it has no
-// ApiSettings-backed APIClient pipeline), so the facades are registered on their own over the Mud
-// services above.
+// pages inject. AddUIShared registers the same pair with TryAdd where sign-in brings it in; they are
+// registered here on their own, over the Mud services above, so the pages work whether or not it runs.
 builder.Services.AddCommonUiFacades();
 
 // The browser capabilities (MMCA.Common.UI): share, clipboard, announcements, connectivity, local
 // preferences and cache, and ISensitiveFileSaver, which saves a file the page built (an export) in the
 // visitor's browser through the package's own file-download.js module, served by MapStaticAssets, so
-// App.razor needs no script tag. AddMmcaBlazorWebHost would make this call after AddUIShared; this
-// seed calls neither, so the browser implementations are registered on their own, and nothing
-// registers a null default ahead of them. Without this call a page that injects the saver fails to
-// render.
+// App.razor needs no script tag. AddMmcaBlazorWebHost would make this call after AddUIShared; here it
+// comes first, and AddUIShared (where sign-in brings it in) only TryAdds its null defaults, so the
+// browser implementations stand. Without this call a page that injects the saver fails to render.
 builder.Services.AddBrowserDeviceCapabilities();
 
 // Internationalization (ADR-027) + Day/Dark theme (ADR-028). Every display string resolves through
@@ -72,8 +72,8 @@ builder.Services.AddLocalization();
 builder.Services.AddScoped<ThemeService>();
 
 // template:begin spanish
-// CultureSwitcher delegates the actual switch to ICultureApplier, which AddUIShared would normally
-// register; this seed does not call AddUIShared, so the Blazor Web default is registered here. It
+// CultureSwitcher delegates the actual switch to ICultureApplier. AddUIShared only TryAdds one, so the
+// Blazor Web default is registered here whether or not sign-in brings AddUIShared in. It
 // navigates to the /culture/set endpoint mapped below. That endpoint and the request-localization
 // middleware come from the shared MMCA.Common.API helpers (reached through MMCA.Common.UI.Web), so the
 // SupportedCultures allowlist and the Development-only pseudo locale are the framework's, not a copy.
@@ -102,6 +102,10 @@ var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
 builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>("Api:ApiEndpoint", apiBaseAddress)]);
 builder.Services.AddTrustedCallerHeader(builder.Configuration);
 
+// Sign-in (the API's Identity module): the framework's cookie session, its same-origin handoff and the
+// authentication state the pages read. Hosting/SignInHosting.cs says what each piece does.
+builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
+
 // Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
 // tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this
 // server-side client is its one caller. AddTenantFromBrowserHost sets the header on every call from
@@ -113,16 +117,19 @@ builder.Services.AddTrustedCallerHeader(builder.Configuration);
 // the list is empty or malformed. The list lives in appsettings.Development.json, so a deployment
 // supplies its own addresses (BrowserHostTenants__Hosts__0__Host, __0__Tenant, and so on) and
 // inherits no local one.
+// AuthDelegatingHandler (registered by AddUIShared) puts the signed-in person's access token on each
+// call as the bearer, read from the circuit's token store over the session cookie; a visitor's call
+// carries none.
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
     .AddBrowserOriginForwarding()
-    .AddTenantFromBrowserHost(builder.Configuration);
+    .AddTenantFromBrowserHost(builder.Configuration)
+    .AddHttpMessageHandler<AuthDelegatingHandler>();
 
 // The ticket history page renders the framework's AuditHistoryPanel over IAuditHistoryUIService, the
 // framework's client for its audit-history endpoint. AddAuditHistoryUI is deliberately NOT called: the
-// implementation it registers reads a bearer token and the "APIClient" pipeline that AddUIShared
-// builds, neither of which this issuer-less host has. The typed client above implements the interface
-// instead, so the history read carries the tenant header and the visitor forwarding like every other
-// call. (AddAuditHistoryUI keeps a registration made before it, so adding it later changes nothing.)
+// typed client above implements the interface instead, so the history read leaves through the same
+// handlers as every other call (tenant header, visitor forwarding, bearer). (AddAuditHistoryUI keeps a
+// registration made before it, so adding it later changes nothing.)
 builder.Services.AddTransient<IAuditHistoryUIService>(services => services.GetRequiredService<HelpdeskApiClient>());
 
 var app = builder.Build();
@@ -135,6 +142,10 @@ app.UseCommonSecurityHeaders();
 
 // Ahead of the exception handler, so a throttled request answers 429 without rendering a page.
 app.UseUiRateLimiting();
+
+// Nothing under the same-origin proxy's path prefix (/api) is served, ahead of the session refresh and
+// the proxy's route, so no such request reaches the API (Hosting/ApiPrefixRefusal.cs).
+app.UseApiPrefixRefusal();
 
 // HSTS comes from the security headers above (outside Development), so there is no UseHsts here.
 if (!app.Environment.IsDevelopment())
@@ -150,9 +161,11 @@ app.UseCommonRequestLocalization();
 
 // template:end requestCulture
 app.UseHttpsRedirection();
+app.UseSignIn();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapDefaultEndpoints();
+app.MapSignIn();
 
 // /service-worker.js at the site root: the installable web app's offline page (MMCA.Common ADR-136).
 app.MapCommonServiceWorker();

@@ -38,7 +38,7 @@ public sealed class Ticket : AuditableAggregateRootEntity<TicketIdentifierType>,
     // template:end status
 
     // template:begin owner
-    // The user id of the requester (resolved from the Identity module once one is added).
+    // The user id of the requester: an Identity account id where the app has sign-in.
     public int RequesterUserId { get; private set; }
 
     // template:end owner

@@ -11,7 +11,7 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.EditComment;
 /// concurrency token for the owning ticket (ADR-035), which the endpoint reads from the
 /// <c>If-Match</c> header.
 /// </summary>
-[AuthorizationNotRequired("Issuer-less seed: no Identity module grants permissions, so the endpoint is [AllowAnonymous] and any caller may run this. Implement IRequiresPermission once an issuer is added (BUILD-BY-HAND Phase 8).")]
+[AuthorizationNotRequired("No permission beyond the tenant: every caller the endpoint admits (a signed-in one wherever the app has sign-in) may run this, and the tenant filter scopes the rows it reaches. Implement IRequiresPermission to narrow it to a role.")]
 public sealed record EditCommentCommand(
     TicketIdentifierType TicketId,
     TicketCommentId CommentId,

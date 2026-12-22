@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="MMCA.Common.API" />
+    <ProjectReference Include="..\MMCA.Helpdesk.Identity.Application\MMCA.Helpdesk.Identity.Application.csproj" />
+    <ProjectReference Include="..\MMCA.Helpdesk.Identity.Infrastructure\MMCA.Helpdesk.Identity.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
