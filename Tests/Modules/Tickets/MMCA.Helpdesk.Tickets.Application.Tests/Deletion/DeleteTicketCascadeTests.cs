@@ -38,8 +38,8 @@ public sealed class DeleteTicketCascadeTests
     public async Task Delete_LoadsTheTicketTracked_AndSoftDeletesIt()
     {
         var ticket = await NewTicketAsync();
-        var load = new LoadRecorder();
-        var repository = TicketRepositoryReturning(ticket, load);
+        var recorder = new LoadRecorder();
+        var repository = TicketRepositoryReturning(ticket, recorder);
         var unitOfWork = UnitOfWorkOver(repository);
 
         var result = await ResolveHandler(repository, unitOfWork).HandleAsync(
@@ -47,7 +47,7 @@ public sealed class DeleteTicketCascadeTests
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
-        load.AsTracking.Should().BeTrue("a soft delete on an untracked entity is never written by SaveChanges");
+        recorder.AsTracking.Should().BeTrue("a soft delete on an untracked entity is never written by SaveChanges");
         ticket.IsDeleted.Should().BeTrue();
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -72,15 +72,15 @@ public sealed class DeleteTicketCascadeTests
     {
         var ticket = await NewTicketAsync();
         var child = ticket.AddComment(id: null, "Looking into it.", authorUserId: 7).Value!;
-        var load = new LoadRecorder();
-        var repository = TicketRepositoryReturning(ticket, load);
+        var recorder = new LoadRecorder();
+        var repository = TicketRepositoryReturning(ticket, recorder);
 
         var result = await ResolveHandler(repository, UnitOfWorkOver(repository)).HandleAsync(
             new DeleteTicketCommand(TicketId),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
-        load.Includes.Should().Contain(
+        recorder.Includes.Should().Contain(
             nameof(Ticket.Comments),
             "without the eager load the children are never in memory, and Delete() cascades over an empty collection");
         child.IsDeleted.Should().BeTrue("the aggregate's Delete() soft-deletes every loaded child with it");
@@ -110,7 +110,7 @@ public sealed class DeleteTicketCascadeTests
         return created.Value!;
     }
 
-    private static Mock<IRepository<Ticket, TicketIdentifierType>> TicketRepositoryReturning(Ticket ticket, LoadRecorder load)
+    private static Mock<IRepository<Ticket, TicketIdentifierType>> TicketRepositoryReturning(Ticket ticket, LoadRecorder recorder)
     {
         var repository = new Mock<IRepository<Ticket, TicketIdentifierType>>();
         repository
@@ -121,8 +121,8 @@ public sealed class DeleteTicketCascadeTests
                 It.IsAny<CancellationToken>()))
             .Callback<TicketIdentifierType, IEnumerable<string>, bool, CancellationToken>((_, includes, asTracking, _) =>
             {
-                load.Includes = [.. includes];
-                load.AsTracking = asTracking;
+                recorder.Includes = [.. includes];
+                recorder.AsTracking = asTracking;
             })
             .ReturnsAsync(ticket);
         return repository;
