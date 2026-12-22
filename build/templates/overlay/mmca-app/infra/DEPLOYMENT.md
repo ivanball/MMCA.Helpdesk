@@ -5,6 +5,10 @@ This folder deploys the solution to Azure Container Apps: the API host (internal
 Blazor UI (public), one Azure SQL database per module and per dedicated tenant, a Key Vault, a
 <!-- template:end tenancySwap -->
 storage account for the DataProtection key ring, Application Insights and a monthly budget.
+<!-- template:begin broker -->
+It also creates the Azure Service Bus namespace the integration events travel through ("Message
+broker" below).
+<!-- template:end broker -->
 
 - `foundation.bicep`: the container registry and the Log Analytics workspace.
 - `main.bicep`: everything else. `main.bicepparam` holds the values you choose.
@@ -65,6 +69,11 @@ once the databases exist, and the apps cannot start until those users exist.
    pwsh infra/bootstrap.ps1 -Phase Database -ResourceGroup <rg> -OperatorIpAddress <your public IPv4>
    ```
 
+<!-- template:begin broker -->
+   The same phase grants the apps' identity its role on the Service Bus namespace, which the API host
+   needs before it first starts ("Message broker" below).
+
+<!-- template:end broker -->
 5. **Run the Deploy workflow with `deploy_apps` on.** The API host migrates every database at
    startup. The UI's address is the `uiUrl` output of the `main` deployment.
 
@@ -164,6 +173,27 @@ any other module.
   network if you do not want it kept.
 
 <!-- template:end signIn -->
+<!-- template:begin broker -->
+## Message broker
+
+The integration events travel through one Azure Service Bus namespace on the **Standard** tier, the
+smallest one with topics; its base charge is about $10 a month (USD), plus a small charge per million
+operations beyond the first 13 million a month. Standard has no private endpoint, so the namespace is
+reached over the public network, with Microsoft Entra alone: local (shared access key) authentication
+is switched off, so no connection string or key exists. The API app signs in as the apps' managed
+identity (`MessageBus__AzureServiceBus__FullyQualifiedNamespace` and `__ManagedIdentityClientId`),
+publishes through the outbox, and prefixes every topic with `Application__Namespace`.
+
+The API host creates its own topics, queue and subscriptions at startup, so its identity holds
+**Azure Service Bus Data Owner** on the namespace, which includes those management rights. Nothing
+here grants it: the deploy principal cannot. The database phase of `bootstrap.ps1` grants it (step 4),
+after the infrastructure-only run has created the namespace (step 3) and before the first full run
+starts the API app (step 5), so you run nothing extra. A role grant can take a few minutes to apply,
+so leave a few minutes between steps 4 and 5. Locally the AppHost starts RabbitMQ instead, or the
+Service Bus emulator when the `<APP>_BROKER` environment variable (the app's short name in capitals)
+reads `servicebus`.
+
+<!-- template:end broker -->
 ## Your own settings and secrets
 
 What the application needs beyond what the recipe sets (a mail relay, a payment provider, a feature
@@ -225,8 +255,10 @@ To change a secret, update the environment secret and deploy again.
   named `Section--Key` arrives as `Section:Key`).
 - The key ring is stored in blob storage but not encrypted with a Key Vault key, so each host logs
   one startup warning naming `DataProtection:KeyVaultKeyUri`. Adding the key and its grant is yours.
-- Not included: alert rules beyond the budget, a runbook, a workbook, Redis, a message broker, a
-  gateway and the mobile head.
+<!-- template:begin brokerSwap -->
+- Not included: alert rules beyond the budget, a runbook, a workbook, Redis, a gateway and the
+  mobile head.
+<!-- template:end brokerSwap -->
 - `minReplicas` is 1 for both apps, each a quarter core and half a gigabyte; change the size, the
   ceiling and the database tier in `main.bicepparam`. Two always-on replicas are the largest line of
   the bill, and Container Apps rates differ between regions by tens of percent, so compare the

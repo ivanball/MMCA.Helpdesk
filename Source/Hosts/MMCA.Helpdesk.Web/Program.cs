@@ -159,6 +159,14 @@ services.AddErrorResources<TicketsErrorResources>();
 // (after the seal it throws). Without it both markers are inert: nothing is cached or evicted.
 services.AddQueryCaching();
 
+// template:begin broker
+// The Azure Service Bus transport (MMCA.Common.Azure), the one the deploy recipe selects. Registration
+// only: AddBrokerMessaging below picks its transport by MessageBus:Provider WHILE it registers, so the
+// adapter has to be registered before it. With RabbitMQ (the local stack's default broker) or with no
+// provider at all it is registered and never used.
+services.AddAzureServiceBusTransport();
+
+// template:end broker
 // Application pipeline (ADR-014). AddMmcaApplicationPipeline runs AddApplication() first, then each
 // Register step below in order, then AddApplicationDecorators() LAST, and seals the collection.
 // Decoration only wraps registrations that already exist, so a handler registered after the
@@ -171,12 +179,16 @@ services.AddMmcaApplicationPipeline(pipeline => pipeline
     // Module discovery over the assemblies named at AddModuleHost above.
     .Register(moduleHost.RegisterModules)
 
-    // In-process message bus in the monolith (no MessageBus:Provider configured). When a module is
-    // extracted, the provider and its connection string arrive as configuration (the orchestrator's
-    // WithBroker call locally, deployment settings in the cloud) and this same call wires the
-    // broker. It stays after discovery so its Replace calls still win over the loader's.
-    .Register(s => s.AddBrokerMessaging(builder.Configuration))
+    // template:begin brokerSwap
+    // Integration events over a message broker. The provider and its connection arrive as
+    // configuration only: the local stack's selected broker (RabbitMQ, or the Azure Service Bus
+    // emulator) and the deploy recipe's Service Bus namespace. With no MessageBus:Provider (the
+    // headless tests, the integration tier, a bare dotnet run) this call changes nothing and the
+    // in-process bus stays. Over a broker the host receives only the events BrokerConsumers.Register
+    // declares. It stays after discovery so its Replace calls still win over the loader's.
+    .Register(s => s.AddBrokerMessaging(builder.Configuration, MMCA.Helpdesk.Web.Hosting.BrokerConsumers.Register))
 
+    // template:end brokerSwap
     // The outbound webhook delivery handler (AddWebhooks above is its infrastructure half). Inside
     // the pipeline so the decorators wrap it like every other command handler.
     .AddWebhookDelivery());

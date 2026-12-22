@@ -129,6 +129,7 @@ MMCA.Common.Infrastructure.Auth.IJwksProvider [Singleton] type MMCA.Common.Infra
 MMCA.Common.Infrastructure.Context.ScopedUserOverride [Scoped] type MMCA.Common.Infrastructure.Context.ScopedUserOverride
 MMCA.Common.Infrastructure.DataProtection.KeyRingDependentFeature [Singleton] instance MMCA.Common.Infrastructure.DataProtection.KeyRingDependentFeature
 MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigner [Singleton] type MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigner
+MMCA.Common.Infrastructure.Messaging.Transports.IBrokerTransport [Singleton] instance MMCA.Common.Azure.Messaging.AzureServiceBusTransport
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor [Singleton] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor
 MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings [Singleton] instance MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings

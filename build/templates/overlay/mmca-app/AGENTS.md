@@ -105,12 +105,31 @@ through the whole sequence.
   the host configures (`Outbox:DatabaseName`, `InternalCommands:DatabaseName`), which is another
   module's database for every module but one. `OwnerRoutedMessagingTests` fails an owner-less call
   in module code.
+<!-- template:begin noBroker -->
 - **The outbox is off on the in-process bus and on under a broker.** With no `MessageBus:Provider`
   an integration event is dispatched in this process once the transaction commits: nothing retries
   a failed handler, and an event raised just before the process stops is lost. Set
   `MessageBus:EnableOutbox` to `true` in the API host's settings when an event has to survive
   either; the table is part of the model either way, so no migration is needed. Never set it to `false`: a broker transport
   turns the outbox on by itself and refuses an explicit `false` at startup.
+<!-- template:end noBroker -->
+<!-- template:begin broker -->
+- **This app runs over a message broker, and the outbox is on wherever it does.** The AppHost starts
+  one (RabbitMQ, or the Azure Service Bus emulator when the `<APP>_BROKER` environment variable reads
+  `servicebus`) and the deploy recipe adds an Azure Service Bus namespace; both hand the API host
+  `MessageBus:Provider`, and a broker transport turns the outbox on by itself, so an event commits
+  with the entity and is retried until it is delivered or dead-lettered. Never set
+  `MessageBus:EnableOutbox` to `false`: the host refuses it at startup. Never name a provider in the
+  API host's own settings files either: a host started without the AppHost or the recipe (the
+  tests, a bare `dotnet run`) stays on the in-process bus, which is what lets the tests run with no
+  broker.
+- **Over a broker the API host receives only the events it declares.** One
+  `consumers.RegisterIntegrationEventConsumer<Event>()` line per integration event a module
+  handles, in `BrokerConsumers.Register` (the API host's `Hosting/` folder). An event left out is
+  published to a topic nobody reads, with no error; `BrokerConsumerCoverageTests` fails the build
+  instead, and `build/add-module.ps1` adds the line for a module it adds. A new handler for a new
+  event in an existing module needs the line by hand.
+<!-- template:end broker -->
 - **Code outside the command pipeline evicts cached reads through `IEntityCacheInvalidator`**
   (`InvalidateAsync<Aggregate>()`): an integration event consumer, a scheduled job, a background
 <!-- template:begin tenancy -->

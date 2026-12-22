@@ -216,6 +216,14 @@ $markerConditions = @{
     # The integration fixture's environment override: it sets the second sample tenant's database and
     # the sign-in settings, so with neither it is the base's empty override and leaves.
     'signInOrTenancy'   = '(includeSignIn || !noTenancy)'
+    # The broker (--broker), mmca-app's alone: one effective symbol, includeBroker, which the template
+    # computes from the option, the engine and the orchestration project. 'broker' is a plain removal
+    # and may repeat in a file; where a passage must exist in both shapes and differ, the seed holds the
+    # broker text in a 'brokerSwap' region and $brokerAlternatives injects the text without it beside
+    # it as a 'noBroker' region.
+    'broker'            = 'includeBroker'
+    'brokerSwap'        = 'includeBroker'
+    'noBroker'          = '!includeBroker'
 }
 
 # The two solution axes reach different templates, so the strip lists are not one list.
@@ -264,6 +272,9 @@ $markerStyles = @{
     '.bicepparam' = @{ If = '//#if ({0})';      EndIf = '//#endif' }
     '.md'         = @{ If = '<!--#if ({0})-->'; EndIf = '<!--#endif-->' }
     '.yml'        = @{ If = '#if ({0})';        EndIf = '#endif' }
+    # The deploy recipe's bootstrap script, for the broker's role grant: dotnet new reads a hash
+    # comment in a PowerShell file, as in a workflow (checked by generating a probe template).
+    '.ps1'        = @{ If = '#if ({0})';        EndIf = '#endif' }
 }
 
 # One pattern, four comment shapes. .NET allows the same group name on alternate branches, so 'kind'
@@ -975,6 +986,41 @@ function Add-TenancyAlternatives {
     Write-Host "${TemplateName}: $injected tenancy alternative(s) injected (the text without tenancy beside each swap point)"
 }
 
+# ---- the app without a broker --------------------------------------------------------------------
+# The seed runs over a message broker (the AppHost starts one and attaches it to the API host, the API
+# host registers the Azure Service Bus transport and declares its consumers), so it holds the broker
+# branch of --broker. Everything that exists only for the broker is a 'broker' marker region or a
+# whole file template.json drops under (!includeBroker); where the two shapes differ, the seed's text
+# sits in a 'brokerSwap' region and the text WITHOUT a broker is injected beside it here as a
+# 'noBroker' region. That text is the seed's own from before it gained the broker, kept verbatim in
+# build/templates/without-broker/ (one file per swap point; build/ never ships). mmca-app's alone:
+# neither mmca-module nor mmca-page stages a file that names the broker.
+$brokerSnippets = Join-Path $PSScriptRoot 'without-broker'
+$brokerAlternatives = @(
+    @{ Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Snippet = 'web-program-broker-call.txt' }
+    @{ Path = 'infra/DEPLOYMENT.md'; Snippet = 'deployment-md-not-included.txt' }
+)
+
+function Add-BrokerAlternatives {
+    param([string] $Root)
+
+    foreach ($alternative in $brokerAlternatives) {
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "mmca-app: stage.ps1 declares a broker alternative for $($alternative.Path), which is not in staging. The file moved; update `$brokerAlternatives."
+        }
+        $snippet = Join-Path $brokerSnippets $alternative.Snippet
+        $lines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($lines.Count -eq 0) {
+            throw "mmca-app: the text without a broker for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the broker branch."
+        }
+
+        Add-EngineAlternative -Path $full -Marker 'brokerSwap' -Alternative 'noBroker' -Lines $lines -TemplateName 'mmca-app'
+    }
+
+    Write-Host "mmca-app: $($brokerAlternatives.Count) broker alternative(s) injected (the text without a broker beside each swap point)"
+}
+
 # The copy-only documents (the agent guidance, the slice skill) and the copy-only wire-up script ship
 # unprocessed, so no marker region can reach them through dotnet new. Each keeps ONE source in the
 # overlay with 'tenancy' and 'noTenancy' regions written as comments of its own kind ('<!-- -->' in
@@ -1021,8 +1067,17 @@ function Split-TenancyVariants {
             }
 
             $label = $match.Groups['label'].Value
+            # The broker's regions pass through to both copies untouched: Split-BrokerVariants derives
+            # the broker shape from each of them afterwards. They may not sit inside a tenancy region,
+            # or one copy would keep a begin line whose end line it lost.
+            if ($brokerVariantFiles -contains $relative -and $brokerVariantLabels -contains $label) {
+                if ($open) { throw "mmca-app: $relative line $($i + 1) opens or closes '$label' inside '$open'. Copy-only regions do not nest." }
+                $aware.Add($lines[$i])
+                $free.Add($lines[$i])
+                continue
+            }
             if (-not $counts.ContainsKey($label)) {
-                throw "mmca-app: $relative line $($i + 1) uses the marker label '$label'. A copy-only file carries only 'tenancy' and 'noTenancy' regions: nothing else converts them."
+                throw "mmca-app: $relative line $($i + 1) uses the marker label '$label'. A copy-only file carries only 'tenancy' and 'noTenancy' regions (and the agent guidance 'broker' and 'noBroker' ones): nothing else converts them."
             }
             if ($match.Groups['kind'].Value -eq 'begin') {
                 if ($open) { throw "mmca-app: $relative line $($i + 1) opens '$label' inside '$open'. Copy-only regions do not nest." }
@@ -1043,6 +1098,80 @@ function Split-TenancyVariants {
     }
 
     Write-Host "mmca-app: tenant-free copies derived for $($tenancyVariantFiles.Count) copy-only file(s) ($($tenancyVariantFiles -join ', '))"
+}
+
+# The agent guidance also reads differently over a broker (the outbox is always on there, and the
+# host declares the events it consumes). Its one overlay source keeps 'broker' and 'noBroker' regions
+# beside its tenancy ones; Split-TenancyVariants passes them through to both tenancy copies, and this
+# derives the broker shape of each: the copy without a broker in place (the 'broker' text dropped)
+# and <name>.broker<ext> beside it (the 'noBroker' text dropped), each with every marker line removed.
+# template.json renames the right one into place under includeBroker and drops the broker copies
+# otherwise. A file that has lost its regions, an unbalanced or nested region or any other label throws.
+$brokerVariantFiles = @('AGENTS.md')
+$brokerVariantLabels = @('broker', 'noBroker')
+
+function Get-BrokerVariantPath {
+    param([string] $Relative)
+
+    $directory = [IO.Path]::GetDirectoryName($Relative)
+    $leaf = [IO.Path]::GetFileNameWithoutExtension($Relative) + '.broker' + [IO.Path]::GetExtension($Relative)
+    if ($directory) { (Join-Path $directory $leaf) -replace '\\', '/' } else { $leaf }
+}
+
+function Split-BrokerVariants {
+    param([string] $Root)
+
+    $derived = 0
+    foreach ($relative in $brokerVariantFiles) {
+        foreach ($shape in @($relative, (Get-TenancyVariantPath $relative))) {
+            $full = Join-Path $Root $shape
+            if (-not (Test-Path $full)) {
+                throw "mmca-app: $shape did not reach staging, so its broker copy cannot be derived. Check build/templates/overlay/mmca-app/."
+            }
+
+            $text = Get-Content $full -Raw
+            $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $lines = $text -split "`r?`n"
+            $without = [System.Collections.Generic.List[string]]::new()
+            $with = [System.Collections.Generic.List[string]]::new()
+            $open = $null
+            $counts = @{ 'broker' = 0; 'noBroker' = 0 }
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $match = [regex]::Match($lines[$i], $markerPattern)
+                if (-not $match.Success) {
+                    if ($lines[$i] -match 'template:(begin|end)') {
+                        throw "mmca-app: $shape line $($i + 1) looks like a template marker but does not parse: '$($lines[$i].Trim())'."
+                    }
+                    if ($open -ne 'broker') { $without.Add($lines[$i]) }
+                    if ($open -ne 'noBroker') { $with.Add($lines[$i]) }
+                    continue
+                }
+
+                $label = $match.Groups['label'].Value
+                if (-not $counts.ContainsKey($label)) {
+                    throw "mmca-app: $shape line $($i + 1) still carries the marker label '$label' after the tenancy split."
+                }
+                if ($match.Groups['kind'].Value -eq 'begin') {
+                    if ($open) { throw "mmca-app: $shape line $($i + 1) opens '$label' inside '$open'. Copy-only regions do not nest." }
+                    $open = $label
+                    $counts[$label]++
+                } else {
+                    if ($open -ne $label) { throw "mmca-app: $shape line $($i + 1) closes '$label' while '$open' is open." }
+                    $open = $null
+                }
+            }
+            if ($open) { throw "mmca-app: $shape ends inside an unclosed '$open' region." }
+            if ($counts['broker'] -eq 0 -or $counts['noBroker'] -eq 0) {
+                throw "mmca-app: $shape carries no 'broker' or no 'noBroker' region, so its broker copy would say what the other says. Restore the regions in build/templates/overlay/mmca-app/$relative, or drop it from `$brokerVariantFiles and template.json together."
+            }
+
+            Set-Content -Path $full -Value ($without -join $newline) -NoNewline
+            Set-Content -Path (Join-Path $Root (Get-BrokerVariantPath $shape)) -Value ($with -join $newline) -NoNewline
+            $derived++
+        }
+    }
+
+    Write-Host "mmca-app: broker copies derived for $derived copy-only file(s) ($($brokerVariantFiles -join ', ') and its tenant-free copy)"
 }
 
 # ---- rewrites that apply to mmca-module only -----------------------------------------------------
@@ -1693,6 +1822,8 @@ foreach ($expected in $overlayExpectations) {
 # The copy-only files that read differently without tenancy, each derived into its two shapes from
 # its one overlay source before anything else reads them.
 Split-TenancyVariants -Root $appStaging
+# ...and the agent guidance, which also reads differently over a broker, into its broker shapes.
+Split-BrokerVariants -Root $appStaging
 
 # The deploy recipe provisions Azure SQL, so it must leave with either non-default engine. One
 # modifier has to exclude the whole infra folder and the workflow under BOTH engine symbols:
@@ -1786,6 +1917,48 @@ foreach ($path in @($signInExclusion[0].exclude)) {
 $signInNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(signIn && !includeSignIn)' })
 if ($signInNote.Count -ne 1 -or (($signInNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'sign-in option') {
     throw "mmca-app's template.json no longer prints the note for a sign-in option given on a shape it does not apply to, so the option would be dropped there without a word."
+}
+
+# The broker, the same three declarations as sign-in: the option, the one effective symbol every
+# marker and the whole-file exclusion condition on (SQL Server with the orchestration project, which
+# starts the broker and whose SQL Server keeps the Service Bus emulator's state), and the note for a
+# shape that ignores it. Every excluded path must still match a staged file, or it ships into every
+# app without a broker.
+$brokerDeclared = $appTemplateJson.symbols.PSObject.Properties['broker']
+if (-not $brokerDeclared -or $brokerDeclared.Value.type -ne 'parameter' -or $brokerDeclared.Value.datatype -ne 'bool' -or
+    $brokerDeclared.Value.defaultValue -ne 'false') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'broker' (default false). --broker would be refused or ignored."
+}
+$includeBroker = $appTemplateJson.symbols.PSObject.Properties['includeBroker']
+if (-not $includeBroker -or $includeBroker.Value.type -ne 'computed' -or $includeBroker.Value.value -notmatch '\bbroker\b' -or
+    $includeBroker.Value.value -notmatch 'database == "sqlserver"' -or $includeBroker.Value.value -notmatch '!noAspire') {
+    throw "mmca-app's template.json no longer computes includeBroker from broker AND database == `"sqlserver`" AND !noAspire. Without it the broker wiring would ship into a shape with no orchestration project to start a broker."
+}
+$brokerExclusion = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.condition -eq '(!includeBroker)' -and $_.PSObject.Properties['exclude']
+})
+if ($brokerExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($brokerExclusion.Count) exclusion modifier(s) under (!includeBroker); expected exactly 1."
+}
+foreach ($path in @('Source/Hosts/MMCA.Helpdesk.Web/Hosting/BrokerConsumers.cs', 'AGENTS.broker.md', 'AGENTS.notenancy.broker.md')) {
+    if (@($brokerExclusion[0].exclude) -notcontains $path) {
+        throw "mmca-app's template.json no longer excludes '$path' under (!includeBroker), so an app without a broker would ship it."
+    }
+}
+foreach ($path in @($brokerExclusion[0].exclude)) {
+    if (-not (Test-Path (Join-Path $appStaging $path))) {
+        throw "mmca-app's template.json excludes '$path' under (!includeBroker), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+    }
+}
+$brokerTests = @(Get-ChildItem -Path (Join-Path $appStaging 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging') -File -Filter 'Broker*.cs' -ErrorAction SilentlyContinue |
+    ForEach-Object { "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/$($_.Name)" } |
+    Where-Object { @($brokerExclusion[0].exclude) -notcontains $_ })
+if ($brokerTests) {
+    throw "mmca-app's template.json does not exclude $($brokerTests -join ', ') under (!includeBroker), so an app without a broker would ship a test of the broker wiring it does not have."
+}
+$brokerNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(broker && !includeBroker)' })
+if ($brokerNote.Count -ne 1 -or (($brokerNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'broker option') {
+    throw "mmca-app's template.json no longer prints the note for a broker option given on a shape it does not apply to, so the option would be dropped there without a word."
 }
 
 # Tenancy: the switch itself, the ONE whole-file exclusion every tenancy-only file leaves through, and
@@ -2024,6 +2197,7 @@ if ($matchCount -ne 1) {
 Add-EngineAlternatives -Root $appStaging -TemplateName 'mmca-app'
 Add-OptionAlternatives -Root $appStaging
 Add-SignInAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
+Add-BrokerAlternatives -Root $appStaging
 Add-TenancyAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
 Convert-TemplateMarkers -Root $appStaging -TemplateName 'mmca-app'
 Convert-OptionalAxisLines -Root $appStaging -TemplateName 'mmca-app'
@@ -2626,7 +2800,8 @@ Template markers survived staging in $($survivingMarkers.Count) file(s) and woul
 # the prose hazards below cannot reach them; what they DO carry is guarded on its own terms further
 # down, because a copyOnly file leaks any seed token it holds straight into the generated app.
 $copyOnlyLeaves = @('.editorconfig', 'PageHeading.razor', 'SectionHeading.razor', 'add-module.ps1', 'AGENTS.md', 'CLAUDE.md', 'SKILL.md') +
-    @($tenancyVariantFiles | ForEach-Object { [IO.Path]::GetFileName((Get-TenancyVariantPath $_)) })
+    @($tenancyVariantFiles | ForEach-Object { [IO.Path]::GetFileName((Get-TenancyVariantPath $_)) }) +
+    @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { [IO.Path]::GetFileName((Get-BrokerVariantPath $_)) })
 
 # 2. Three symbols replace an ordinary English word by substring, so every occurrence in the staged
 #    trees that is NOT the concept gets mangled for anyone who passes the flag: --child on "comment",
@@ -2800,7 +2975,8 @@ $variantRenames = @(
     @{ From = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.postgresql.json';        To = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.json' }
     @{ From = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.standalone.json';  To = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.json' }
     @{ From = 'README.standalone.md';                                              To = 'README.md' }
-) + @($tenancyVariantFiles | ForEach-Object { @{ From = (Get-TenancyVariantPath $_); To = $_ } })
+) + @($tenancyVariantFiles | ForEach-Object { @{ From = (Get-TenancyVariantPath $_); To = $_ } }) +
+    @($brokerVariantFiles | ForEach-Object { @{ From = (Get-BrokerVariantPath $_); To = $_ }; @{ From = (Get-BrokerVariantPath (Get-TenancyVariantPath $_)); To = $_ } })
 
 foreach ($variant in $variantRenames) {
     $declaration = '"' + [regex]::Escape($variant.From) + '"\s*:\s*"' + [regex]::Escape($variant.To) + '"'
@@ -2869,7 +3045,8 @@ Reword those lines, or move them back into the default README.md.
 #     into one ships verbatim and tells the adopter's agent about a module that does not exist. They
 #     speak in <App> / <Module> / <Aggregate> placeholders and discover the real names from the tree.
 $agentFiles = @('AGENTS.md', 'CLAUDE.md', '.claude/skills/slice/SKILL.md') +
-    @($tenancyVariantFiles | Where-Object { $_ -like '*.md' } | ForEach-Object { Get-TenancyVariantPath $_ })
+    @($tenancyVariantFiles | Where-Object { $_ -like '*.md' } | ForEach-Object { Get-TenancyVariantPath $_ }) +
+    @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { Get-BrokerVariantPath $_ })
 
 foreach ($agentFile in $agentFiles) {
     $stagedAgentFile = Join-Path $appStaging $agentFile
@@ -2897,12 +3074,12 @@ Write the placeholder (<App>, <Module>, <Aggregate>) instead.
 #     tenant exists to speak of: a sentence left outside a 'tenancy' region in the one source would
 #     tell that app's reader (or its agent) about a feature it does not have.
 $variantLeaks = @(
-    foreach ($relative in $tenancyVariantFiles) {
-        $variant = Join-Path $appStaging (Get-TenancyVariantPath $relative)
-        $lines = @(Get-Content $variant)
+    foreach ($tenantFree in @($tenancyVariantFiles | ForEach-Object { Get-TenancyVariantPath $_ }) +
+        @($brokerVariantFiles | ForEach-Object { Get-BrokerVariantPath (Get-TenancyVariantPath $_) })) {
+        $lines = @(Get-Content (Join-Path $appStaging $tenantFree))
         for ($i = 0; $i -lt $lines.Count; $i++) {
             if ($lines[$i] -match '(?i)tenant|acme|globex' -or $lines[$i] -cmatch 'Tenancy') {
-                "$(Get-TenancyVariantPath $relative) line $($i + 1): $($lines[$i].Trim())"
+                "$tenantFree line $($i + 1): $($lines[$i].Trim())"
             }
         }
     })
@@ -2912,6 +3089,28 @@ The tenant-free copy of a copy-only file still names tenancy. Put those lines in
 the one source under build/templates/overlay/mmca-app/ (with a 'noTenancy' region where the app
 without tenancy needs other words):
   $($variantLeaks -join "`n  ")
+"@
+}
+
+# 12. The copies of the agent guidance WITHOUT a broker ship into an app that has none, so neither may
+#     name the broker's wiring (the consumer declarations, the transport registration, the selector).
+#     A sentence left outside a 'broker' region in the one source would send that app's agent looking
+#     for a class that does not exist.
+$brokerLeaks = @(
+    foreach ($withoutBroker in @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) })) {
+        $lines = @(Get-Content (Join-Path $appStaging $withoutBroker))
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match 'BrokerConsumers|RegisterIntegrationEventConsumer|AddAzureServiceBusTransport|SelectedBroker|_BROKER|MessageBus__') {
+                "$withoutBroker line $($i + 1): $($lines[$i].Trim())"
+            }
+        }
+    })
+if ($brokerLeaks) {
+    throw @"
+The copy of the agent guidance without a broker still names the broker's wiring. Put those lines in a
+'broker' region of the one source under build/templates/overlay/mmca-app/ (with a 'noBroker' region
+where the app without a broker needs other words):
+  $($brokerLeaks -join "`n  ")
 "@
 }
 

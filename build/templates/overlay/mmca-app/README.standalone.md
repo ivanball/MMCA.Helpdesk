@@ -240,7 +240,7 @@ the first run above).
 
 ### What ships switched on
 
-Four more `mmca-app` options decide what the app ships switched on. None of them changes the
+Five more `mmca-app` options decide what the app ships switched on. None of them changes the
 module's shape, and they compose with everything above.
 
 | Option | Effect |
@@ -251,6 +251,7 @@ module's shape, and they compose with everything above.
 | `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with a round-trip test of the first module's row (create, list, read, update under the current version, a stale version refused, delete) and one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs it beside a SQL Server service container, and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
 <!-- template:end tenancySwap -->
 | `--sign-in` | People sign in: the Identity module, the API host as its own token issuer, and signed-in endpoints and pages. It builds on SQL Server with the orchestration project only, and this shape has no AppHost, so here the option is ignored and `dotnet new` prints a note saying so. |
+| `--broker` | Integration events travel over a message broker the AppHost starts. It builds on SQL Server with the orchestration project only, and this shape has no AppHost, so here the option is ignored and `dotnet new` prints a note saying so: events travel in-process. |
 
 ```bash
 dotnet new mmca-app -n Contoso.Support --no-webhooks --no-spanish --integration-tests

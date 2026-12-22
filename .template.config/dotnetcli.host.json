@@ -61,6 +61,10 @@
       "longName": "sign-in",
       "shortName": ""
     },
+    "broker": {
+      "longName": "broker",
+      "shortName": ""
+    },
     "noTenancy": {
       "longName": "no-tenancy",
       "shortName": ""
@@ -90,6 +94,7 @@
     "-n Contoso.Support --no-webhooks --no-spanish --integration-tests",
     "-n Contoso.Support --sign-in",
     "-n Contoso.Support --sign-in --no-tenancy",
+    "-n Contoso.Support --sign-in --broker",
     "-n Contoso.Support --local-mmca"
   ]
 }

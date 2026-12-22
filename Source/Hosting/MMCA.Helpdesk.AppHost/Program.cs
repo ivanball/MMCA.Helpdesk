@@ -34,6 +34,14 @@ var globexDb = sql.AddDatabase("helpdesk-globex", "Helpdesk_Globex");
 var identityDb = sql.AddDatabase("helpdesk-identity", "Helpdesk_Identity");
 
 // template:end signIn
+// template:begin broker
+// The message broker, started at every start: RabbitMQ (a persistent container, so it survives an
+// AppHost restart), or the Azure Service Bus emulator, the transport a deployment runs, when the
+// HELPDESK_BROKER environment variable reads servicebus. The emulator keeps its state in the SQL
+// Server above. The selector returns the attach delegate the web resource takes below.
+var broker = builder.AddSelectedBroker("HELPDESK_BROKER", sql);
+
+// template:end broker
 // WaitFor the SQL server (healthy once the container accepts connections), not the database
 // resource. The web host CREATES the database via EF Migrate at startup, so waiting on the
 // database's existence would deadlock: it never exists until the app that is waiting runs.
@@ -49,6 +57,13 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
         globexDb.Resource.ConnectionStringExpression)
     // template:end tenancy
     .WaitFor(sql)
+    // template:begin broker
+    // The selected broker: sets MessageBus__Provider and the connection the host reads, and holds the
+    // host back until the broker is up. Every broker topic is prefixed with Application__Namespace, and
+    // a broker host refuses to start without it.
+    .WithSelectedBroker(broker)
+    .WithEnvironment("Application__Namespace", "helpdesk")
+    // template:end broker
     // Declares the readiness probe as this resource's health check, which is what makes a downstream
     // WaitFor(web) mean "wait until the API is HEALTHY" instead of "wait until its process started".
     // MapDefaultEndpoints() serves /health/ready from the same MMCA.Common.Aspire pipeline the Azure

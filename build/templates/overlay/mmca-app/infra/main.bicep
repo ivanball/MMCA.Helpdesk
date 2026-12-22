@@ -10,6 +10,12 @@
 // managed identity. That identity and every role grant are created by bootstrap.ps1, never here: the
 // deploy principal is Contributor without role-assignment rights. Order of first deployment, and why
 // it is staged: DEPLOYMENT.md.
+// template:begin broker
+//
+// The message broker is an Azure Service Bus namespace on the Standard tier. Standard has no private
+// endpoint, so it is reached over the public network, with Entra alone: its shared access keys are
+// switched off, and the apps' identity holds a data role on it that bootstrap.ps1 grants.
+// template:end broker
 targetScope = 'resourceGroup'
 
 // ---- set in main.bicepparam --------------------------------------------------------------------
@@ -480,6 +486,30 @@ resource privateDnsZoneGroups 'Microsoft.Network/privateEndpoints/privateDnsZone
   }
 ]
 
+// template:begin broker
+// ---- message broker ----------------------------------------------------------------------------
+
+// The integration events between the API host's replicas (and, after an extraction, its services).
+// Standard is the smallest tier with topics, which the framework publishes to. Local (key)
+// authentication is off, so only an Entra token reaches the namespace: no connection string or key
+// exists to leak. The API host creates its own topics and subscriptions at startup, which is why the
+// role bootstrap.ps1 grants on this namespace includes management rights.
+resource serviceBus 'Microsoft.ServiceBus/namespaces@2024-01-01' = {
+  name: '${prefix}-sb-${resourceToken}'
+  location: location
+  tags: commonTags
+  sku: { name: 'Standard', tier: 'Standard' }
+  properties: {
+    disableLocalAuth: true
+    minimumTlsVersion: '1.2'
+  }
+}
+
+// The namespace's host name, which the framework wants on its own: the endpoint the resource reports
+// is an https address with a port, read here so the cloud's own domain suffix comes with it.
+var serviceBusHost = split(split(serviceBus.properties.serviceBusEndpoint, '/')[2], ':')[0]
+
+// template:end broker
 // ---- observability -----------------------------------------------------------------------------
 
 // Workspace-based Application Insights. Both hosts export to it through AddAzureMonitorExporter(),
@@ -579,6 +609,10 @@ var probes = [
 // the Default source), one override per dedicated tenant, the origin-signing key and its mode, and
 // template:end tenancySwap
 // the trusted-caller secret the UI presents.
+// template:begin broker
+// Where the local stack attaches its broker (WithSelectedBroker), a deployment names the Service Bus
+// namespace, the identity that signs in to it, and the same Application__Namespace the AppHost sets.
+// template:end broker
 resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   name: apiAppName
   location: location
@@ -656,6 +690,14 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               { name: 'MessageBus__OriginSigning__Mode', value: 'Enforce' }
               { name: 'MessageBus__OriginSigning__EnforceAfterUtc', value: originSigningEnforceAfterUtc }
               { name: 'RateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
+              // template:begin broker
+              // The broker: the Service Bus transport, signing in to the namespace as the apps'
+              // identity. Every topic is prefixed with the application namespace.
+              { name: 'MessageBus__Provider', value: 'AzureServiceBus' }
+              { name: 'MessageBus__AzureServiceBus__FullyQualifiedNamespace', value: serviceBusHost }
+              { name: 'MessageBus__AzureServiceBus__ManagedIdentityClientId', value: appIdentity.properties.clientId }
+              { name: 'Application__Namespace', value: prefix }
+              // template:end broker
               // template:begin signIn
               // Sign-in. A deployment signs its tokens with the RS256 pair from the vault; the local
               // stack signs with a generated HS256 secret instead (the AppHost's Jwt__SecretForKey),
@@ -864,6 +906,9 @@ output sqlServerName string = sqlServer.name
 output databaseNames string[] = databaseNames
 output keyVaultName string = keyVault.name
 output storageAccountName string = storage.name
+// template:begin broker
+output serviceBusNamespaceName string = serviceBus.name
+// template:end broker
 output appIdentityName string = appIdentity.name
 output apiAppName string = apiAppName
 output uiAppName string = uiAppName

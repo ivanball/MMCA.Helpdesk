@@ -1,0 +1,2 @@
+- Not included: alert rules beyond the budget, a runbook, a workbook, Redis, a message broker, a
+  gateway and the mobile head.

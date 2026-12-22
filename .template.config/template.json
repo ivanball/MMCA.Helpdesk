@@ -334,6 +334,16 @@
       "type": "computed",
       "value": "(signIn && database == \"sqlserver\" && !noAspire)"
     },
+    "broker": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Run the app over a message broker: the local stack starts RabbitMQ at every start (or the Azure Service Bus emulator, which keeps its state in the AppHost's SQL Server, when the app's <APP>_BROKER environment variable reads servicebus) and attaches it to the API host; the API host registers the Azure Service Bus transport and declares the integration events it consumes in one class, which build/add-module.ps1 keeps up to date; and the deploy recipe adds an Azure Service Bus namespace (Standard tier, Entra-only access). A host started without the local stack or the recipe (the tests, a bare dotnet run) stays in-process. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED and dotnet new prints a note saying so. Without it integration events travel in-process."
+    },
+    "includeBroker": {
+      "type": "computed",
+      "value": "(broker && database == \"sqlserver\" && !noAspire)"
+    },
     "noTenancy": {
       "type": "parameter",
       "datatype": "bool",
@@ -410,6 +420,8 @@
           "copyOnly": [
             "AGENTS.md",
             "AGENTS.notenancy.md",
+            "AGENTS.broker.md",
+            "AGENTS.notenancy.broker.md",
             "CLAUDE.md",
             ".claude/skills/slice/SKILL.md",
             ".claude/skills/slice/SKILL.notenancy.md"
@@ -592,6 +604,41 @@
           ]
         },
         {
+          "comment": "--broker, SQL Server scaffolds with the AppHost only (includeBroker): the API host's consumer declarations and the architecture tests of the option. The lines of shared files that exist only for the broker are marker regions in the seed (label broker), and build/templates/stage.ps1 injects the text without it beside every swap point (label brokerSwap). The agent guidance reads differently over a broker, so stage.ps1 derives a .broker copy of each of its two tenancy shapes from the one overlay source; the modifiers below rename the right one into place. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeBroker)",
+          "exclude": [
+            "Source/Hosts/MMCA.Helpdesk.Web/Hosting/BrokerConsumers.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerAppHostTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerConsumerCoverageTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerHostComposition.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerHostWiringTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerInProcessTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerNamespaceTests.cs",
+            "AGENTS.broker.md",
+            "AGENTS.notenancy.broker.md"
+          ]
+        },
+        {
+          "condition": "(includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.md",
+            "AGENTS.notenancy.broker.md"
+          ],
+          "rename": {
+            "AGENTS.broker.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            "AGENTS.broker.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.broker.md": "AGENTS.md"
+          }
+        },
+        {
           "comment": "--sign-in with --no-owner: the page test proving the signed-in account becomes the requester has no requester to check, so it goes with the owner axis. Without sign-in the modifier above has already removed it.",
           "condition": "(noOwner)",
           "exclude": [
@@ -637,6 +684,18 @@
       "manualInstructions": [
         {
           "text": "The sign-in option builds on SQL Server with the Aspire AppHost only (its accounts live in a SQL Server database of their own, and the AppHost generates the local signing key and the first administrator's password), and this solution was generated for another database engine or without the AppHost, so no sign-in was generated: every endpoint and page is anonymous. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "brokerIgnored",
+      "condition": "(broker && !includeBroker)",
+      "description": "The broker option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The broker option builds on SQL Server with the Aspire AppHost only (the local stack starts the broker, and its Azure Service Bus emulator keeps its state in the AppHost's SQL Server), and this solution was generated for another database engine or without the AppHost, so no broker was generated: integration events travel in-process. Nothing else changed."
         }
       ],
       "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",

@@ -1,0 +1,6 @@
+    // In-process message bus in the monolith (no MessageBus:Provider configured). When a module is
+    // extracted, the provider and its connection string arrive as configuration (the orchestrator's
+    // WithBroker call locally, deployment settings in the cloud) and this same call wires the
+    // broker. It stays after discovery so its Replace calls still win over the loader's.
+    .Register(s => s.AddBrokerMessaging(builder.Configuration))
+

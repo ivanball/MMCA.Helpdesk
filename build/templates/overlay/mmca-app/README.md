@@ -264,7 +264,7 @@ the first run above).
 
 ### What ships switched on
 
-Four more `mmca-app` options decide what the app ships switched on. None of them changes the
+Five more `mmca-app` options decide what the app ships switched on. None of them changes the
 module's shape, and they compose with everything above.
 
 | Option | Effect |
@@ -275,6 +275,7 @@ module's shape, and they compose with everything above.
 | `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with a round-trip test of the first module's row (create, list, read, update under the current version, a stale version refused, delete) and one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs it beside a SQL Server service container, and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
 <!-- template:end tenancySwap -->
 | `--sign-in` | People sign in. Adds the Identity module (accounts, roles and the token service, in an `Identity` database of its own), makes the API host its own token issuer, requires a signed-in caller on every endpoint of the business module and a signed-in visitor on every page, and seeds a first administrator. The local stack generates the token signing key and the administrator's password as AppHost parameters; the deploy recipe generates an RS256 key pair and reads the password from an environment secret (`infra/DEPLOYMENT.md`). `build/add-module.ps1` and `mmca-page --sign-in` keep later modules and pages signed in too. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored and `dotnet new` prints a note saying so. |
+| `--broker` | Integration events travel over a message broker. The local stack starts RabbitMQ at every start (or the Azure Service Bus emulator, which keeps its state in the AppHost's SQL Server, when the environment variable the AppHost names reads `servicebus`) and attaches it to the API host; the API host registers the Azure Service Bus transport and declares the events it consumes in one class of its `Hosting/` folder, which `build/add-module.ps1` keeps up to date for every later module; and the deploy recipe adds an Azure Service Bus namespace on the Standard tier, reached with Entra alone (`infra/DEPLOYMENT.md`). A broker turns the outbox on, so an event commits with its row and is retried until delivered. A host started without the AppHost or the recipe (the tests, a bare `dotnet run`) stays on the in-process bus. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored and `dotnet new` prints a note saying so. |
 
 ```bash
 dotnet new mmca-app -n Contoso.Support --no-webhooks --no-spanish --integration-tests

@@ -188,6 +188,11 @@ if ($Phase -eq 'Identity') {
         Invoke-Az @('provider', 'register', '--namespace', $namespace, '-o', 'none') | Out-Null
         Write-Host "  registered: $namespace"
     }
+    # template:begin broker
+    # The message broker's namespace.
+    Invoke-Az @('provider', 'register', '--namespace', 'Microsoft.ServiceBus', '-o', 'none') | Out-Null
+    Write-Host '  registered: Microsoft.ServiceBus'
+    # template:end broker
 
     Write-Host "`n=== Resource group ==="
     if ((Invoke-Az @('group', 'exists', '-n', $ResourceGroup)) -eq 'true') {
@@ -313,13 +318,22 @@ $identity = Invoke-AzJson @('identity', 'show', '-n', $identityName, '-g', $Reso
 $registryId = Invoke-Az @('acr', 'show', '-n', $foundation.acrName.value, '--query', 'id', '-o', 'tsv')
 $vaultId = Invoke-Az @('keyvault', 'show', '-n', $outputs.keyVaultName.value, '--query', 'id', '-o', 'tsv')
 $storageId = Invoke-Az @('storage', 'account', 'show', '-n', $outputs.storageAccountName.value, '-g', $ResourceGroup, '--query', 'id', '-o', 'tsv')
+# template:begin broker
+$serviceBusId = Invoke-Az @('servicebus', 'namespace', 'show', '-n', $outputs.serviceBusNamespaceName.value, '-g', $ResourceGroup, '--query', 'id', '-o', 'tsv')
+# template:end broker
 
 Write-Host "`n=== Role grants ==="
 Grant-Role -PrincipalId $identity.principalId -RoleName 'AcrPull' -Scope $registryId -What 'apps: pull images'
 Grant-Role -PrincipalId $identity.principalId -RoleName 'Key Vault Secrets User' -Scope $vaultId -What 'apps: read the runtime secrets'
 Grant-Role -PrincipalId $identity.principalId -RoleName 'Storage Blob Data Contributor' -Scope $storageId -What 'apps: keep the key ring'
+# template:begin broker
+# Data Owner rather than Sender and Receiver: the API host creates its own topics and subscriptions
+# at startup, which takes management rights. Granted here, before the first full run starts the app.
+Grant-Role -PrincipalId $identity.principalId -RoleName 'Azure Service Bus Data Owner' -Scope $serviceBusId -What 'apps: publish and consume integration events'
+# template:end broker
 $deployPrincipalId = Invoke-Az @('identity', 'list', '-g', $ResourceGroup, '--query', "[?name=='$deployIdentityName'] | [0].principalId", '-o', 'tsv')
-if (-not $deployPrincipalId) { throw "No managed identity named $deployIdentityName in $ResourceGroup. Run the identity phase first." }Grant-Role -PrincipalId $deployPrincipalId -RoleName 'AcrPush' -Scope $registryId -What 'deploy principal: push images'
+if (-not $deployPrincipalId) { throw "No managed identity named $deployIdentityName in $ResourceGroup. Run the identity phase first." }
+Grant-Role -PrincipalId $deployPrincipalId -RoleName 'AcrPush' -Scope $registryId -What 'deploy principal: push images'
 
 # The identity becomes a contained user of each database, named by its client id converted to a
 # SID, so the server needs no directory lookup. db_ddladmin is there because the API host applies

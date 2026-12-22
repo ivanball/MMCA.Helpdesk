@@ -59,7 +59,7 @@ Source/
     MMCA.Helpdesk.Tickets.API               TicketsController, the IModule, DI
   Hosts/MMCA.Helpdesk.Web                   the monolith API host (the fixed DI sequence + ModuleLoader)
   Hosts/UI/MMCA.Helpdesk.UI.Web             Blazor Server + MudBlazor front end (calls the API server-side)
-  Hosting/MMCA.Helpdesk.AppHost             Aspire orchestrator (SQL + the API host + the UI)
+  Hosting/MMCA.Helpdesk.AppHost             Aspire orchestrator (SQL + a broker + the API host + the UI)
   Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets   per-DB EF migrations + design-time factory
 Tests/
   Modules/Tickets/...Domain.Tests           xUnit v3 domain tests
@@ -91,8 +91,10 @@ dotnet ef migrations add <Name> \
 dotnet run --project Source/Hosting/MMCA.Helpdesk.AppHost
 ```
 
-When running, the Aspire dashboard lists three resources: `sql`, `web` (the API), and `ui` (the Blazor
-front end). Open the **`ui`** endpoint to browse tickets and open new ones in the browser; the UI is a
+When running, the Aspire dashboard lists four resources: `sql`, the message broker (`rabbitmq`, or the
+Azure Service Bus emulator `servicebus` when `HELPDESK_BROKER=servicebus`), `web` (the API), and `ui`
+(the Blazor front end). Integration events travel through the broker, with the outbox on; the API
+host's settings name no broker, so the tests and a host started on its own stay in-process. Open the **`ui`** endpoint to browse tickets and open new ones in the browser; the UI is a
 **Blazor Server + MudBlazor** app that calls the API server-side via Aspire service discovery (no CORS),
 sending the signed-in person's access token as the bearer. The `web` API itself exposes `GET/POST /Tickets`, `/health`, and `/alive` (there is
 no page at `/` on the API host, so opening the API root returns 404 by design).

@@ -40,6 +40,8 @@ outcome of a silent skip:
   6. the architecture map: five lines, one per layer
   7. the web host: the module assembly discovery scans, and its AddErrorResources call
   8. the frozen wire contract: the new module's integration event joins ExpectedContract
+     and, where the web host declares its broker consumers (Hosting/BrokerConsumers.cs), each
+     event a handler of the module handles joins those declarations
   9. the orchestration host, when the solution has one: the module's own database and its
      data-source routing (a server database resource, or a second file for SQLite)
  10. the web host's appsettings.json: enable the module, one data source per module, pin the outbox
@@ -942,6 +944,79 @@ if ($contractFiles.Count -ne 1) {
         -AlreadyApplied ([regex]::Escape("`"$eventKey {")) `
         -Description "$($contractFiles[0].Name) freezes $Aggregate${verb}IntegrationEvent" `
         -Manual "Add to ExpectedContract in $($contractFiles[0].Name):`n        $contractLine"
+}
+
+# ---- 8b. the broker's consumer declarations ------------------------------------------------------
+Write-Step 'Broker consumer declarations'
+
+# In a solution generated with the broker option the web host declares, in Hosting/BrokerConsumers.cs,
+# every integration event it consumes, and over a broker it receives ONLY those: an event a handler of
+# the new module handles but the file leaves out is published to a topic nobody reads, with no error.
+# So each event a handler of the module handles joins the file, with the using for its namespace (the
+# event may be another module's). A solution without that file runs its events in-process and has
+# nothing to declare. Each line is skipped when it is already there, so a rerun adds nothing twice.
+$brokerConsumers = Join-Path $webHostDir 'Hosting/BrokerConsumers.cs'
+
+if (-not (Test-Path $brokerConsumers)) {
+    Write-Skipped "this solution runs its integration events in-process (no Hosting/BrokerConsumers.cs in $webHostName); nothing to declare"
+} else {
+    $consumerFile = [IO.Path]::GetFileName($brokerConsumers)
+    $moduleCode = @(Get-ChildItem -Path $moduleRoot -Recurse -File -Filter '*.cs' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    $handledEvents = @($moduleCode | ForEach-Object {
+            foreach ($match in [regex]::Matches((Get-Content $_.FullName -Raw), 'IIntegrationEventHandler<\s*(?:\w+\.)*(\w+)\s*>')) { $match.Groups[1].Value }
+        } | Sort-Object -Unique)
+
+    $receiver = [regex]::Match((Get-Content $brokerConsumers -Raw), 'static\s+void\s+Register\(\s*IBrokerConsumerBuilder\s+(\w+)\s*\)')
+    if ($handledEvents -and -not $receiver.Success) {
+        throw @"
+$consumerFile declares no static void Register(IBrokerConsumerBuilder ...), so the consumers of module $Name cannot be placed.
+Declare one line per event in the method the web host hands to AddBrokerMessaging:
+        $(($handledEvents | ForEach-Object { "consumers.RegisterIntegrationEventConsumer<$_>();" }) -join "`n        ")
+"@
+    }
+    if (-not $handledEvents) {
+        Write-Skipped "module $Name handles no integration event; nothing to declare in $consumerFile"
+    }
+
+    $allModuleCode = @(Get-ChildItem -Path $modulesRoot -Recurse -File -Filter '*.cs' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    foreach ($event in $handledEvents) {
+        $registration = "$($receiver.Groups[1].Value).RegisterIntegrationEventConsumer<$event>();"
+        $manual = "Add to $consumerFile, in Register:`n        $registration`nand a using for the namespace that declares $event."
+
+        # The namespace that declares the event, read from its declaring file under Source/Modules.
+        $declaring = @($allModuleCode | Where-Object { (Get-Content $_.FullName -Raw) -match "\b(class|record|struct)\s+(class\s+|struct\s+)?$([regex]::Escape($event))\b" })
+        if ($declaring.Count -ne 1) {
+            throw "$consumerFile : found $($declaring.Count) declaration(s) of $event under Source/Modules, expected 1. Nothing was written for it. $manual"
+        }
+        $namespace = [regex]::Match((Get-Content $declaring[0].FullName -Raw), '(?m)^namespace\s+([\w.]+)\s*;')
+        if (-not $namespace.Success) {
+            throw "$consumerFile : $($declaring[0].Name) declares $event in no file-scoped namespace. Nothing was written for it. $manual"
+        }
+
+        # The using, in the place alphabetical order gives it (SA1210 is an error here): before the
+        # first using that sorts after it, System ones aside, or after the last one.
+        $document = Get-TextDocument $brokerConsumers
+        $using = "using $($namespace.Groups[1].Value);"
+        if (($document.Lines -join "`n") -match "(?m)^$([regex]::Escape($using))$") {
+            Write-Skipped "$consumerFile imports $($namespace.Groups[1].Value)"
+        } else {
+            $usings = @(for ($i = 0; $i -lt $document.Lines.Count; $i++) { if ($document.Lines[$i] -match '^using\s+([\w.]+);$') { @{ Line = $i; Name = $Matches[1] } } })
+            if (-not $usings) { throw "$consumerFile has no using directive to place the new one beside. $manual" }
+            $after = @($usings | Where-Object { $_.Name -notmatch '^System(\.|$)' -and [string]::Compare($_.Name, $namespace.Groups[1].Value, [StringComparison]::OrdinalIgnoreCase) -gt 0 })
+            $at = if ($after) { $after[0].Line } else { $usings[-1].Line + 1 }
+            $document.Lines.Insert($at, $using)
+            Save-TextDocument $document
+            Write-Applied "$consumerFile imports $($namespace.Groups[1].Value)"
+        }
+
+        Add-AfterAnchor `
+            -Path $brokerConsumers `
+            -Anchor '^\s*\w+\.RegisterIntegrationEventConsumer<' `
+            -Insert @($registration) `
+            -AlreadyApplied ('RegisterIntegrationEventConsumer<\s*(\w+\.)*' + [regex]::Escape($event) + '\s*>') `
+            -Description "$consumerFile declares the consumer of $event" `
+            -Manual $manual
+    }
 }
 
 # ---- 9. the orchestration host: the module's own database ----------------------------------------
