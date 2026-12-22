@@ -158,6 +158,14 @@ Invoke-Step 'Install' {
 # Zeta.Warehouse asks for the integration tier, so one case still compiles the unsigned, tenant-aware
 # tier (its tenant separation tests included) now that Contoso.Support's tier is the tenant-free one;
 # Harbor.Freight leaves the option out and is the case that proves the tier is absent by default.
+#
+# The broker (--broker) rides on Harbor.Freight, the one case that adds a module BEFORE its build: the
+# option's own fitness test (every handled integration event has a consumer) has to pass in the
+# generated app after build/add-module.ps1 has added a module, and the case's deploy recipe gets the
+# Service Bus namespace. Contoso.Support and Zeta.Warehouse leave it out and are swept for every trace
+# of it; Nordic.Books passes it on the sqlite shape with no orchestration project, where it is ignored
+# with a printed note. The other ignored shapes, and the option beside --no-tenancy, are generated
+# without a build by the probe steps below.
 $cases = @(
     @{
         Name = 'Contoso.Support'; Module = 'Billing'; Aggregate = 'Invoice'
@@ -167,6 +175,7 @@ $cases = @(
         NoWebhooks = $true; NoSpanish = $true; IntegrationTests = $true
         SignIn = $false
         NoTenancy = $true
+        Broker = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -177,6 +186,7 @@ $cases = @(
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
         SignIn = $false
         NoTenancy = $false
+        Broker = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -187,6 +197,7 @@ $cases = @(
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
         SignIn = $true
         NoTenancy = $false
+        Broker = $true
         Child = 'DeliveryAddress'; ChildPlural = 'DeliveryAddresses'
     },
     @{
@@ -197,6 +208,7 @@ $cases = @(
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
         SignIn = $true
         NoTenancy = $false
+        Broker = $true
         Child = ''; ChildPlural = ''
     }
 )
@@ -1435,6 +1447,384 @@ function Get-FirstAdministratorTenancyProblems {
     $problems
 }
 
+# ---- message broker (--broker) -------------------------------------------------------------------
+# The option runs the app over a message broker. The local stack starts one at every start (RabbitMQ,
+# or the Azure Service Bus emulator when the app's <APP>_BROKER variable reads servicebus) and attaches
+# it to the API host; the API host registers the Azure Service Bus transport before its broker call and
+# declares every integration event a module handles in Hosting/BrokerConsumers.cs; the deploy recipe
+# adds a Service Bus namespace that the app's identity reaches with Entra alone. It applies to the SQL
+# Server shape with the orchestration project (the emulator keeps its state in that SQL Server); on any
+# other shape it is ignored and generation prints a note, the treatment --sign-in gets. Every check
+# below returns the problems it found (an empty result is a pass), the way the sign-in checks do.
+
+# The text of the note that says the option was ignored.
+$brokerNotePattern = 'broker option'
+
+# None of these may appear in ANY generated file of an app without the option, documents, resources and
+# copy-only files included, as the sign-in sweep reads them. AddBrokerMessaging( is not among them:
+# every scaffold calls it, and with no provider configured it changes nothing.
+$brokerOnlyNames = @(
+    'AddSelectedBroker', 'WithSelectedBroker', '_BROKER', 'AddAzureServiceBusTransport', 'BrokerConsumers',
+    'RegisterIntegrationEventConsumer', 'Microsoft.ServiceBus', 'MessageBus__AzureServiceBus', 'MessageBus__Provider'
+)
+
+# The one exemption. build/add-module.ps1 is copy-only and ships one text to every shape, and in an app
+# with the option it adds the new module's consumer to Hosting/BrokerConsumers.cs, so it may name these
+# two (acting only where that file exists). Every other name on the list stays forbidden in it too.
+$brokerAddModuleNames = @('BrokerConsumers', 'RegisterIntegrationEventConsumer')
+
+# The deploy recipe's names for the broker. A recipe without the option carries none of them in any of
+# its six files (Service Bus in either spelling is matched on top, case-insensitively).
+$brokerRecipeNames = @(
+    'Microsoft.ServiceBus', 'MessageBus__Provider', 'MessageBus__AzureServiceBus', 'Application__Namespace',
+    'Azure Service Bus Data Owner'
+)
+
+# Never in a recipe WITH the option either: the namespace is reached with an Entra token alone, so no
+# shared access policy, key or connection string is declared, read or handed to an app.
+$brokerKeyNames = @(
+    'AuthorizationRules', 'SharedAccessKey', 'SharedAccessPolicy', 'RootManageSharedAccessKey',
+    'MessageBus__ConnectionString', 'Endpoint=sb://'
+)
+
+# The provider name the framework's Azure Service Bus adapter registers its transport under.
+$serviceBusProvider = 'AzureServiceBus'
+
+# The seed's test classes of the option (beside their helper, BrokerHostComposition), which a generated
+# app with it holds under its own names and an app without it does not hold at all.
+$brokerSeedTests = @('BrokerAppHostTests', 'BrokerHostWiringTests', 'BrokerConsumerCoverageTests', 'BrokerInProcessTests', 'BrokerNamespaceTests')
+
+# A C# file's text with its code notes removed, so a note that names a call is not taken for the call.
+# $null when the file does not exist.
+function Get-CodeWithoutNotes {
+    param([string] $Path)
+
+    if (-not (Test-Path $Path)) { return $null }
+    ("$(Get-Content $Path -Raw)" -replace '(?s)/\*.*?\*/', '') -replace '//[^\r\n]*', ''
+}
+
+# The integration events the handlers under the given roots handle, by type name, distinct.
+function Get-HandledEventNames {
+    param([string[]] $Roots)
+
+    @(foreach ($root in $Roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem -Path $root -Recurse -File -Filter '*.cs' |
+                Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+                ForEach-Object {
+                    foreach ($m in [regex]::Matches("$(Get-Content $_.FullName -Raw)", 'IIntegrationEventHandler<\s*(?:\w+\.)*(\w+)\s*>')) { $m.Groups[1].Value }
+                }
+        }) | Sort-Object -Unique
+}
+
+# Whether the AppHost statement that matches $Pattern is the API host resource's own: the statement
+# starts with the variable the "web" project resource is assigned to, or is that assignment.
+function Test-ApiHostStatement {
+    param([string] $AppHostCode, [string] $Pattern)
+
+    $web = [regex]::Match($AppHostCode, 'var\s+(\w+)\s*=\s*builder\.AddDotnetProject\(\s*"web"')
+    if (-not $web.Success) { return $false }
+    $name = [regex]::Escape($web.Groups[1].Value)
+    @($AppHostCode -split ';' | Where-Object { $_ -match $Pattern -and $_ -match "^\s*($name\b|var\s+$name\s*=)" }).Count -gt 0
+}
+
+# B1: the option, as dotnet new describes it: a switch, off unless given.
+function Get-BrokerOptionProblems {
+    $help = @(dotnet new mmca-app -h 2>&1 | ForEach-Object { "$_" })
+    $global:LASTEXITCODE = 0
+    $at = -1
+    for ($i = 0; $i -lt $help.Count; $i++) {
+        if ($help[$i] -match '^\s+(-[\w-]+, )?--broker(\s|$)') { $at = $i; break }
+    }
+    if ($at -lt 0) { return 'dotnet new mmca-app -h lists no --broker option' }
+
+    $block = @($help[$at])
+    for ($i = $at + 1; $i -lt $help.Count -and $help[$i] -notmatch '^\s+-'; $i++) { $block += $help[$i] }
+    $text = $block -join "`n"
+    if ($text -notmatch 'Type:\s*bool\b') { '--broker is not a switch (Type: bool)' }
+    if ($text -notmatch 'Default:\s*false\b') { '--broker is not off unless given (Default: false)' }
+}
+
+# B2: an app without the option (left out, or ignored on its shape) holds nothing of it. No path names
+# Broker (the seed's tests of the option and the host's declarations among them), no file names a piece
+# of it, and the API host still makes the broker call every scaffold makes.
+function Get-BrokerAbsenceProblems {
+    param([string] $AppRoot, [string] $AppName)
+
+    $problems = @()
+    $tree = Get-GeneratedTree -AppRoot $AppRoot
+
+    $named = @($tree | ForEach-Object { $_.FullName.Substring($AppRoot.Length) } | Where-Object { $_ -cmatch 'Broker' })
+    if ($named) {
+        $problems += "$($named.Count) path(s) name Broker, e.g.:`n    $(($named | Select-Object -First 5) -join "`n    ")"
+    }
+
+    $all = ($brokerOnlyNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $narrow = ($brokerOnlyNames | Where-Object { $brokerAddModuleNames -notcontains $_ } | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $addModule = [IO.Path]::GetFullPath((Join-Path $AppRoot 'build/add-module.ps1'))
+    $hits = @($tree | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
+            $regex = if ([IO.Path]::GetFullPath($_.FullName) -eq $addModule) { $narrow } else { $all }
+            $hit = Select-String -Path $_.FullName -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$($_.FullName.Substring($AppRoot.Length)) line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+    if ($hits) {
+        $problems += "$($hits.Count) file(s) name a piece of the broker option, e.g.:`n    $(($hits | Select-Object -First 10) -join "`n    ")"
+    }
+
+    $program = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/$AppName.Web/Program.cs")
+    if ($null -eq $program) {
+        $problems += "no Source/Hosts/$AppName.Web/Program.cs"
+    } elseif ($program -notmatch '\.AddBrokerMessaging\(') {
+        $problems += 'the API host no longer calls AddBrokerMessaging, which every scaffold keeps (with no provider it changes nothing)'
+    }
+
+    $problems
+}
+
+# B3: an app with the option holds the subjects of the seed's five tests of it, under its own names.
+# S1 the local stack starts the selected broker on its SQL Server resource and attaches it to the API
+# host; S2 the API host registers the Service Bus transport before its broker call and hands that call
+# its declarations; S3 the declarations name every integration event a module handles; S4 no settings
+# file of the API host names a provider; S5 Application:Namespace reaches the API host (its base
+# settings, or both the local stack and the recipe). The five tests themselves arrived too.
+function Get-BrokerPresenceProblems {
+    param([string] $AppRoot, [string] $AppName)
+
+    $problems = @()
+    $variable = $AppName.Split('.')[-1].ToUpperInvariant() + '_BROKER'
+
+    # S1
+    $appHost = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosting/$AppName.AppHost/Program.cs")
+    if ($null -eq $appHost) {
+        $problems += "no Source/Hosting/$AppName.AppHost/Program.cs"
+        $appHost = ''
+    } else {
+        $sql = [regex]::Match($appHost, 'var\s+(\w+)\s*=\s*builder\.AddSqlServer\(')
+        $selector = [regex]::Match($appHost, 'var\s+(?<attach>\w+)\s*=\s*builder\.AddSelectedBroker\(\s*"' + [regex]::Escape($variable) + '"\s*,\s*(?<sql>\w+)\s*\)')
+        if (-not $selector.Success) {
+            $problems += "the AppHost does not start its broker with builder.AddSelectedBroker(`"$variable`", <the SQL Server resource>)"
+        } else {
+            if (-not $sql.Success -or $selector.Groups['sql'].Value -ne $sql.Groups[1].Value) {
+                $problems += 'AddSelectedBroker is not handed the SQL Server resource the AppHost declares (builder.AddSqlServer)'
+            }
+            $attach = '\.WithSelectedBroker\(\s*' + [regex]::Escape($selector.Groups['attach'].Value) + '\s*\)'
+            if (-not (Test-ApiHostStatement -AppHostCode $appHost -Pattern $attach)) {
+                $problems += "the API host resource (`"web`") does not take the selected broker (WithSelectedBroker($($selector.Groups['attach'].Value)))"
+            }
+        }
+    }
+
+    # S2
+    $program = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/$AppName.Web/Program.cs")
+    if ($null -eq $program) {
+        $problems += "no Source/Hosts/$AppName.Web/Program.cs"
+    } else {
+        $transport = [regex]::Match($program, '\.AddAzureServiceBusTransport\(\s*\)')
+        $brokerCall = [regex]::Match($program, '\.AddBrokerMessaging\(')
+        if (-not $transport.Success) {
+            $problems += 'the API host does not call AddAzureServiceBusTransport()'
+        } elseif ($brokerCall.Success -and $transport.Index -gt $brokerCall.Index) {
+            $problems += 'the API host calls AddAzureServiceBusTransport() after AddBrokerMessaging, which resolves the transport while it registers'
+        }
+        if ($program -notmatch 'AddBrokerMessaging\(\s*[\w.]+\s*,\s*(\w+\.)*BrokerConsumers\.Register\s*\)') {
+            $problems += 'the API host does not hand BrokerConsumers.Register to AddBrokerMessaging'
+        }
+    }
+
+    # S3
+    $handled = @(Get-HandledEventNames -Roots @(Join-Path $AppRoot 'Source/Modules'))
+    if (-not $handled) { $problems += 'no module handles an integration event, so the declarations were compared with nothing' }
+    $consumers = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/$AppName.Web/Hosting/BrokerConsumers.cs")
+    if ($null -eq $consumers) {
+        $problems += "no Source/Hosts/$AppName.Web/Hosting/BrokerConsumers.cs"
+    } else {
+        if ($consumers -notmatch '\bclass\s+BrokerConsumers\b') { $problems += 'Hosting/BrokerConsumers.cs declares no class BrokerConsumers' }
+        if ($consumers -notmatch '\bstatic\s+void\s+Register\(\s*IBrokerConsumerBuilder\s+\w+\s*\)') { $problems += 'BrokerConsumers declares no static void Register(IBrokerConsumerBuilder ...)' }
+        foreach ($event in $handled) {
+            if ($consumers -notmatch ('RegisterIntegrationEventConsumer<\s*(\w+\.)*' + [regex]::Escape($event) + '\s*>')) {
+                $problems += "BrokerConsumers declares no consumer for $event, which a module handles"
+            }
+        }
+    }
+
+    # S4
+    $hostRoot = Join-Path $AppRoot "Source/Hosts/$AppName.Web"
+    $settingsFiles = @(Get-ChildItem -Path $hostRoot -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue)
+    if (-not @($settingsFiles | Where-Object { $_.Name -eq 'appsettings.json' })) { $problems += "no appsettings.json in $hostRoot" }
+    foreach ($settingsFile in $settingsFiles) {
+        if ($null -ne (Get-JsonMember (Get-Content $settingsFile.FullName -Raw | ConvertFrom-Json) 'MessageBus', 'Provider')) {
+            $problems += "$($settingsFile.Name) of the API host names MessageBus:Provider, so a host started without the local stack or the recipe is not in-process"
+        }
+    }
+    $launch = Join-Path $hostRoot 'Properties/launchSettings.json'
+    if ((Test-Path $launch) -and (Select-String -Path $launch -Pattern 'MessageBus__Provider' -SimpleMatch -Quiet)) {
+        $problems += 'a launch profile of the API host sets MessageBus__Provider'
+    }
+
+    # S5
+    $baseSettings = Join-Path $hostRoot 'appsettings.json'
+    $inBase = (Test-Path $baseSettings) -and -not [string]::IsNullOrWhiteSpace((Get-JsonMember (Get-Content $baseSettings -Raw | ConvertFrom-Json) 'Application', 'Namespace'))
+    $inLocalStack = Test-ApiHostStatement -AppHostCode $appHost -Pattern '"Application__Namespace"'
+    $mainBicep = Join-Path $AppRoot 'infra/main.bicep'
+    $inRecipe = (Test-Path $mainBicep) -and (Select-String -Path $mainBicep -Pattern 'Application__Namespace' -SimpleMatch -Quiet)
+    if (-not ($inBase -or ($inLocalStack -and $inRecipe))) {
+        $problems += "Application:Namespace does not reach the API host wherever a broker runs (base settings $inBase, AppHost $inLocalStack, recipe $inRecipe): set it in its appsettings.json, or in both the AppHost and infra/main.bicep"
+    }
+
+    # The tests of the option, under the app's names.
+    foreach ($class in $brokerSeedTests) {
+        $file = Join-Path $AppRoot "Tests/Architecture/$AppName.Architecture.Tests/Messaging/$class.cs"
+        if (-not (Test-Path $file)) {
+            $problems += "no Tests/Architecture/$AppName.Architecture.Tests/Messaging/$class.cs"
+        } elseif ((Get-Content $file -Raw) -notmatch "\bclass\s+$class\b") {
+            $problems += "Messaging/$class.cs declares no class $class"
+        }
+    }
+
+    $problems
+}
+
+# B4: a module added later through build/add-module.ps1 (told nothing about the broker) has every
+# integration event it handles declared in Hosting/BrokerConsumers.cs. The generated app's own
+# BrokerConsumerCoverageTests proves the same after the build; this names the cause when it fails.
+function Get-LaterModuleBrokerProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module)
+
+    $events = @(Get-HandledEventNames -Roots @(Join-Path $AppRoot "Source/Modules/$Module"))
+    if (-not $events) { return "module $Module handles no integration event, so the check would pass having compared nothing" }
+    $consumers = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/$AppName.Web/Hosting/BrokerConsumers.cs")
+    if ($null -eq $consumers) { return "no Source/Hosts/$AppName.Web/Hosting/BrokerConsumers.cs to read the declarations from" }
+    foreach ($event in $events) {
+        if ($consumers -notmatch ('RegisterIntegrationEventConsumer<\s*(\w+\.)*' + [regex]::Escape($event) + '\s*>')) {
+            "BrokerConsumers declares no consumer for $event, which the module $Module added through build/add-module.ps1 handles"
+        }
+    }
+}
+
+# B5, absent: a recipe without the option names none of its pieces in any of its six files.
+function Get-BrokerRecipeAbsenceProblems {
+    param([string] $AppRoot)
+
+    $regex = (($brokerRecipeNames | ForEach-Object { [regex]::Escape($_) }) + @('(?i:service\s?bus)')) -join '|'
+    @(foreach ($file in $deployRecipeFiles) {
+            $full = Join-Path $AppRoot $file
+            if (-not (Test-Path $full)) { "no $file"; continue }
+            $hit = Select-String -Path $full -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$file line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+}
+
+# B5, present: the deploy recipe of an app with the option. One Service Bus namespace, Standard tier,
+# local (key) authentication disabled; the app's identity granted Azure Service Bus Data Owner on it by
+# the bootstrap script (the role that includes management rights: the host creates its own topics and
+# subscriptions, and the recipe names roles by name, never by id); the API app given the provider, the
+# namespace's host name, the identity's client id and Application__Namespace; no key, policy or
+# connection string anywhere; and a section of DEPLOYMENT.md on the broker. main.bicep is read
+# COMPILED, as the sign-in check reads it; under -SkipBicep only the text half runs.
+function Get-BrokerRecipeProblems {
+    param([string] $AppRoot, [switch] $SkipCompile)
+
+    $problems = @()
+    $read = {
+        param([string] $Relative)
+        $full = Join-Path $AppRoot $Relative
+        if (Test-Path $full) { Get-Content $full -Raw } else { '' }
+    }
+
+    # 1. No key, policy or connection string in any of the six files.
+    $keys = ($brokerKeyNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    foreach ($file in $deployRecipeFiles) {
+        $full = Join-Path $AppRoot $file
+        if (-not (Test-Path $full)) { $problems += "no $file"; continue }
+        $hit = Select-String -Path $full -Pattern $keys -List
+        if ($hit) { $problems += "$file line $($hit.LineNumber) names $($hit.Matches[0].Value): the namespace is reached with an Entra token alone" }
+    }
+
+    # 2. The bootstrap script grants the app's identity the data role that includes management, on the
+    # namespace (a scope it reads from the namespace itself).
+    $bootstrap = & $read 'infra/bootstrap.ps1'
+    $grant = @($bootstrap -split "\r?\n" | Where-Object { $_ -match "^\s*Grant-Role\b" -and $_ -match "-RoleName\s+'Azure Service Bus Data Owner'" })
+    if ($grant.Count -ne 1) {
+        $problems += "infra/bootstrap.ps1 grants 'Azure Service Bus Data Owner' $($grant.Count) time(s), expected once, to the app's identity on the namespace"
+    } else {
+        if ($grant[0] -notmatch '-PrincipalId\s+\$identity\.principalId\b') { $problems += "the 'Azure Service Bus Data Owner' grant in infra/bootstrap.ps1 is not for the app's identity (`$identity.principalId)" }
+        $scope = [regex]::Match($grant[0], '-Scope\s+\$(\w+)')
+        if (-not $scope.Success) {
+            $problems += "the 'Azure Service Bus Data Owner' grant in infra/bootstrap.ps1 names no scope variable"
+        } elseif ($bootstrap -notmatch ('(?m)^\s*\$' + [regex]::Escape($scope.Groups[1].Value) + '\s*=[^\r\n]*(?i:servicebus)')) {
+            $problems += "the scope `$$($scope.Groups[1].Value) of the 'Azure Service Bus Data Owner' grant is not read from the Service Bus namespace"
+        }
+    }
+
+    # 3. DEPLOYMENT.md: a section on the broker with its tier, its network posture and its base price.
+    $guide = & $read 'infra/DEPLOYMENT.md'
+    $section = @([regex]::Split($guide, '(?m)^(?=#{2,3} )') | Where-Object { $_ -match '^#{2,3} [^\r\n]*(?i:broker|service bus|messaging)' }) | Select-Object -First 1
+    if (-not $section) {
+        $problems += 'infra/DEPLOYMENT.md has no section on the broker'
+    } else {
+        if ($section -cnotmatch '\bStandard\b') { $problems += 'the broker section of infra/DEPLOYMENT.md does not state the tier (Standard)' }
+        if ($section -notmatch '(?i)public\s+(network|endpoint|internet)') { $problems += 'the broker section of infra/DEPLOYMENT.md does not say the namespace is reached over the public network' }
+        if ($section -cnotmatch '\bEntra\b') { $problems += 'the broker section of infra/DEPLOYMENT.md does not say access is Entra-only' }
+        if ($section -notmatch '(?i)(\$\s?\d+|\b\d+(\.\d+)?\s?(USD|dollars)\b)') { $problems += 'the broker section of infra/DEPLOYMENT.md states no approximate base price' }
+    }
+
+    if ($SkipCompile) { return $problems }
+
+    # 4. The compiled template: the namespace, its tier and authentication, and what the API app reads.
+    $json = @(& az bicep build --file (Join-Path $AppRoot 'infra/main.bicep') --stdout 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $json) {
+        $problems += "az bicep build produced no template for infra/main.bicep (exit code $LASTEXITCODE)"
+        return $problems
+    }
+    $arm = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+    $resources = if ($arm['resources'] -is [System.Collections.IDictionary]) { @($arm['resources'].Values) } else { @($arm['resources']) }
+
+    $namespaces = @($resources | Where-Object { $_['type'] -eq 'Microsoft.ServiceBus/namespaces' })
+    if ($namespaces.Count -ne 1) {
+        $problems += "the compiled template declares $($namespaces.Count) Microsoft.ServiceBus/namespaces resource(s), expected 1"
+    } else {
+        $namespace = $namespaces[0]
+        $sku = if ($namespace.ContainsKey('sku') -and $namespace['sku'].ContainsKey('name')) { "$($namespace['sku']['name'])" } else { '' }
+        $skuParameter = [regex]::Match($sku, "^\[parameters\('([^']+)'\)\]$")
+        if ($skuParameter.Success -and $arm['parameters'].ContainsKey($skuParameter.Groups[1].Value)) {
+            $sku = "$($arm['parameters'][$skuParameter.Groups[1].Value]['defaultValue'])"
+        }
+        if ($sku -ne 'Standard') { $problems += "the Service Bus namespace is on the '$sku' tier, expected Standard (Basic has no topics, Premium costs several hundred USD a month)" }
+        $properties = if ($namespace.ContainsKey('properties')) { $namespace['properties'] } else { @{} }
+        if (-not ($properties.ContainsKey('disableLocalAuth') -and $properties['disableLocalAuth'] -eq $true)) {
+            $problems += 'the Service Bus namespace does not set disableLocalAuth: true, so its shared access keys still work'
+        }
+    }
+    # -eq compares types case-insensitively, as ARM does.
+    if (@($resources | Where-Object { $_['type'] -eq 'Microsoft.ServiceBus/namespaces/authorizationRules' })) {
+        $problems += 'the compiled template declares a Service Bus shared access policy (namespaces/authorizationRules)'
+    }
+    $templateText = Expand-ArmText -Arm $arm -Value $arm['resources']
+    if ($templateText -match "listKeys\([^)]*Microsoft\.ServiceBus") { $problems += 'the compiled template reads a Service Bus key (listKeys)' }
+
+    $api = @($resources | Where-Object {
+            $_['type'] -eq 'Microsoft.App/containerApps' -and $_['properties'] -and $_['properties']['template'] -and
+            (Expand-ArmText -Arm $arm -Value $_['properties']['template']['containers']).Contains("parameters('apiImage')")
+        })
+    if ($api.Count -ne 1) {
+        $problems += "found $($api.Count) container app(s) running parameters('apiImage'), expected 1"
+    } else {
+        $environment = Expand-ArmText -Arm $arm -Value $api[0]['properties']['template']['containers']
+        # Matched in both spellings the compiler emits: a JSON object and a createObject() call.
+        $entries = [ordered]@{
+            "MessageBus__Provider = $serviceBusProvider"            = 'MessageBus__Provider["'']\s*,\s*["'']value["'']\s*[,:]\s*["'']' + $serviceBusProvider + '["'']'
+            'MessageBus__AzureServiceBus__FullyQualifiedNamespace'  = 'MessageBus__AzureServiceBus__FullyQualifiedNamespace["'']\s*,\s*["'']value["'']'
+            'MessageBus__AzureServiceBus__ManagedIdentityClientId'  = 'MessageBus__AzureServiceBus__ManagedIdentityClientId["'']\s*,\s*["'']value["'']'
+            'Application__Namespace'                                = 'Application__Namespace["'']\s*,\s*["'']value["'']'
+        }
+        foreach ($what in $entries.Keys) {
+            if ($environment -notmatch $entries[$what]) { $problems += "the API app's environment has no $what" }
+        }
+    }
+
+    $problems
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -1568,6 +1958,85 @@ Invoke-Step '--no-tenancy on every shape (generation only)' {
     }
 }
 
+# B1 and B2 on the shapes no case takes: --broker is a switch, off unless given, and beside --no-aspire
+# alone or --database postgresql it is ignored with the printed note and leaves nothing of itself
+# behind. Generation only (no restore, no build); Nordic.Books proves the third ignored shape through a
+# full run.
+Invoke-Step '--broker is an option, ignored with its note where it does not apply (generation only)' {
+    $problems = @(Get-BrokerOptionProblems)
+    if ($problems) { throw "mmca-app --broker:`n  $($problems -join "`n  ")" }
+    Write-Host "  --broker is a switch, off unless given"
+
+    $probeApp = 'Acme.Relay'
+    foreach ($probe in @(
+            @{ Label = '--no-aspire'; Flags = @('--no-aspire') }
+            @{ Label = '--database postgresql'; Flags = @('--database', 'postgresql') }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --broker --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) --broker failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $problems = @()
+        if (($lines -join "`n") -notmatch $brokerNotePattern) { $problems += 'the broker option was ignored without the printed note' }
+        $problems += @(Get-BrokerAbsenceProblems -AppRoot $probeRoot -AppName $probeApp)
+        if (Test-Path (Join-Path $probeRoot 'infra/main.bicep')) { $problems += @(Get-BrokerRecipeAbsenceProblems -AppRoot $probeRoot) }
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label) --broker:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): ignored with the note, nothing of the broker generated"
+    }
+}
+
+# B3 on the two shapes with the option that no case takes: beside --no-tenancy, without and with
+# sign-in. Generation only: the subjects of the option's five seed tests are there under the probe's
+# names, its recipe carries the namespace (compiled unless -SkipBicep), and nothing names tenancy, so
+# the option's own files hold no tenant either. Harbor.Freight builds and tests the option.
+Invoke-Step '--broker beside --no-tenancy (generation only)' {
+    $probeApp = 'Solo.Relay'
+    foreach ($probe in @(
+            @{ Label = '--broker --no-tenancy'; Flags = @() }
+            @{ Label = '--broker --sign-in --no-tenancy'; Flags = @('--sign-in') }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --broker --no-tenancy --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $problems = @()
+        if (($lines -join "`n") -match $brokerNotePattern) { $problems += 'the ignored-broker note printed on a shape the option applies to' }
+        $problems += @(Get-BrokerPresenceProblems -AppRoot $probeRoot -AppName $probeApp)
+        $problems += @(Get-BrokerRecipeProblems -AppRoot $probeRoot -SkipCompile:$SkipBicep)
+        $problems += @(Get-TenancyAbsenceProblems -AppRoot $probeRoot)
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label):`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): the option's subjects and recipe are there, and nothing names tenancy"
+    }
+}
+
 foreach ($case in $cases) {
     $appName = $case.Name
 
@@ -1589,9 +2058,12 @@ foreach ($case in $cases) {
     if ($case.NoSpanish) { $optionFlags += '--no-spanish' }
     if ($case.IntegrationTests) { $optionFlags += '--integration-tests' }
     if ($case.SignIn) { $optionFlags += '--sign-in' }
+    if ($case.Broker) { $optionFlags += '--broker' }
     $includesIntegration = $case.IntegrationTests -and -not $case.Database
     # Sign-in applies to the SQL Server shape with the orchestration project, and to nothing else.
     $includesSignIn = $case.SignIn -and -not $case.Database -and -not $case.NoAspire
+    # So does the broker: the Service Bus emulator keeps its state in the AppHost's SQL Server.
+    $includesBroker = $case.Broker -and -not $case.Database -and -not $case.NoAspire
     $shape = if ($shapeFlags -or $optionFlags) { ($shapeFlags + $optionFlags) -join ' ' } else { 'default shape' }
 
     # Generate straight into WorkPath: preferNameDirectory already creates the <AppName> folder, so
@@ -1782,6 +2254,24 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
                 Write-Host "  key pair, Identity database and first administrator in all four files$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' } else { ', and a filled-in parameter file compiles' })"
             } else {
                 Write-Host "  none of the $($signInRecipeNames.Count) sign-in names in the $($deployRecipeFiles.Count) recipe files"
+            }
+        }
+
+        # B5: the recipe of a broker app carries the Service Bus namespace, its role and the API app's
+        # four settings, and no key; the recipe of any other app carries none of the broker's names.
+        Invoke-Step "Broker deploy recipe of $appName ($(if ($includesBroker) { 'with the broker' } else { 'without the broker' }))" {
+            $problems = if ($includesBroker) {
+                @(Get-BrokerRecipeProblems -AppRoot $appRoot -SkipCompile:$SkipBicep)
+            } else {
+                @(Get-BrokerRecipeAbsenceProblems -AppRoot $appRoot)
+            }
+            if ($problems) {
+                throw "The deploy recipe of $appName does not match its broker option ($($problems.Count) problem(s)):`n  $($problems -join "`n  ")"
+            }
+            if ($includesBroker) {
+                Write-Host "  one Standard namespace with local authentication off, the Data Owner grant, the API app's four settings, no key, and the guide's section$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' })"
+            } else {
+                Write-Host "  none of the broker's names in the $($deployRecipeFiles.Count) recipe files"
             }
         }
     }
@@ -1977,6 +2467,32 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
+    # B1 to B3: the broker option, both ways round. The case that gets it holds every subject of the
+    # option's five seed tests; every other case holds none of it, and a case that asked for it on a
+    # shape it does not apply to gets the note.
+    Invoke-Step "Broker $appName ($(if ($includesBroker) { 'with the broker' } elseif ($case.Broker) { 'asked for, ignored on this shape' } else { 'without the broker' }))" {
+        $problems = @()
+        $noteShown = $generateOutput -match $brokerNotePattern
+        $ignored = $case.Broker -and -not $includesBroker
+        if ($ignored -and -not $noteShown) { $problems += 'the broker option was ignored without the printed note' }
+        if ($noteShown -and -not $ignored) { $problems += 'the ignored-broker note printed for a case it does not apply to' }
+
+        if ($includesBroker) {
+            $problems += @(Get-BrokerPresenceProblems -AppRoot $appRoot -AppName $appName)
+        } else {
+            $problems += @(Get-BrokerAbsenceProblems -AppRoot $appRoot -AppName $appName)
+        }
+
+        if ($problems) {
+            throw "Broker check failed for ${appName}:`n  $($problems -join "`n  ")"
+        }
+        if ($includesBroker) {
+            Write-Host "  the local stack's selected broker on the API host, the transport before the broker call, a consumer per handled event, no provider in the host's settings, the namespace supplied, and the five tests"
+        } else {
+            Write-Host "  no Broker path, none of the $($brokerOnlyNames.Count) broker names, AddBrokerMessaging still called$(if ($ignored) { ', and the note' })"
+        }
+    }
+
     # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
     # BEFORE the case's own build, so its one build and test run covers them too. The script is told
     # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
@@ -2028,6 +2544,22 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
+    # B4: in a broker app, the module build/add-module.ps1 added above (told nothing about the broker)
+    # has its integration events declared in Hosting/BrokerConsumers.cs. Read here so a failure names
+    # the cause; the generated app's own coverage test proves it again after the build, further down.
+    if ($includesBroker) {
+        if (-not $includesSignIn) {
+            throw "$appName takes the broker without sign-in, so no module is added before its build and a later module's consumer would go unchecked. Keep the broker on the case that adds a module before its build."
+        }
+        Invoke-Step "Later module $signedModule is consumed over the broker in $appName" {
+            $problems = @(Get-LaterModuleBrokerProblems -AppRoot $appRoot -AppName $appName -Module $signedModule)
+            if ($problems) {
+                throw "The module added to the broker app $appName is not consumed over the broker:`n  $($problems -join "`n  ")"
+            }
+            Write-Host "  every integration event $signedModule handles is declared in Hosting/BrokerConsumers.cs"
+        }
+    }
+
     Invoke-Step "Framework pin $appName" {
         $pins = @(Get-MmcaPins (Join-Path $appRoot 'Directory.Packages.props'))
         $wrong = @($pins | Where-Object { $_ -ne $seedVersion } | Sort-Object -Unique)
@@ -2071,6 +2603,15 @@ identical to the shape sweep above. This is the check that tells them apart.
     if (-not $SkipTests) {
         Invoke-Step "Test $appName" {
             dotnet test --solution $slnx -c Release --no-build --minimum-expected-tests 1
+        }
+
+        # B4: the solution run above passes just as happily if the option's coverage test was never
+        # discovered, so in a broker app it runs again on its own with a floor, after the later module.
+        if ($includesBroker) {
+            Invoke-Step "Broker consumer coverage of $appName (its own fitness test, with the later module)" {
+                $architectureTests = Join-Path $appRoot "Tests/Architecture/$appName.Architecture.Tests/$appName.Architecture.Tests.csproj"
+                dotnet test --project $architectureTests -c Release --no-build -- --filter-class '*.BrokerConsumerCoverageTests' --minimum-expected-tests 1
+            }
         }
     }
 
