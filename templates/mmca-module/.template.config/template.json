@@ -95,6 +95,12 @@
       "valueTransform": "toPluralLower",
       "replaces": "comments",
       "description": "Lower-case plural child name: the REST route segment and prose."
+    },    "childPluralField": {
+      "type": "derived",
+      "valueSource": "child",
+      "valueTransform": "toPluralField",
+      "replaces": "_comments",
+      "description": "The child collection's private backing field: an underscore plus the plural child name with only its first letter lower-cased (LineItem -> _lineItems, DeliveryAddress -> _deliveryAddresses). EF Core finds the field behind a read-only collection navigation by that spelling alone, so the all-lower-case plural (_deliveryaddresses) compiles and then fails the first migration with 'No backing field was found'. Longer than childPluralLower's token and starting one character earlier, so it wins wherever the field is named."
     },
     "flat": {
       "type": "parameter",
@@ -221,6 +227,8 @@
     "pluralS": { "identifier": "replace", "pattern": "$", "replacement": "s" },
     "toPlural": { "identifier": "chain", "steps": [ "pluralConsonantY", "pluralSibilant", "pluralS" ] },
     "toPluralLower": { "identifier": "chain", "steps": [ "toPlural", "lowerCase" ] },
+    "fieldPrefix": { "identifier": "replace", "pattern": "^", "replacement": "_" },
+    "toPluralField": { "identifier": "chain", "steps": [ "toPlural", "firstLowerCase", "fieldPrefix" ] },
 
     "engineSqlServerPascal": { "identifier": "replace", "pattern": "^sqlserver$", "replacement": "SqlServer" },
     "engineSqlitePascal": { "identifier": "replace", "pattern": "^sqlite$", "replacement": "Sqlite" },
