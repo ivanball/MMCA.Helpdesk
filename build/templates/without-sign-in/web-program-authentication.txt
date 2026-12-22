@@ -1,0 +1,38 @@
+// Authentication. When an Identity issuer is configured (Authentication:JwtBearer:Authority), validate
+// RS256 tokens against its JWKS. This monolith seed ships WITHOUT an Identity module, so by default the
+// authority is unset and we register a bare auth scheme to satisfy the middleware pipeline; the Tickets
+// endpoints are [AllowAnonymous] until you add Identity (GETTING-STARTED.md Phase 8) and set the
+// authority, at which point you flip the controller back to [Authorize].
+// Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
+// tokens. It has no default (ADR-004): a host with an authority and no audience fails at startup
+// rather than validating against a value nobody configured.
+// Passing the configuration and the environment lets the framework resolve RequireHttpsMetadata
+// secure-by-default: HTTPS metadata is required everywhere except Development, and an authority that
+// can only be reached over cleartext (an in-cluster internal ingress) opts out per environment with
+// Authentication:JwtBearer:RequireHttpsMetadata = false, which logs one startup warning.
+var jwtAuthority = builder.Configuration["Authentication:JwtBearer:Authority"];
+if (!string.IsNullOrWhiteSpace(jwtAuthority))
+{
+    services.AddForwardedJwtBearer(
+        authority: jwtAuthority,
+        audience: JwtAudience.RequireConfigured(builder.Configuration[JwtAudience.ConfigKey]),
+        configuration: builder.Configuration,
+        environment: builder.Environment);
+}
+else
+{
+    services.AddAuthentication();
+
+    // SECURITY (SEC-Common-16): AddAuthorizationPolicies, not the bare AddAuthorization, so both
+    // branches register the same authorization model. It brings the framework's fallback policy,
+    // which makes an endpoint declaring NO authorization metadata require an authenticated caller
+    // instead of publishing every inherited action anonymously. Nothing here relies on that today:
+    // every endpoint this host routes states its own decision (TicketsController is
+    // [AllowAnonymous]; the probes, JWKS and OIDC discovery endpoints the framework maps declare
+    // [AllowAnonymous] themselves, and /health, /alive and /.well-known are exempt by path prefix).
+    // The point is the next endpoint someone adds. A host that cannot annotate its anonymous
+    // surface yet opts out deliberately with
+    // AddAuthorizationPolicies(options => options.Enabled = false).
+    services.AddAuthorizationPolicies();
+}
+

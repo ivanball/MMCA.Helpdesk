@@ -1,0 +1,2 @@
+    .WithEnvironment("FirstAdministrator__Email", "admin@example.com")
+    .WithEnvironment("FirstAdministrator__Name", "Administrator")

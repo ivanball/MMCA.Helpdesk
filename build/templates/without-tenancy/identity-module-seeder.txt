@@ -1,0 +1,2 @@
+/// <c>FirstAdministrator</c> settings when the app has no active administrator. It runs
+/// on every start, in a scope of its own, and does nothing once there is one.

@@ -11,7 +11,9 @@
     "noDescription": { "longName": "no-description", "shortName": "" },
     "noOwner": { "longName": "no-owner", "shortName": "" },
     "database": { "longName": "database", "shortName": "" },
-    "noSpanish": { "longName": "no-spanish", "shortName": "" }
+    "noSpanish": { "longName": "no-spanish", "shortName": "" },
+    "signIn": { "longName": "sign-in", "shortName": "" },
+    "noTenancy": { "longName": "no-tenancy", "shortName": "" }
   },
   "usageExamples": [
     "-n Billing --app Contoso.Support --aggregate Invoice",

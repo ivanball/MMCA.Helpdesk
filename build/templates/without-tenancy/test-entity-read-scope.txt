@@ -1,0 +1,2 @@
+/// rows, so every caller the controller admits may read every ticket. The same reason is why it
+/// opts in to the unscoped

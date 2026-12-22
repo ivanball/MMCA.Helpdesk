@@ -1,0 +1,25 @@
+/// Sign-in end to end, against the real API host and real SQL Server: a visitor registers and signs in;
+/// the access token carries the id; a refresh returns a token that works.
+==== next swap ====
+        var registered = await callers.RegisteredMemberAsync();
+==== next swap ====
+        var signedIn = await callers.SignedInAsync(registered.Email!, registered.Password!);
+
+==== next swap ====
+    public async Task TheAccessToken_CarriesTheId()
+==== next swap ====
+        var member = await callers.RegisteredMemberAsync();
+==== next swap ====
+        using var response = await callers.Visitor().SendAsync(HttpMethod.Get, SignedInOnlyPath);
+
+==== next swap ====
+        var member = await callers.RegisteredMemberAsync();
+==== next swap ====
+        using var response = await callers.Visitor().SendAsync(
+==== next swap ====
+    public async Task TheSameEmail_Twice_IsRefused()
+==== next swap ====
+        var member = await callers.RegisteredMemberAsync();
+==== next swap ====
+        using var again = await callers.RegisterAsync(member.Email!, ApiCallers.NewPassword());
+

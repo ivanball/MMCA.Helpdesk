@@ -30,6 +30,14 @@
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.Infrastructure\MMCA.Helpdesk.Tickets.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.Shared\MMCA.Helpdesk.Tickets.Shared.csproj" />
     <ProjectReference Include="..\..\..\Source\Modules\Tickets\MMCA.Helpdesk.Tickets.API\MMCA.Helpdesk.Tickets.API.csproj" />
+    <!-- template:begin signIn -->
+    <!-- Identity module layers -->
+    <ProjectReference Include="..\..\..\Source\Modules\Identity\MMCA.Helpdesk.Identity.Domain\MMCA.Helpdesk.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Source\Modules\Identity\MMCA.Helpdesk.Identity.Application\MMCA.Helpdesk.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\..\Source\Modules\Identity\MMCA.Helpdesk.Identity.Infrastructure\MMCA.Helpdesk.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\Source\Modules\Identity\MMCA.Helpdesk.Identity.Shared\MMCA.Helpdesk.Identity.Shared.csproj" />
+    <ProjectReference Include="..\..\..\Source\Modules\Identity\MMCA.Helpdesk.Identity.API\MMCA.Helpdesk.Identity.API.csproj" />
+    <!-- template:end signIn -->
     <!-- The API host: WebHostRegistrationSnapshotTests runs its entry point up to builder.Build() to
          capture the composed registration graph. -->
     <ProjectReference Include="..\..\..\Source\Hosts\MMCA.Helpdesk.Web\MMCA.Helpdesk.Web.csproj" />

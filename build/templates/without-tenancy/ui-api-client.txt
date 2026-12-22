@@ -1,0 +1,4 @@
+/// <c>AuditHistoryPanel</c> reads the audit-history endpoint through, so that read carries the same
+/// visitor forwarding as every other call (see <see cref="GetPageAsync"/>).
+==== next swap ====
+    /// as every other call.

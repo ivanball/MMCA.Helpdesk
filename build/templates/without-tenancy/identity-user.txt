@@ -1,0 +1,2 @@
+/// A person who signs in. Created through the <see cref="Create"/> factory (returns a
+/// <see cref="Result{T}"/>); one email holds one account.

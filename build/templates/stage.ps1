@@ -15,7 +15,13 @@ Run it before packing, or to refresh a local install:
 
     pwsh build/templates/stage.ps1
     dotnet pack build/templates/MMCA.Templates.csproj -o ./artifacts
-    dotnet new install ./artifacts/MMCA.Templates.*.nupkg --force
+    dotnet new uninstall MMCA.Templates
+    dotnet new install ./artifacts/MMCA.Templates.<version>.nupkg
+
+Uninstall first, and repeat it until dotnet new reports the pack is not installed. Installing over
+an installed pack (with or without --force) can leave it registered twice, and the next
+instantiation then fails with "Sequence contains more than one matching element". smoke.ps1 does
+the same in its Install step.
 
 .PARAMETER OutputPath
 Staging root. Defaults to artifacts/template-staging/ (gitignored).
@@ -181,6 +187,66 @@ $markerConditions = @{
     # one-line form beside it.
     'descriptionPair'   = '!noDescription'
     'singleField'       = 'noDescription'
+    # A statement that names the owning user where the app signs people in, injected by
+    # $optionAlternatives beside its 'owner' region without the owner word (a shape with sign-in and
+    # --no-owner, which --notifications reaches through the sign-in it implies).
+    'ownerless'         = 'noOwner'
+    # The same for a statement that counts the status page where the app signs people in.
+    'statusless'        = 'noStatus'
+    # Sign-in (--sign-in): one effective symbol, includeSignIn, which mmca-app computes from the option,
+    # the engine and the orchestration project, and mmca-module and mmca-page take straight from the
+    # option. 'signIn' is a plain removal and may repeat in a file. Where the two shapes differ the
+    # seed holds the signed-in text in a 'signInSwap' (or, for a second one in the same file,
+    # 'signInSwapAlso') region and $signInAlternatives injects the text without sign-in beside it as a
+    # 'noSignIn' region; the two anchor labels exist because an injection anchors on the one end
+    # marker of its label in the file.
+    'signIn'            = 'includeSignIn'
+    # The signed-in person a page reads only to name the requester, so it goes with the owner axis too.
+    'signInOwner'       = '(includeSignIn && !noOwner)'
+    'signInSwap'        = 'includeSignIn'
+    'signInSwapAlso'    = 'includeSignIn'
+    'noSignIn'          = '!includeSignIn'
+    # Tenancy (--no-tenancy), a shape option every template declares as noTenancy. The seed keeps the
+    # tenant-aware branch: 'tenancy' is a plain removal and may repeat in a file. Where a statement must
+    # exist in both shapes and differ, the seed's text sits in a 'tenancySwap' region (it too may
+    # repeat) and $tenancyAlternatives injects the same statement without its tenant part beside EACH
+    # of them as a 'noTenancy' region, one snippet block per region in file order. The 'signIn...'
+    # forms are the combination labels for lines that exist only with sign-in AND differ by tenancy
+    # (the first administrator's tenant), so neither axis nests inside the other there.
+    'tenancy'           = '!noTenancy'
+    'tenancySwap'       = '!noTenancy'
+    'noTenancy'         = 'noTenancy'
+    'signInTenancy'     = '(includeSignIn && !noTenancy)'
+    'signInTenancySwap' = '(includeSignIn && !noTenancy)'
+    'signInNoTenancy'   = '(includeSignIn && noTenancy)'
+    # The integration fixture's environment override: it sets the second sample tenant's database and
+    # the sign-in settings, so with neither it is the base's empty override and leaves.
+    'signInOrTenancy'   = '(includeSignIn || !noTenancy)'
+    # The broker (--broker), mmca-app's alone: one effective symbol, includeBroker, which the template
+    # computes from the option, the engine and the orchestration project. 'broker' is a plain removal
+    # and may repeat in a file; where a passage must exist in both shapes and differ, the seed holds the
+    # broker text in a 'brokerSwap' region and $brokerAlternatives injects the text without it beside
+    # it as a 'noBroker' region.
+    'broker'            = 'includeBroker'
+    'brokerSwap'        = 'includeBroker'
+    'noBroker'          = '!includeBroker'
+    # Live messages (--notifications), mmca-app's alone: includeNotifications, computed from the option,
+    # the engine and the orchestration project, and includeNotificationsExample, which adds a status
+    # and an owner. 'notifications' and 'notificationsExample' are plain removals and may repeat in a
+    # file. Where a passage must exist in both shapes and differ, the seed holds the text with the
+    # option in a 'notificationsSwap' region (the worked example's in 'notificationsExampleSwap', the
+    # broker's composition hook of a wiring test in 'notificationsBrokerSwap') and
+    # $notificationsAlternatives injects the other text beside each as a 'noNotifications'
+    # ('notificationsNoExample', 'notificationsNoBroker') region. mmca-module resolves all of them to
+    # the shape without the option at staging time (Resolve-ModuleNotifications).
+    'notifications'            = 'includeNotifications'
+    'notificationsExample'     = 'includeNotificationsExample'
+    'notificationsSwap'        = 'includeNotifications'
+    'noNotifications'          = '!includeNotifications'
+    'notificationsExampleSwap' = 'includeNotificationsExample'
+    'notificationsNoExample'   = '!includeNotificationsExample'
+    'notificationsBrokerSwap'  = 'includeBroker'
+    'notificationsNoBroker'    = '!includeBroker'
 }
 
 # The two solution axes reach different templates, so the strip lists are not one list.
@@ -221,12 +287,24 @@ $markerStyles = @{
     # JSON configuration provider reads comments too, so the seed's markers are harmless at run time
     # and the generated file keeps no directive line.
     '.json'    = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    # The deploy recipe and the overlay's prose, for the parts only a sign-in app carries. Each syntax
+    # below is the one dotnet new reads for that extension (checked by generating a probe template):
+    # line comments in Bicep and its parameter file, HTML comments in Markdown, and a hash comment in
+    # a workflow, whose markers are '# template:begin <label>' so the YAML stays valid in the seed.
+    '.bicep'      = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    '.bicepparam' = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    '.md'         = @{ If = '<!--#if ({0})-->'; EndIf = '<!--#endif-->' }
+    '.yml'        = @{ If = '#if ({0})';        EndIf = '#endif' }
+    # The deploy recipe's bootstrap script, for the broker's role grant: dotnet new reads a hash
+    # comment in a PowerShell file, as in a workflow (checked by generating a probe template).
+    '.ps1'        = @{ If = '#if ({0})';        EndIf = '#endif' }
 }
 
-# One pattern, three comment shapes. .NET allows the same group name on alternate branches, so 'kind'
+# One pattern, four comment shapes. .NET allows the same group name on alternate branches, so 'kind'
 # and 'label' read back whichever branch matched. '//+' also picks up a marker written as '///', which
-# is how a region inside an XML doc block is expressed without splitting the block in the seed.
-$markerPattern = '^(?<indent>[ \t]*)(?://+\s*template:(?<kind>begin|end)\s+(?<label>\w+)|<!--\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*-->|@\*\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*\*@)[ \t]*$'
+# is how a region inside an XML doc block is expressed without splitting the block in the seed. The
+# hash shape is the workflow's ('# template:begin <label>'), the one comment YAML has.
+$markerPattern = '^(?<indent>[ \t]*)(?://+\s*template:(?<kind>begin|end)\s+(?<label>\w+)|<!--\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*-->|@\*\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*\*@|#\s*template:(?<kind>begin|end)\s+(?<label>\w+))[ \t]*$'
 
 function Convert-TemplateMarkers {
     param(
@@ -347,15 +425,16 @@ function Add-EngineAlternative {
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $sourceLines = $text -split "`r?`n"
 
-    $endPattern = "^[ \t]*(?://+|<!--)\s*template:end\s+$([regex]::Escape($Marker))\b"
+    $endPattern = "^[ \t]*(?://+|<!--|@\*)\s*template:end\s+$([regex]::Escape($Marker))\b"
     $anchors = @(0..($sourceLines.Count - 1) | Where-Object { $sourceLines[$_] -match $endPattern })
 
     if ($anchors.Count -ne 1) {
-        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this $Alternative alternative attaches to moved or was renamed; update `$engineAlternatives or `$optionAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits the default branch."
+        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this $Alternative alternative attaches to moved or was renamed; update `$engineAlternatives, `$optionAlternatives or `$signInAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits the default branch."
     }
 
     $at = $anchors[0]
-    $comment = if ($sourceLines[$at] -match '<!--') { '<!--{0}-->' } else { '// {0}' }
+    # The injected markers take the anchor's own comment shape: XML, razor or a line comment.
+    $comment = if ($sourceLines[$at] -match '<!--') { '<!--{0}-->' } elseif ($sourceLines[$at] -match '^[ \t]*@\*') { '@* {0} *@' } else { '// {0}' }
     $indent = [regex]::Match($sourceLines[$at], '^[ \t]*').Value
 
     $injected = @($indent + ($comment -f "template:begin $Alternative")) + $Lines + @($indent + ($comment -f "template:end $Alternative"))
@@ -426,9 +505,12 @@ $engineAlternatives = @(
         Alternative = 'sqlite'
         Lines = @(
             '// SQLite is an in-process file: there is no container to declare and nothing to wait for, so'
-            '// WithSqliteDataSource only injects the connection string the API host opens at startup. One'
-            '// file, one tenant: routing a second tenant onto its own database needs a second file and its'
-            '// own per-tenant override, which this shape leaves to you. WithSqliteDataSource sets only the'
+            '// WithSqliteDataSource only injects the connection string the API host opens at startup.'
+            '// template:begin tenancy'
+            '// One file, one tenant: routing a second tenant onto its own database needs a second file and its'
+            '// own per-tenant override, which this shape leaves to you.'
+            '// template:end tenancy'
+            '// WithSqliteDataSource sets only the'
             '// routing key, so the top-level ConnectionStrings__SqliteConnectionString is overridden with the'
             '// same file: appsettings.json names a relative helpdesk.db, which resolves against the web'
             '// project folder and would put the Default source (the framework''s own tables) in a second'
@@ -469,6 +551,7 @@ $engineAlternatives = @(
             ''
             'var helpdeskDb = postgres.AddDatabase("helpdesk", "Helpdesk");'
             ''
+            '// template:begin tenancy'
             '// Multi-tenancy demo. Two tenants show the two isolation modes the framework supports at once:'
             '// "acme" is any tenant WITHOUT an override and shares the pooled database above (shared schema,'
             '// rows separated by the TenantId query filter), while "globex" is routed onto its own database'
@@ -476,15 +559,18 @@ $engineAlternatives = @(
             '// and the single "Tickets" logical source collapses onto Default, so the key is "Default".'
             'var globexDb = postgres.AddDatabase("helpdesk-globex", "Helpdesk_Globex");'
             ''
+            '// template:end tenancy'
             '// WaitFor the server (healthy once the container accepts connections), not the database'
             '// resource. The web host CREATES the schema via EF Migrate at startup, so waiting on the'
             '// database being populated would deadlock: it never is until the app that is waiting runs.'
             'var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj")'
             '    .WithPostgreSQLDataSource(helpdeskDb, "Tickets")'
             '    .WithEnvironment("ConnectionStrings__PostgreSQLConnectionString", helpdeskDb.Resource.ConnectionStringExpression)'
+            '    // template:begin tenancy'
             '    .WithEnvironment('
             '        "Tenancy__Tenants__globex__DataSources__Default__PostgreSQLConnectionString",'
             '        globexDb.Resource.ConnectionStringExpression)'
+            '    // template:end tenancy'
             '    .WaitFor(postgres)'
             '    // Declares the readiness probe as this resource''s health check, which is what makes the'
             '    // WaitFor(web) below mean "wait until the API is HEALTHY" instead of "wait until its'
@@ -621,6 +707,24 @@ function Add-EngineAlternatives {
 # that pins it, which in that shape pins it off.
 $optionAlternatives = @(
     @{
+        Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/SignInPagesTests.cs'
+        Marker = 'status'
+        Alternative = 'statusless'
+        Lines = @(
+            '        pages.Should().HaveCountGreaterThanOrEqualTo(4, "the scan must read the host''s own pages (list, detail, edit, history)");'
+            ''
+        )
+    },
+    @{
+        Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsSignInRequiredTests.cs'
+        Marker = 'owner'
+        Alternative = 'ownerless'
+        Lines = @(
+            '            .Should().BeTrue("the ticket endpoints serve a signed-in caller only, so a visitor cannot reach them");'
+            ''
+        )
+    },
+    @{
         Path = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.json'
         Marker = 'webhooks'
         Alternative = 'noWebhooks'
@@ -710,7 +814,677 @@ function Add-OptionAlternatives {
         Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-app'
     }
 
-    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms)"
+    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms, the sign-in tests without an owner or a status)"
+}
+
+# ---- the app without sign-in ---------------------------------------------------------------------
+# The seed signs people in (the Identity module, both hosts wired, the first module behind
+# [Authorize]), so it holds the signed-in branch of --sign-in. Everything that exists only for sign-in
+# is a 'signIn' marker region or a whole file template.json drops; where the two shapes differ, the
+# seed's text sits in a 'signInSwap' or 'signInSwapAlso' region and the text WITHOUT sign-in is
+# injected beside it here as a 'noSignIn' region. That text is the seed's own from before it gained
+# sign-in, kept verbatim in build/templates/without-sign-in/ (one file per swap point; build/ never
+# ships), so the app without sign-in is the one the seed was and its tests are the ones it ran.
+#
+# Scope is which templates stage the file: 'app' (mmca-app), 'module' (mmca-module, which stages the
+# first module's controller) and 'page' (mmca-page, which stages the pages). A file that is missing
+# from a scope that names it, or a snippet that is missing or empty, throws.
+$signInSnippets = Join-Path $PSScriptRoot 'without-sign-in'
+$signInAlternatives = @(
+    @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Marker = 'signInSwap'; Snippet = 'web-program-authentication.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'signInSwap'; Snippet = 'ui-program-api-client.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj'; Marker = 'signInSwap'; Snippet = 'ui-project-note.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Routes.razor'; Marker = 'signInSwap'; Snippet = 'ui-routes.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'; Marker = 'signInSwap'; Snippet = 'ui-list-requester.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'; Marker = 'signInSwap'; Snippet = 'ui-edit-requester.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwap'; Snippet = 'module-controller-attribute.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwapAlso'; Snippet = 'audit-history-usings.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwap'; Snippet = 'audit-history-attribute.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-anonymous-endpoints-summary.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwap'; Snippet = 'test-anonymous-endpoints.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwap'; Snippet = 'test-pii-convention.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-pii-inventory-note.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwap'; Snippet = 'test-audit-history-summary.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
+    # Not a restored text: the round trip was written after sign-in, so its anonymous request helpers
+    # are new, and they keep their tenant header in 'tenancy' regions for the shape without either.
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketRoundTripTests.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-round-trip.txt' }
+)
+
+function Add-SignInAlternatives {
+    param(
+        [string] $Root,
+        [string] $TemplateName,
+        [ValidateSet('app', 'module', 'page')] [string] $Scope
+    )
+
+    $injected = 0
+    foreach ($alternative in $signInAlternatives) {
+        if (@($alternative.Scope) -notcontains $Scope) { continue }
+
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "${TemplateName}: stage.ps1 declares a sign-in alternative for $($alternative.Path), which is not in staging. The file moved; update `$signInAlternatives."
+        }
+        $snippet = Join-Path $signInSnippets $alternative.Snippet
+        $lines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($lines.Count -eq 0) {
+            throw "${TemplateName}: the text without sign-in for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the signed-in branch."
+        }
+
+        Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative 'noSignIn' -Lines $lines -TemplateName $TemplateName
+        $injected++
+    }
+
+    if ($injected -eq 0) {
+        throw "${TemplateName}: no sign-in alternative is scoped to '$Scope', so an app without sign-in would get the signed-in branch of every swap point. Check the Scope values in `$signInAlternatives."
+    }
+    Write-Host "${TemplateName}: $injected sign-in alternative(s) injected (the text without sign-in beside each swap point)"
+}
+
+# ---- the app without tenancy ---------------------------------------------------------------------
+# The seed is multi-tenant, so it holds the tenant-aware branch of --no-tenancy. The tenant-free shape
+# is the SUBTRACTION of it: lines that exist only for tenancy are 'tenancy' regions, whole files leave
+# through one (noTenancy) modifier in template.json, and only where a statement has to exist in both
+# shapes and differ does the seed hold it in a 'tenancySwap' (or 'signInTenancySwap') region. The
+# tenant-free text of each is the same statement with its tenant part taken out, kept in
+# build/templates/without-tenancy/ (build/ never ships): one snippet file per file and marker, one
+# block per region of that marker in file order, blocks separated by a line reading exactly
+# '==== next swap ===='. Each block is injected beside its region as a 'noTenancy' (or
+# 'signInNoTenancy') region, by the same Add-EngineAlternative every other swap uses.
+#
+# Scope is which templates stage the file, as in $signInAlternatives. A file missing from a scope that
+# names it, a snippet that is missing or empty, an empty block, or a block count that differs from the
+# file's region count throws: each is a shape that would keep the tenant-aware text.
+$tenancySnippets = Join-Path $PSScriptRoot 'without-tenancy'
+$tenancySwapSeparator = '==== next swap ===='
+$tenancyAlternativeLabels = @{ 'tenancySwap' = 'noTenancy'; 'signInTenancySwap' = 'signInNoTenancy' }
+$tenancyAlternatives = @(
+    # Production code: the swap points decision 2 names (the account's email index, the first
+    # administrator's seeding and settings) and the notes whose one sentence names the tenant.
+    @{ Scope = @('app'); Path = 'Source/Hosting/MMCA.Helpdesk.AppHost/Program.cs'; Marker = 'tenancySwap'; Snippet = 'apphost-program.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosting/MMCA.Helpdesk.AppHost/Program.cs'; Marker = 'signInTenancySwap'; Snippet = 'apphost-first-administrator.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.json'; Marker = 'signInTenancySwap'; Snippet = 'web-appsettings.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'web-program.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'ui-program.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/SignInHosting.cs'; Marker = 'tenancySwap'; Snippet = 'ui-sign-in-hosting.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiPrefixRefusal.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-prefix-refusal.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-client.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/Ticket.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/TicketComment.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket-comment.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.Domain/Users/User.cs'; Marker = 'tenancySwap'; Snippet = 'identity-user.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.Infrastructure/Persistence/EntityConfiguration/UserConfiguration.cs'; Marker = 'tenancySwap'; Snippet = 'identity-user-configuration.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.Infrastructure/Persistence/Seeding/FirstAdministratorSeeder.cs'; Marker = 'tenancySwap'; Snippet = 'identity-first-administrator-seeder.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.Infrastructure/Persistence/Seeding/FirstAdministratorSettings.cs'; Marker = 'tenancySwap'; Snippet = 'identity-first-administrator-settings.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.API/Seeding/IdentityModuleSeeder.cs'; Marker = 'tenancySwap'; Snippet = 'identity-module-seeder.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Identity/MMCA.Helpdesk.Identity.Application/Users/Authentication/IdentityAuthenticationService.cs'; Marker = 'tenancySwap'; Snippet = 'identity-authentication-service.txt' }
+    @{ Scope = @('app'); Path = 'README.md'; Marker = 'tenancySwap'; Snippet = 'readme.txt' }
+    @{ Scope = @('app'); Path = 'README.md'; Marker = 'signInTenancySwap'; Snippet = 'readme-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'README.standalone.md'; Marker = 'tenancySwap'; Snippet = 'readme-standalone.txt' }
+    # The deploy recipe: the custom domain becomes a list of host names, and the first administrator
+    # is created for the whole app.
+    @{ Scope = @('app'); Path = 'infra/main.bicep'; Marker = 'tenancySwap'; Snippet = 'bicep-main.txt' }
+    @{ Scope = @('app'); Path = 'infra/main.bicep'; Marker = 'signInTenancySwap'; Snippet = 'bicep-main-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'infra/main.bicepparam'; Marker = 'tenancySwap'; Snippet = 'bicepparam.txt' }
+    @{ Scope = @('app'); Path = 'infra/main.bicepparam'; Marker = 'signInTenancySwap'; Snippet = 'bicepparam-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'infra/DEPLOYMENT.md'; Marker = 'tenancySwap'; Snippet = 'deployment-md.txt' }
+    @{ Scope = @('app'); Path = 'infra/DEPLOYMENT.md'; Marker = 'signInTenancySwap'; Snippet = 'deployment-md-sign-in.txt' }
+    # Tests: the same statement with its tenant argument, tenant assertion or tenant word taken out.
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-architecture.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostOriginSigningTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-apphost-origin-signing.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostSignInSecretsTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-apphost-sign-in-secrets.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/MiddlewarePipelineOrderTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-middleware-pipeline-order.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/NotificationHostWiringTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-notification-host-wiring.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Security/EntityReadScopeDeclarationTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-entity-read-scope.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/TicketsExportScopeTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-tickets-export-scope.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Identity/UserEmailIndexTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-user-email-index.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/SameOriginProxyTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-ui-same-origin-proxy.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/SignInPagesTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-ui-sign-in-pages.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Modules/Identity/MMCA.Helpdesk.Identity.Application.Tests/Support/InMemoryAccountStore.cs'; Marker = 'tenancySwap'; Snippet = 'test-identity-account-store.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Modules/Identity/MMCA.Helpdesk.Identity.Application.Tests/Support/IdentityApplicationHarness.cs'; Marker = 'tenancySwap'; Snippet = 'test-identity-harness.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Modules/Identity/MMCA.Helpdesk.Identity.Application.Tests/Seeding/FirstAdministratorSeederTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-identity-seeder.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Modules/Identity/MMCA.Helpdesk.Identity.Application.Tests/Users/Authentication/IdentityAuthenticationServiceTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-identity-authentication.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-api-callers.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/SignInEndToEndTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-tickets-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketRoundTripTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-round-trip.txt' }
+)
+
+function Add-TenancyAlternatives {
+    param(
+        [string] $Root,
+        [string] $TemplateName,
+        [ValidateSet('app', 'module', 'page')] [string] $Scope
+    )
+
+    $injected = 0
+    foreach ($alternative in $tenancyAlternatives) {
+        if (@($alternative.Scope) -notcontains $Scope) { continue }
+
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "${TemplateName}: stage.ps1 declares a tenancy alternative for $($alternative.Path), which is not in staging. The file moved; update `$tenancyAlternatives."
+        }
+        if (-not $tenancyAlternativeLabels.ContainsKey($alternative.Marker)) {
+            throw "${TemplateName}: the tenancy alternative for $($alternative.Path) anchors on '$($alternative.Marker)', which is not a tenancy swap label ($($tenancyAlternativeLabels.Keys -join ', '))."
+        }
+        $snippet = Join-Path $tenancySnippets $alternative.Snippet
+        $snippetLines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($snippetLines.Count -eq 0) {
+            throw "${TemplateName}: the text without tenancy for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the tenant-aware branch."
+        }
+
+        $blocks = [System.Collections.Generic.List[object]]::new()
+        $current = [System.Collections.Generic.List[string]]::new()
+        foreach ($line in $snippetLines) {
+            if ($line -eq $tenancySwapSeparator) {
+                $blocks.Add(@($current))
+                $current = [System.Collections.Generic.List[string]]::new()
+            } else {
+                $current.Add($line)
+            }
+        }
+        $blocks.Add(@($current))
+        foreach ($block in $blocks) {
+            if (@($block | Where-Object { $_.Trim() }).Count -eq 0) {
+                throw "${TemplateName}: $snippet holds an empty block. A swap with nothing on its tenant-free side is a removal: mark it 'tenancy' in the seed instead."
+            }
+        }
+
+        # One block per region, in file order. Each injection is found and placed by its END marker,
+        # and Add-EngineAlternative wants that marker to be unique, so every region but the one being
+        # injected beside is renamed out of the way first and restored after.
+        $text = Get-Content $full -Raw
+        $endPattern = "(?m)^([ \t]*(?://+|<!--|@\*|#)\s*template:end\s+)$([regex]::Escape($alternative.Marker))\b"
+        $regionCount = ([regex]::Matches($text, $endPattern)).Count
+        if ($regionCount -ne $blocks.Count) {
+            throw "${TemplateName}: $($alternative.Path) has $regionCount '$($alternative.Marker)' region(s) but $snippet holds $($blocks.Count) block(s). A region was added, removed or moved; keep the two in step, one block per region in file order."
+        }
+
+        $parked = "$($alternative.Marker)Parked"
+        for ($index = $blocks.Count - 1; $index -ge 0; $index--) {
+            $text = Get-Content $full -Raw
+            $ends = @([regex]::Matches($text, $endPattern))
+            $builder = [System.Text.StringBuilder]::new($text)
+            for ($other = $ends.Count - 1; $other -ge 0; $other--) {
+                if ($other -eq $index) { continue }
+                $at = $ends[$other].Index + $ends[$other].Groups[1].Length
+                [void] $builder.Remove($at, $alternative.Marker.Length).Insert($at, $parked)
+            }
+            Set-Content -Path $full -Value $builder.ToString() -NoNewline
+
+            Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $tenancyAlternativeLabels[$alternative.Marker] -Lines $blocks[$index] -TemplateName $TemplateName
+
+            $restored = [regex]::Replace((Get-Content $full -Raw), "(?m)^([ \t]*(?://+|<!--|@\*|#)\s*template:end\s+)$([regex]::Escape($parked))\b", "`${1}$($alternative.Marker)")
+            Set-Content -Path $full -Value $restored -NoNewline
+        }
+        $injected += $blocks.Count
+    }
+
+    if ($Scope -eq 'app' -and $injected -eq 0) {
+        throw "${TemplateName}: no tenancy alternative is scoped to '$Scope', so an app without tenancy would get the tenant-aware branch of every swap point. Check the Scope values in `$tenancyAlternatives."
+    }
+    Write-Host "${TemplateName}: $injected tenancy alternative(s) injected (the text without tenancy beside each swap point)"
+}
+
+# ---- the app without a broker --------------------------------------------------------------------
+# The seed runs over a message broker (the AppHost starts one and attaches it to the API host, the API
+# host registers the Azure Service Bus transport and declares its consumers), so it holds the broker
+# branch of --broker. Everything that exists only for the broker is a 'broker' marker region or a
+# whole file template.json drops under (!includeBroker); where the two shapes differ, the seed's text
+# sits in a 'brokerSwap' region and the text WITHOUT a broker is injected beside it here as a
+# 'noBroker' region. That text is the seed's own from before it gained the broker, kept verbatim in
+# build/templates/without-broker/ (one file per swap point; build/ never ships). mmca-app's alone:
+# neither mmca-module nor mmca-page stages a file that names the broker.
+$brokerSnippets = Join-Path $PSScriptRoot 'without-broker'
+$brokerAlternatives = @(
+    @{ Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Snippet = 'web-program-broker-call.txt' }
+    @{ Path = 'infra/DEPLOYMENT.md'; Snippet = 'deployment-md-not-included.txt' }
+)
+
+function Add-BrokerAlternatives {
+    param([string] $Root)
+
+    foreach ($alternative in $brokerAlternatives) {
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "mmca-app: stage.ps1 declares a broker alternative for $($alternative.Path), which is not in staging. The file moved; update `$brokerAlternatives."
+        }
+        $snippet = Join-Path $brokerSnippets $alternative.Snippet
+        $lines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($lines.Count -eq 0) {
+            throw "mmca-app: the text without a broker for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the broker branch."
+        }
+
+        Add-EngineAlternative -Path $full -Marker 'brokerSwap' -Alternative 'noBroker' -Lines $lines -TemplateName 'mmca-app'
+    }
+
+    Write-Host "mmca-app: $($brokerAlternatives.Count) broker alternative(s) injected (the text without a broker beside each swap point)"
+}
+
+# ---- the app without live messages, and without the worked example ------------------------------
+# The seed sends live messages (the API host serves the framework's SignalR hub, the UI host renders
+# the listener) and carries the worked example (a status change tells the requester), so it holds the
+# branch of --notifications with a status and an owner. Everything that exists only for live messages
+# is a 'notifications' region, only for the example a 'notificationsExample' region, or a whole file
+# template.json drops under (!includeNotifications) or (!includeNotificationsExample). Where a
+# passage must exist in both shapes and differ, the seed's text sits in a swap region and the other
+# text is injected beside it here:
+#   notificationsSwap        -> noNotifications         the text without the option
+#   notificationsExampleSwap -> notificationsNoExample  the text without the example; for the changed
+#                                                       event and its raise, the seed's text at commit
+#                                                       d0a9431, verbatim
+#   notificationsBrokerSwap  -> notificationsNoBroker   a wiring test's host composition without the
+#                                                       broker's shared helper, which leaves with it
+# The texts live in build/templates/without-notifications/ (build/ never ships): one snippet file per
+# file and marker, one block per region of that marker in file order, blocks separated by the
+# tenancy separator line. Scope is which templates stage the file, as in $tenancyAlternatives; a
+# missing file, a missing or empty snippet, an empty block or a block count that differs from the
+# file's region count throws.
+$notificationsSnippets = Join-Path $PSScriptRoot 'without-notifications'
+$notificationsAlternativeLabels = @{
+    'notificationsSwap'        = 'noNotifications'
+    'notificationsExampleSwap' = 'notificationsNoExample'
+    'notificationsBrokerSwap'  = 'notificationsNoBroker'
+}
+$notificationsAlternatives = @(
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'notificationsSwap'; Snippet = 'ui-program.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'notificationsExampleSwap'; Snippet = 'ui-program-example.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/DomainEvents/TicketChanged.cs'; Marker = 'notificationsExampleSwap'; Snippet = 'tickets-ticket-changed.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/Ticket.cs'; Marker = 'notificationsExampleSwap'; Snippet = 'tickets-ticket.txt' }
+    @{ Scope = @('app'); Path = 'infra/main.bicep'; Marker = 'notificationsSwap'; Snippet = 'bicep-main.txt' }
+    # Tests: the same statement with the requester taken out, and the host composition without the
+    # broker's helper.
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/NotificationHostSettingsTests.cs'; Marker = 'notificationsExampleSwap'; Snippet = 'test-notification-host-settings.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/NotificationHostWiringTests.cs'; Marker = 'notificationsExampleSwap'; Snippet = 'test-notification-host-wiring.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/NotificationHostWiringTests.cs'; Marker = 'notificationsBrokerSwap'; Snippet = 'test-notification-host-wiring-composition.txt' }
+)
+
+function Add-NotificationsAlternatives {
+    param(
+        [string] $Root,
+        [string] $TemplateName,
+        [ValidateSet('app', 'module')] [string] $Scope
+    )
+
+    $injected = 0
+    foreach ($alternative in $notificationsAlternatives) {
+        if (@($alternative.Scope) -notcontains $Scope) { continue }
+
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "${TemplateName}: stage.ps1 declares a live-message alternative for $($alternative.Path), which is not in staging. The file moved; update `$notificationsAlternatives."
+        }
+        if (-not $notificationsAlternativeLabels.ContainsKey($alternative.Marker)) {
+            throw "${TemplateName}: the live-message alternative for $($alternative.Path) anchors on '$($alternative.Marker)', which is not a live-message swap label ($($notificationsAlternativeLabels.Keys -join ', '))."
+        }
+        $snippet = Join-Path $notificationsSnippets $alternative.Snippet
+        $snippetLines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($snippetLines.Count -eq 0) {
+            throw "${TemplateName}: the other text for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the seed's branch."
+        }
+
+        $blocks = [System.Collections.Generic.List[object]]::new()
+        $current = [System.Collections.Generic.List[string]]::new()
+        foreach ($line in $snippetLines) {
+            if ($line -eq $tenancySwapSeparator) {
+                $blocks.Add(@($current))
+                $current = [System.Collections.Generic.List[string]]::new()
+            } else {
+                $current.Add($line)
+            }
+        }
+        $blocks.Add(@($current))
+        foreach ($block in $blocks) {
+            if (@($block | Where-Object { $_.Trim() }).Count -eq 0) {
+                throw "${TemplateName}: $snippet holds an empty block. A swap with nothing on its other side is a removal: mark it 'notifications' or 'notificationsExample' in the seed instead."
+            }
+        }
+
+        # One block per region, in file order, each anchored on a unique END marker: every region but
+        # the one being injected beside is parked under another label first and restored after.
+        $text = Get-Content $full -Raw
+        $endPattern = "(?m)^([ \t]*(?://+|<!--|@\*|#)\s*template:end\s+)$([regex]::Escape($alternative.Marker))\b"
+        $regionCount = ([regex]::Matches($text, $endPattern)).Count
+        if ($regionCount -ne $blocks.Count) {
+            throw "${TemplateName}: $($alternative.Path) has $regionCount '$($alternative.Marker)' region(s) but $snippet holds $($blocks.Count) block(s). A region was added, removed or moved; keep the two in step, one block per region in file order."
+        }
+
+        $parked = "$($alternative.Marker)Parked"
+        for ($index = $blocks.Count - 1; $index -ge 0; $index--) {
+            $text = Get-Content $full -Raw
+            $ends = @([regex]::Matches($text, $endPattern))
+            $builder = [System.Text.StringBuilder]::new($text)
+            for ($other = $ends.Count - 1; $other -ge 0; $other--) {
+                if ($other -eq $index) { continue }
+                $at = $ends[$other].Index + $ends[$other].Groups[1].Length
+                [void] $builder.Remove($at, $alternative.Marker.Length).Insert($at, $parked)
+            }
+            Set-Content -Path $full -Value $builder.ToString() -NoNewline
+
+            Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $notificationsAlternativeLabels[$alternative.Marker] -Lines $blocks[$index] -TemplateName $TemplateName
+
+            $restored = [regex]::Replace((Get-Content $full -Raw), "(?m)^([ \t]*(?://+|<!--|@\*|#)\s*template:end\s+)$([regex]::Escape($parked))\b", "`${1}$($alternative.Marker)")
+            Set-Content -Path $full -Value $restored -NoNewline
+        }
+        $injected += $blocks.Count
+    }
+
+    if ($injected -eq 0) {
+        throw "${TemplateName}: no live-message alternative is scoped to '$Scope', so the shape without the option would keep the seed's branch of every swap point. Check the Scope values in `$notificationsAlternatives."
+    }
+    Write-Host "${TemplateName}: $injected live-message alternative(s) injected (the text without the option or its example beside each swap point)"
+}
+
+# mmca-module generates a LATER module, which never carries the worked example (it is the first
+# module's, and the option is mmca-app's), and declares no symbol for the option: a condition on an
+# undeclared symbol is silently false, which would keep the swap points' seed branch. So its staging
+# resolves the option to OFF here, after Add-NotificationsAlternatives has injected the other text:
+# the example's files leave, every positive region leaves with its content, and every negative region
+# keeps its content and loses its two marker lines. A label the module staging does not expect, or a
+# file the example should have taken with it, throws.
+$notificationsModuleOff = @('notifications', 'notificationsExample', 'notificationsSwap', 'notificationsExampleSwap', 'notificationsBrokerSwap')
+$notificationsModuleOn = @('noNotifications', 'notificationsNoExample', 'notificationsNoBroker')
+$notificationsModuleFiles = @(
+    'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Application/Tickets/DomainEventHandlers/NotifyRequesterOfStatusChangeHandler.cs'
+    'Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications'
+)
+
+function Resolve-ModuleNotifications {
+    param([string] $Root, [string] $TemplateName)
+
+    foreach ($relative in $notificationsModuleFiles) {
+        $full = Join-Path $Root $relative
+        if (-not (Test-Path $full)) {
+            throw "${TemplateName}: $relative is not in staging, so the module template's removal of the worked example has nothing to remove. The file moved; update `$notificationsModuleFiles."
+        }
+        Remove-Item -Path $full -Recurse -Force
+    }
+
+    $resolved = 0
+    foreach ($file in Get-ChildItem -Path $Root -Recurse -File -Force) {
+        $text = Get-Content $file.FullName -Raw
+        if (-not $text -or $text -notmatch 'template:(begin|end)\s+(notifications|noNotifications)') { continue }
+
+        $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $lines = $text -split "`r?`n"
+        $kept = [System.Collections.Generic.List[string]]::new()
+        $dropping = $null
+        $depth = 0
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $match = [regex]::Match($lines[$i], $markerPattern)
+            $label = if ($match.Success) { $match.Groups['label'].Value } else { $null }
+            if ($dropping) {
+                if ($label -eq $dropping) { $depth += if ($match.Groups['kind'].Value -eq 'begin') { 1 } else { -1 } }
+                if ($depth -eq 0) { $dropping = $null }
+                continue
+            }
+            if ($label -and $notificationsModuleOff -contains $label) {
+                if ($match.Groups['kind'].Value -ne 'begin') { throw "${TemplateName}: $($file.FullName) line $($i + 1) closes '$label' that was never opened." }
+                $dropping = $label
+                $depth = 1
+                $resolved++
+                continue
+            }
+            if ($label -and $notificationsModuleOn -contains $label) { continue }
+            if ($label -and $label -like 'notifications*') {
+                throw "${TemplateName}: $($file.FullName) line $($i + 1) carries the live-message label '$label', which the module staging does not resolve. Add it to `$notificationsModuleOff or `$notificationsModuleOn."
+            }
+            $kept.Add($lines[$i])
+        }
+        if ($dropping) { throw "${TemplateName}: $($file.FullName) ends inside an unclosed '$dropping' region." }
+
+        Set-Content -Path $file.FullName -Value ($kept -join $newline) -NoNewline
+    }
+
+    Write-Host "${TemplateName}: the live-message option resolved to off ($resolved region(s) and the worked example's files removed; a later module carries no example)"
+}
+
+# The copy-only documents (the agent guidance, the slice skill) and the copy-only wire-up script ship
+# unprocessed, so no marker region can reach them through dotnet new. Each keeps ONE source in the
+# overlay with 'tenancy' and 'noTenancy' regions written as comments of its own kind ('<!-- -->' in
+# Markdown, '#' in PowerShell), and this derives both shapes from it: the tenant-aware copy in place
+# (the 'noTenancy' text dropped), the tenant-free copy beside it as <name>.notenancy<ext> (the 'tenancy'
+# text dropped), each with every marker line removed. template.json renames the variant into place
+# under (noTenancy) and drops it otherwise. A file that has lost its regions, an unbalanced region or
+# any other label throws, because both copies would then say the same thing.
+$tenancyVariantFiles = @('AGENTS.md', '.claude/skills/slice/SKILL.md', 'build/add-module.ps1')
+
+function Get-TenancyVariantPath {
+    param([string] $Relative)
+
+    $directory = [IO.Path]::GetDirectoryName($Relative)
+    $leaf = [IO.Path]::GetFileNameWithoutExtension($Relative) + '.notenancy' + [IO.Path]::GetExtension($Relative)
+    if ($directory) { (Join-Path $directory $leaf) -replace '\\', '/' } else { $leaf }
+}
+
+function Split-TenancyVariants {
+    param([string] $Root)
+
+    foreach ($relative in $tenancyVariantFiles) {
+        $full = Join-Path $Root $relative
+        if (-not (Test-Path $full)) {
+            throw "mmca-app: $relative did not reach staging, so its tenant-free copy cannot be derived. Check build/templates/overlay/mmca-app/."
+        }
+
+        $text = Get-Content $full -Raw
+        $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $lines = $text -split "`r?`n"
+        $aware = [System.Collections.Generic.List[string]]::new()
+        $free = [System.Collections.Generic.List[string]]::new()
+        $open = $null
+        $counts = @{ 'tenancy' = 0; 'noTenancy' = 0 }
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $match = [regex]::Match($lines[$i], $markerPattern)
+            if (-not $match.Success) {
+                if ($lines[$i] -match 'template:(begin|end)') {
+                    throw "mmca-app: $relative line $($i + 1) looks like a template marker but does not parse: '$($lines[$i].Trim())'."
+                }
+                if ($open -ne 'noTenancy') { $aware.Add($lines[$i]) }
+                if ($open -ne 'tenancy') { $free.Add($lines[$i]) }
+                continue
+            }
+
+            $label = $match.Groups['label'].Value
+            # The broker's regions pass through to both copies untouched: Split-BrokerVariants derives
+            # the broker shape from each of them afterwards, and Split-NotificationsVariants the
+            # live-message shape after that. They may not sit inside a tenancy region, or one copy
+            # would keep a begin line whose end line it lost.
+            if (($brokerVariantFiles -contains $relative -and $brokerVariantLabels -contains $label) -or
+                ($notificationsVariantFiles -contains $relative -and $notificationsVariantLabels -contains $label)) {
+                if ($open) { throw "mmca-app: $relative line $($i + 1) opens or closes '$label' inside '$open'. Copy-only regions do not nest." }
+                $aware.Add($lines[$i])
+                $free.Add($lines[$i])
+                continue
+            }
+            if (-not $counts.ContainsKey($label)) {
+                throw "mmca-app: $relative line $($i + 1) uses the marker label '$label'. A copy-only file carries only 'tenancy' and 'noTenancy' regions (and the agent guidance 'broker' and 'noBroker' ones): nothing else converts them."
+            }
+            if ($match.Groups['kind'].Value -eq 'begin') {
+                if ($open) { throw "mmca-app: $relative line $($i + 1) opens '$label' inside '$open'. Copy-only regions do not nest." }
+                $open = $label
+                $counts[$label]++
+            } else {
+                if ($open -ne $label) { throw "mmca-app: $relative line $($i + 1) closes '$label' while '$open' is open." }
+                $open = $null
+            }
+        }
+        if ($open) { throw "mmca-app: $relative ends inside an unclosed '$open' region." }
+        if ($counts['tenancy'] -eq 0) {
+            throw "mmca-app: $relative carries no 'tenancy' region, so its tenant-free copy would say what the tenant-aware one says. Restore the regions in build/templates/overlay/mmca-app/$relative, or drop it from `$tenancyVariantFiles and template.json together."
+        }
+
+        Set-Content -Path $full -Value ($aware -join $newline) -NoNewline
+        Set-Content -Path (Join-Path $Root (Get-TenancyVariantPath $relative)) -Value ($free -join $newline) -NoNewline
+    }
+
+    Write-Host "mmca-app: tenant-free copies derived for $($tenancyVariantFiles.Count) copy-only file(s) ($($tenancyVariantFiles -join ', '))"
+}
+
+# The agent guidance also reads differently over a broker (the outbox is always on there, and the
+# host declares the events it consumes). Its one overlay source keeps 'broker' and 'noBroker' regions
+# beside its tenancy ones; Split-TenancyVariants passes them through to both tenancy copies, and this
+# derives the broker shape of each: the copy without a broker in place (the 'broker' text dropped)
+# and <name>.broker<ext> beside it (the 'noBroker' text dropped), each with every marker line removed.
+# template.json renames the right one into place under includeBroker and drops the broker copies
+# otherwise. A file that has lost its regions, an unbalanced or nested region or any other label throws.
+$brokerVariantFiles = @('AGENTS.md')
+$brokerVariantLabels = @('broker', 'noBroker')
+
+function Get-BrokerVariantPath {
+    param([string] $Relative)
+
+    $directory = [IO.Path]::GetDirectoryName($Relative)
+    $leaf = [IO.Path]::GetFileNameWithoutExtension($Relative) + '.broker' + [IO.Path]::GetExtension($Relative)
+    if ($directory) { (Join-Path $directory $leaf) -replace '\\', '/' } else { $leaf }
+}
+
+function Split-BrokerVariants {
+    param([string] $Root)
+
+    $derived = 0
+    foreach ($relative in $brokerVariantFiles) {
+        foreach ($shape in @($relative, (Get-TenancyVariantPath $relative))) {
+            $full = Join-Path $Root $shape
+            if (-not (Test-Path $full)) {
+                throw "mmca-app: $shape did not reach staging, so its broker copy cannot be derived. Check build/templates/overlay/mmca-app/."
+            }
+
+            $text = Get-Content $full -Raw
+            $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $lines = $text -split "`r?`n"
+            $without = [System.Collections.Generic.List[string]]::new()
+            $with = [System.Collections.Generic.List[string]]::new()
+            $open = $null
+            $counts = @{ 'broker' = 0; 'noBroker' = 0 }
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $match = [regex]::Match($lines[$i], $markerPattern)
+                if (-not $match.Success) {
+                    if ($lines[$i] -match 'template:(begin|end)') {
+                        throw "mmca-app: $shape line $($i + 1) looks like a template marker but does not parse: '$($lines[$i].Trim())'."
+                    }
+                    if ($open -ne 'broker') { $without.Add($lines[$i]) }
+                    if ($open -ne 'noBroker') { $with.Add($lines[$i]) }
+                    continue
+                }
+
+                $label = $match.Groups['label'].Value
+                # The live-message regions pass through to both broker copies untouched, for
+                # Split-NotificationsVariants; they may not sit inside a broker region.
+                if ($notificationsVariantFiles -contains $relative -and $notificationsVariantLabels -contains $label) {
+                    if ($open) { throw "mmca-app: $shape line $($i + 1) opens or closes '$label' inside '$open'. Copy-only regions do not nest." }
+                    $without.Add($lines[$i])
+                    $with.Add($lines[$i])
+                    continue
+                }
+                if (-not $counts.ContainsKey($label)) {
+                    throw "mmca-app: $shape line $($i + 1) still carries the marker label '$label' after the tenancy split."
+                }
+                if ($match.Groups['kind'].Value -eq 'begin') {
+                    if ($open) { throw "mmca-app: $shape line $($i + 1) opens '$label' inside '$open'. Copy-only regions do not nest." }
+                    $open = $label
+                    $counts[$label]++
+                } else {
+                    if ($open -ne $label) { throw "mmca-app: $shape line $($i + 1) closes '$label' while '$open' is open." }
+                    $open = $null
+                }
+            }
+            if ($open) { throw "mmca-app: $shape ends inside an unclosed '$open' region." }
+            if ($counts['broker'] -eq 0 -or $counts['noBroker'] -eq 0) {
+                throw "mmca-app: $shape carries no 'broker' or no 'noBroker' region, so its broker copy would say what the other says. Restore the regions in build/templates/overlay/mmca-app/$relative, or drop it from `$brokerVariantFiles and template.json together."
+            }
+
+            Set-Content -Path $full -Value ($without -join $newline) -NoNewline
+            Set-Content -Path (Join-Path $Root (Get-BrokerVariantPath $shape)) -Value ($with -join $newline) -NoNewline
+            $derived++
+        }
+    }
+
+    Write-Host "mmca-app: broker copies derived for $derived copy-only file(s) ($($brokerVariantFiles -join ', ') and its tenant-free copy)"
+}
+
+# The agent guidance reads differently with live messages too (how a handler sends one, and why the
+# deployed API runs one replica). Its one overlay source keeps 'notifications' and 'noNotifications'
+# regions (the second optional) beside its tenancy and broker ones; both earlier splits pass them
+# through, and this derives
+# the live-message shape of each of the four copies: the copy without the option in place (the
+# 'notifications' text dropped) and <name>.notifications<ext> beside it (the 'noNotifications' text
+# dropped), each with every marker line removed. template.json renames the right one of the eight
+# into place under includeNotifications and drops the live-message copies otherwise. Markers cannot
+# reach a copy-only file through dotnet new, which is why the guidance is eight files rather than
+# four with regions. A file that has lost its regions, an unbalanced or nested region or any other
+# label throws.
+$notificationsVariantFiles = @('AGENTS.md')
+$notificationsVariantLabels = @('notifications', 'noNotifications')
+
+function Get-NotificationsVariantPath {
+    param([string] $Relative)
+
+    $directory = [IO.Path]::GetDirectoryName($Relative)
+    $leaf = [IO.Path]::GetFileNameWithoutExtension($Relative) + '.notifications' + [IO.Path]::GetExtension($Relative)
+    if ($directory) { (Join-Path $directory $leaf) -replace '\\', '/' } else { $leaf }
+}
+
+function Split-NotificationsVariants {
+    param([string] $Root)
+
+    $derived = 0
+    foreach ($relative in $notificationsVariantFiles) {
+        $tenancyShapes = @($relative, (Get-TenancyVariantPath $relative))
+        $shapes = @($tenancyShapes) + @($tenancyShapes | ForEach-Object { Get-BrokerVariantPath $_ })
+        foreach ($shape in $shapes) {
+            $full = Join-Path $Root $shape
+            if (-not (Test-Path $full)) {
+                throw "mmca-app: $shape did not reach staging, so its live-message copy cannot be derived. Check build/templates/overlay/mmca-app/ and the two earlier splits."
+            }
+
+            $text = Get-Content $full -Raw
+            $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $lines = $text -split "`r?`n"
+            $without = [System.Collections.Generic.List[string]]::new()
+            $with = [System.Collections.Generic.List[string]]::new()
+            $open = $null
+            $counts = @{ 'notifications' = 0; 'noNotifications' = 0 }
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $match = [regex]::Match($lines[$i], $markerPattern)
+                if (-not $match.Success) {
+                    if ($lines[$i] -match 'template:(begin|end)') {
+                        throw "mmca-app: $shape line $($i + 1) looks like a template marker but does not parse: '$($lines[$i].Trim())'."
+                    }
+                    if ($open -ne 'notifications') { $without.Add($lines[$i]) }
+                    if ($open -ne 'noNotifications') { $with.Add($lines[$i]) }
+                    continue
+                }
+
+                $label = $match.Groups['label'].Value
+                if (-not $counts.ContainsKey($label)) {
+                    throw "mmca-app: $shape line $($i + 1) still carries the marker label '$label' after the tenancy and broker splits."
+                }
+                if ($match.Groups['kind'].Value -eq 'begin') {
+                    if ($open) { throw "mmca-app: $shape line $($i + 1) opens '$label' inside '$open'. Copy-only regions do not nest." }
+                    $open = $label
+                    $counts[$label]++
+                } else {
+                    if ($open -ne $label) { throw "mmca-app: $shape line $($i + 1) closes '$label' while '$open' is open." }
+                    $open = $null
+                }
+            }
+            if ($open) { throw "mmca-app: $shape ends inside an unclosed '$open' region." }
+            # A 'noNotifications' region is allowed but not required: the guidance without the option
+            # says nothing about it (smoke.ps1 sweeps those copies for the option's names).
+            if ($counts['notifications'] -eq 0) {
+                throw "mmca-app: $shape carries no 'notifications' region, so its live-message copy would say what the other says. Restore the region in build/templates/overlay/mmca-app/$relative, or drop it from `$notificationsVariantFiles and template.json together."
+            }
+
+            Set-Content -Path $full -Value ($without -join $newline) -NoNewline
+            Set-Content -Path (Join-Path $Root (Get-NotificationsVariantPath $shape)) -Value ($with -join $newline) -NoNewline
+            $derived++
+        }
+    }
+
+    Write-Host "mmca-app: live-message copies derived for $derived copy-only file(s) ($($notificationsVariantFiles -join ', ') and its tenancy and broker copies)"
 }
 
 # ---- rewrites that apply to mmca-module only -----------------------------------------------------
@@ -782,8 +1556,10 @@ $moduleOnlyRewrites = @(
         From = @'
             // Framework tables that only exist when the host opts in. Keep these in step with the host's
             // AuditTrail:Enabled / Scheduler:Enabled / Webhooks:Enabled, or the scaffolded model drifts
-            // from the running one. Tenancy needs no flag here: the TenantId column follows from
-            // ITenantEntity on the entities.
+            // from the running one.
+            // template:begin tenancy
+            // Tenancy needs no flag here: the TenantId column follows from ITenantEntity on the entities.
+            // template:end tenancy
             options.EnableAuditTrail = true;
             options.EnableScheduler = true;
             options.EnableWebhooks = true;
@@ -791,7 +1567,9 @@ $moduleOnlyRewrites = @(
         To = @'
             // Framework tables that only exist when the host opts in. Keep these in step with the host's
             // AuditTrail:Enabled / Scheduler:Enabled, or the scaffolded model drifts from the running one.
+            // template:begin tenancy
             // Tenancy needs no flag here: the TenantId column follows from ITenantEntity on the entities.
+            // template:end tenancy
             // No EnableWebhooks: the webhook subscription table lives in the solution's Default source
             // only, and a module added to an existing solution is never that source.
             options.EnableAuditTrail = true;
@@ -1107,6 +1885,16 @@ $optionalAxisLines = @(
         Hits = 2
     },
     @{
+        # The worked example's tests (--notifications with a status and an owner): an edit that is not a
+        # status change. 'app' because mmca-module resolves the option off and drops the folder.
+        Scope = 'app'
+        Path = 'Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications/RequesterStatusNotificationTests.cs'
+        Anchor = 'ticket\.UpdateDetails\((?:"Printer on the fourth floor is jammed"|newTitle), "It shows error 42\."\)'
+        Description = ', "It shows error 42\."'
+        Owner = ''
+        Hits = 2
+    },
+    @{
         Scope = 'both'
         Path = 'Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Concurrency/TicketConcurrencyTokenTests.cs'
         Anchor = 'Ticket\.Create\(id: null, "Cannot log in", "The login page returns a 500\.", requesterUserId: 42\)'
@@ -1172,11 +1960,13 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'ui'
+        # Two lines once the sign-in alternative is injected: the seed's (the signed-in person) and
+        # the one without sign-in (the placeholder user 1), each in its own region.
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'
-        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
+        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
-        Owner = ', requesterUserId: 1'
-        Hits = 1
+        Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
+        Hits = 2
     },
     @{
         Scope = 'ui'
@@ -1191,10 +1981,10 @@ $optionalAxisLines = @(
         # code-behind.
         Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
-        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
+        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
-        Owner = ', requesterUserId: 1'
-        Hits = 1
+        Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
+        Hits = 2
     },
     @{
         Scope = 'ui'
@@ -1352,6 +2142,14 @@ foreach ($expected in $overlayExpectations) {
     }
 }
 
+# The copy-only files that read differently without tenancy, each derived into its two shapes from
+# its one overlay source before anything else reads them.
+Split-TenancyVariants -Root $appStaging
+# ...and the agent guidance, which also reads differently over a broker, into its broker shapes,
+# and then with live messages, into the live-message shape of each.
+Split-BrokerVariants -Root $appStaging
+Split-NotificationsVariants -Root $appStaging
+
 # The deploy recipe provisions Azure SQL, so it must leave with either non-default engine. One
 # modifier has to exclude the whole infra folder and the workflow under BOTH engine symbols:
 # smoke.ps1 generates a sqlite app and would catch that half, but no smoke case generates a
@@ -1410,6 +2208,163 @@ foreach ($exclusion in @(
 $ignoredNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(integrationTests && !includeIntegrationTests)' })
 if ($ignoredNote.Count -ne 1) {
     throw "mmca-app's template.json no longer prints the note for an integration-tests option given on a non-SQL Server scaffold, so the option would be dropped there without a word."
+}
+
+# Sign-in, the same three declarations: the option, the one effective symbol every marker and the
+# whole-file exclusion condition on (SQL Server with the orchestration project), and the note for a
+# shape that ignores it. Every excluded path must still match a staged file, or that path ships into
+# every app without sign-in.
+$signInDeclared = $appTemplateJson.symbols.PSObject.Properties['signIn']
+if (-not $signInDeclared -or $signInDeclared.Value.type -ne 'parameter' -or $signInDeclared.Value.datatype -ne 'bool') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'signIn'. --sign-in would be accepted and ignored."
+}
+$includeSignIn = $appTemplateJson.symbols.PSObject.Properties['includeSignIn']
+if (-not $includeSignIn -or $includeSignIn.Value.type -ne 'computed' -or $includeSignIn.Value.value -notmatch 'signIn' -or
+    $includeSignIn.Value.value -notmatch 'database == "sqlserver"' -or $includeSignIn.Value.value -notmatch '!noAspire') {
+    throw "mmca-app's template.json no longer computes includeSignIn from signIn AND database == `"sqlserver`" AND !noAspire. Without it the Identity module, whose migrations and local secrets are SQL Server's and the AppHost's, would ship into a shape that cannot run it."
+}
+$signInExclusion = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.condition -eq '(!includeSignIn)' -and $_.PSObject.Properties['exclude']
+})
+if ($signInExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($signInExclusion.Count) exclusion modifier(s) under (!includeSignIn); expected exactly 1."
+}
+foreach ($path in @('Source/Modules/Identity/**', 'Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/**', 'Tests/Modules/Identity/**')) {
+    if (@($signInExclusion[0].exclude) -notcontains $path) {
+        throw "mmca-app's template.json no longer excludes '$path' under (!includeSignIn), so an app without sign-in would ship it."
+    }
+}
+foreach ($path in @($signInExclusion[0].exclude)) {
+    if (-not (Test-Path (Join-Path $appStaging ($path -replace '/\*\*$', '')))) {
+        throw "mmca-app's template.json excludes '$path' under (!includeSignIn), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+    }
+}
+$signInNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(signIn && !includeSignIn)' })
+if ($signInNote.Count -ne 1 -or (($signInNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'sign-in option') {
+    throw "mmca-app's template.json no longer prints the note for a sign-in option given on a shape it does not apply to, so the option would be dropped there without a word."
+}
+
+# The broker, the same three declarations as sign-in: the option, the one effective symbol every
+# marker and the whole-file exclusion condition on (SQL Server with the orchestration project, which
+# starts the broker and whose SQL Server keeps the Service Bus emulator's state), and the note for a
+# shape that ignores it. Every excluded path must still match a staged file, or it ships into every
+# app without a broker.
+$brokerDeclared = $appTemplateJson.symbols.PSObject.Properties['broker']
+if (-not $brokerDeclared -or $brokerDeclared.Value.type -ne 'parameter' -or $brokerDeclared.Value.datatype -ne 'bool' -or
+    $brokerDeclared.Value.defaultValue -ne 'false') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'broker' (default false). --broker would be refused or ignored."
+}
+$includeBroker = $appTemplateJson.symbols.PSObject.Properties['includeBroker']
+if (-not $includeBroker -or $includeBroker.Value.type -ne 'computed' -or $includeBroker.Value.value -notmatch '\bbroker\b' -or
+    $includeBroker.Value.value -notmatch 'database == "sqlserver"' -or $includeBroker.Value.value -notmatch '!noAspire') {
+    throw "mmca-app's template.json no longer computes includeBroker from broker AND database == `"sqlserver`" AND !noAspire. Without it the broker wiring would ship into a shape with no orchestration project to start a broker."
+}
+$brokerExclusion = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.condition -eq '(!includeBroker)' -and $_.PSObject.Properties['exclude']
+})
+if ($brokerExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($brokerExclusion.Count) exclusion modifier(s) under (!includeBroker); expected exactly 1."
+}
+foreach ($path in @('Source/Hosts/MMCA.Helpdesk.Web/Hosting/BrokerConsumers.cs', 'AGENTS.broker.md', 'AGENTS.notenancy.broker.md')) {
+    if (@($brokerExclusion[0].exclude) -notcontains $path) {
+        throw "mmca-app's template.json no longer excludes '$path' under (!includeBroker), so an app without a broker would ship it."
+    }
+}
+foreach ($path in @($brokerExclusion[0].exclude)) {
+    if (-not (Test-Path (Join-Path $appStaging $path))) {
+        throw "mmca-app's template.json excludes '$path' under (!includeBroker), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+    }
+}
+$brokerTests = @(Get-ChildItem -Path (Join-Path $appStaging 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging') -File -Filter 'Broker*.cs' -ErrorAction SilentlyContinue |
+    ForEach-Object { "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/$($_.Name)" } |
+    Where-Object { @($brokerExclusion[0].exclude) -notcontains $_ })
+if ($brokerTests) {
+    throw "mmca-app's template.json does not exclude $($brokerTests -join ', ') under (!includeBroker), so an app without a broker would ship a test of the broker wiring it does not have."
+}
+$brokerNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(broker && !includeBroker)' })
+if ($brokerNote.Count -ne 1 -or (($brokerNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'broker option') {
+    throw "mmca-app's template.json no longer prints the note for a broker option given on a shape it does not apply to, so the option would be dropped there without a word."
+}
+
+# Live messages, the same three declarations plus two: the option, its effective symbol (SQL Server
+# with the orchestration project, like the sign-in it implies), sign-in computed from it too, the
+# worked example's symbol (a status and an owner), and the note for a shape that ignores it. Every
+# excluded path of either exclusion must still match a staged file, or it ships into every app
+# without the option or without its example.
+$notificationsDeclared = $appTemplateJson.symbols.PSObject.Properties['notifications']
+if (-not $notificationsDeclared -or $notificationsDeclared.Value.type -ne 'parameter' -or $notificationsDeclared.Value.datatype -ne 'bool' -or
+    $notificationsDeclared.Value.defaultValue -ne 'false') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'notifications' (default false). --notifications would be refused or ignored."
+}
+$includeNotifications = $appTemplateJson.symbols.PSObject.Properties['includeNotifications']
+if (-not $includeNotifications -or $includeNotifications.Value.type -ne 'computed' -or $includeNotifications.Value.value -notmatch '\bnotifications\b' -or
+    $includeNotifications.Value.value -notmatch 'database == "sqlserver"' -or $includeNotifications.Value.value -notmatch '!noAspire') {
+    throw "mmca-app's template.json no longer computes includeNotifications from notifications AND database == `"sqlserver`" AND !noAspire. Without it the hub would ship into a shape with no sign-in to admit a connection."
+}
+if ($includeSignIn.Value.value -notmatch '\bnotifications\b') {
+    throw "mmca-app's template.json no longer computes includeSignIn from notifications too. --notifications implies sign-in: the hub admits only a signed-in person."
+}
+$includeNotificationsExample = $appTemplateJson.symbols.PSObject.Properties['includeNotificationsExample']
+if (-not $includeNotificationsExample -or $includeNotificationsExample.Value.type -ne 'computed' -or
+    $includeNotificationsExample.Value.value -notmatch '\bincludeNotifications\b' -or $includeNotificationsExample.Value.value -notmatch '!noStatus' -or
+    $includeNotificationsExample.Value.value -notmatch '!noOwner') {
+    throw "mmca-app's template.json no longer computes includeNotificationsExample from includeNotifications AND !noStatus AND !noOwner. The worked example tells the owner of a status change, so it cannot ship without either."
+}
+foreach ($exclusion in @(
+    @{ Condition = '(!includeNotifications)'; Paths = @('Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiAddress.cs', 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/**', 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Notifications/**') + @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { Get-NotificationsVariantPath $_ }) }
+    @{ Condition = '(!includeNotificationsExample)'; Paths = @($notificationsModuleFiles[0], "$($notificationsModuleFiles[1])/**") }
+)) {
+    $modifier = @($appModifiers | Where-Object {
+        $_.PSObject.Properties['condition'] -and $_.condition -eq $exclusion.Condition -and $_.PSObject.Properties['exclude']
+    })
+    if ($modifier.Count -ne 1) {
+        throw "mmca-app's template.json has $($modifier.Count) exclusion modifier(s) under $($exclusion.Condition); expected exactly 1."
+    }
+    foreach ($path in $exclusion.Paths) {
+        if (@($modifier[0].exclude) -notcontains $path) {
+            throw "mmca-app's template.json no longer excludes '$path' under $($exclusion.Condition), so that shape would ship it."
+        }
+    }
+    foreach ($path in @($modifier[0].exclude)) {
+        if (-not (Test-Path (Join-Path $appStaging ($path -replace '/\*\*$', '')))) {
+            throw "mmca-app's template.json excludes '$path' under $($exclusion.Condition), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+        }
+    }
+}
+$notificationsNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(notifications && !includeNotifications)' })
+if ($notificationsNote.Count -ne 1 -or (($notificationsNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'notifications option') {
+    throw "mmca-app's template.json no longer prints the note for a notifications option given on a shape it does not apply to, so the option would be dropped there without a word."
+}
+
+# Tenancy: the switch itself, the ONE whole-file exclusion every tenancy-only file leaves through, and
+# the shipped migrations it drops like every other shape option (each module's, the Identity module's
+# included). Every excluded path must still match a staged file, or it ships into every tenant-free app.
+$noTenancyDeclared = $appTemplateJson.symbols.PSObject.Properties['noTenancy']
+if (-not $noTenancyDeclared -or $noTenancyDeclared.Value.type -ne 'parameter' -or $noTenancyDeclared.Value.datatype -ne 'bool' -or
+    $noTenancyDeclared.Value.defaultValue -ne 'false') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'noTenancy' (default false). --no-tenancy would be refused or ignored, and every tenancy marker would evaluate to false."
+}
+$tenancyExclusion = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.condition -eq '(noTenancy)' -and $_.PSObject.Properties['exclude']
+})
+if ($tenancyExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($tenancyExclusion.Count) exclusion modifier(s) under (noTenancy); expected exactly 1."
+}
+foreach ($path in @($tenancyExclusion[0].exclude)) {
+    $probe = if ($path -like '*/`*.cs') { @(Get-ChildItem -Path (Join-Path $appStaging ($path -replace '/\*\.cs$', '')) -File -Filter '*.cs' -ErrorAction SilentlyContinue) } else { @(Get-Item -Path (Join-Path $appStaging ($path -replace '/\*\*$', '')) -ErrorAction SilentlyContinue) }
+    if (-not $probe) {
+        throw "mmca-app's template.json excludes '$path' under (noTenancy), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+    }
+}
+$shippedMigrations = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.PSObject.Properties['exclude'] -and
+    @($_.exclude) -contains 'Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/*.cs'
+})
+if ($shippedMigrations.Count -ne 1 -or $shippedMigrations[0].condition -notmatch '\bnoTenancy\b') {
+    throw "mmca-app's template.json no longer drops the first module's shipped migrations under noTenancy. They describe a schema with a tenant column, which an app without tenancy does not have."
+}
+if (@($tenancyExclusion[0].exclude) -notcontains 'Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/Migrations/*.cs') {
+    throw "mmca-app's template.json no longer drops the Identity module's shipped migrations under (noTenancy). They give the account table a tenant column and an email index that includes it."
 }
 
 # ---- derived: pin the template's framework version to the seed's own ----------------------------
@@ -1616,6 +2571,10 @@ if ($matchCount -ne 1) {
 # ---- derived: the shape marker regions, the per-shape lines, and the eager-load fallback --------
 Add-EngineAlternatives -Root $appStaging -TemplateName 'mmca-app'
 Add-OptionAlternatives -Root $appStaging
+Add-SignInAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
+Add-BrokerAlternatives -Root $appStaging
+Add-NotificationsAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
+Add-TenancyAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
 Convert-TemplateMarkers -Root $appStaging -TemplateName 'mmca-app'
 Convert-OptionalAxisLines -Root $appStaging -TemplateName 'mmca-app'
 Protect-ResxSchemaToken -Root $appStaging -TemplateName 'mmca-app'
@@ -1793,7 +2752,29 @@ if (-not $moduleSpanish -or
     throw "mmca-module's template.json no longer declares the noSpanish bool parameter with an exclusion of '**/*.es.resx' (or the staged module carries no Spanish resource to exclude). build/add-module.ps1 passes the flag for an English-only solution; restore both in templates/mmca-module/.template.config/template.json."
 }
 
+# Sign-in reaches a later module through its controller's attribute: [Authorize] in a solution that
+# signs people in, [AllowAnonymous] in one that does not. build/add-module.ps1 detects the Identity
+# module and passes --sign-in; a lost declaration would make every later module anonymous in a
+# signed-in solution, which the fallback policy then refuses at run time, or the reverse.
+if ($moduleTemplateJson -notmatch '(?s)"signIn"\s*:\s*\{[^}]*"datatype"\s*:\s*"bool"' -or
+    $moduleTemplateJson -notmatch '(?s)"includeSignIn"\s*:\s*\{[^}]*"type"\s*:\s*"computed"[^}]*"value"\s*:\s*"\(signIn\)"') {
+    throw "mmca-module's template.json no longer declares the signIn bool parameter and the includeSignIn computed symbol (value '(signIn)') its markers condition on. Restore both in templates/mmca-module/.template.config/template.json."
+}
+
+# Tenancy reaches a later module through its entities' tenant marker and column. build/add-module.ps1
+# in a tenant-free solution passes --no-tenancy; a lost declaration would evaluate every tenancy marker
+# to false and hand that solution a tenant-scoped module whose rows no request could read.
+if ($moduleTemplateJson -notmatch '(?s)"noTenancy"\s*:\s*\{[^}]*"datatype"\s*:\s*"bool"') {
+    throw "mmca-module's template.json no longer declares the noTenancy bool parameter its tenancy markers condition on. Restore it in templates/mmca-module/.template.config/template.json."
+}
+
 Add-EngineAlternatives -Root $moduleStaging -TemplateName 'mmca-module'
+Add-SignInAlternatives -Root $moduleStaging -TemplateName 'mmca-module' -Scope 'module'
+Add-TenancyAlternatives -Root $moduleStaging -TemplateName 'mmca-module' -Scope 'module'
+# Live messages are mmca-app's option, so a later module resolves them to off (the shape without the
+# worked example) before any marker is converted.
+Add-NotificationsAlternatives -Root $moduleStaging -TemplateName 'mmca-module' -Scope 'module'
+Resolve-ModuleNotifications -Root $moduleStaging -TemplateName 'mmca-module'
 Convert-ModuleOnlyShapes -Root $moduleStaging -TemplateName 'mmca-module'
 Convert-TemplateMarkers -Root $moduleStaging -TemplateName 'mmca-module' -StripLabels $moduleStripLabels
 Convert-OptionalAxisLines -Root $moduleStaging -TemplateName 'mmca-module'
@@ -1932,6 +2913,13 @@ if ($pageAlternatives.Count -ne 2) {
 }
 foreach ($alternative in $pageAlternatives) {
     Add-EngineAlternative -Path (Join-Path $pageStaging $alternative.Path) -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-page'
+}
+# The pages without sign-in: the list and edit pages name the placeholder requester, as mmca-app's do.
+# A page cannot read the solution, so --sign-in is passed to it the way --no-spanish is.
+Add-SignInAlternatives -Root $pageStaging -TemplateName 'mmca-page' -Scope 'page'
+Add-TenancyAlternatives -Root $pageStaging -TemplateName 'mmca-page' -Scope 'page'
+if ((Get-Content (Join-Path $pageStaging '.template.config/template.json') -Raw) -notmatch '(?s)"noTenancy"\s*:\s*\{[^}]*"datatype"\s*:\s*"bool"') {
+    throw "mmca-page's template.json no longer declares the noTenancy bool parameter. A tenancy marker in a page would evaluate to false, and the switch every template of a solution takes would be refused here."
 }
 
 Convert-TemplateMarkers -Root $pageStaging -TemplateName 'mmca-page' -StripLabels $moduleStripLabels
@@ -2088,7 +3076,7 @@ Set-Content -Path $pageTemplateJson -NoNewline -Value $pageJsonText.Replace($pos
 $pageConfig = Get-Content $pageTemplateJson -Raw | ConvertFrom-Json
 $pageSymbols = @($pageConfig.symbols.PSObject.Properties.Name)
 
-foreach ($bool in @('flat', 'noStatus', 'noDescription', 'noOwner', 'noSpanish')) {
+foreach ($bool in @('flat', 'noStatus', 'noDescription', 'noOwner', 'noSpanish', 'signIn')) {
     if ($pageSymbols -notcontains $bool -or $pageConfig.symbols.$bool.datatype -ne 'bool') {
         throw "mmca-page's template.json does not declare the bool parameter $bool. Its pages carry regions conditioned on it; restore it in templates/mmca-page/.template.config/template.json."
     }
@@ -2191,7 +3179,10 @@ Template markers survived staging in $($survivingMarkers.Count) file(s) and woul
 # The files declared copyOnly in mmca-app's template.json. No symbol replacement runs over them, so
 # the prose hazards below cannot reach them; what they DO carry is guarded on its own terms further
 # down, because a copyOnly file leaks any seed token it holds straight into the generated app.
-$copyOnlyLeaves = @('.editorconfig', 'PageHeading.razor', 'SectionHeading.razor', 'add-module.ps1', 'AGENTS.md', 'CLAUDE.md', 'SKILL.md')
+$copyOnlyLeaves = @('.editorconfig', 'PageHeading.razor', 'SectionHeading.razor', 'add-module.ps1', 'AGENTS.md', 'CLAUDE.md', 'SKILL.md') +
+    @($tenancyVariantFiles | ForEach-Object { [IO.Path]::GetFileName((Get-TenancyVariantPath $_)) }) +
+    @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { [IO.Path]::GetFileName((Get-BrokerVariantPath $_)) }) +
+    @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { [IO.Path]::GetFileName((Get-NotificationsVariantPath $_)) })
 
 # 2. Three symbols replace an ordinary English word by substring, so every occurrence in the staged
 #    trees that is NOT the concept gets mangled for anyone who passes the flag: --child on "comment",
@@ -2334,8 +3325,12 @@ if (-not (Test-Path $stagedWireUp)) {
     throw "$wireUpLeaf did not reach mmca-app staging at build/. Generated apps would ship no wire-up script, and mmca-module's printed instructions would be the only path to a second module. Check build/templates/overlay/mmca-app/build/."
 }
 
-$wireUpLeaks = @(Select-String -Path $stagedWireUp -Pattern 'MMCA\.Helpdesk|Helpdesk|Ticket' -CaseSensitive |
-    ForEach-Object { "line $($_.LineNumber): $($_.Line.Trim())" })
+$stagedWireUpVariant = Join-Path $appStaging (Get-TenancyVariantPath "build/$wireUpLeaf")
+if (-not (Test-Path $stagedWireUpVariant)) {
+    throw "The tenant-free copy of $wireUpLeaf did not reach staging, so an app without tenancy would add tenant-aware modules."
+}
+$wireUpLeaks = @(Select-String -Path $stagedWireUp, $stagedWireUpVariant -Pattern 'MMCA\.Helpdesk|Helpdesk|Ticket' -CaseSensitive |
+    ForEach-Object { "$([IO.Path]::GetFileName($_.Path)) line $($_.LineNumber): $($_.Line.Trim())" })
 
 if ($wireUpLeaks) {
     throw @"
@@ -2361,7 +3356,9 @@ $variantRenames = @(
     @{ From = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.postgresql.json';        To = 'Source/Hosts/MMCA.Helpdesk.Web/appsettings.json' }
     @{ From = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.standalone.json';  To = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.json' }
     @{ From = 'README.standalone.md';                                              To = 'README.md' }
-)
+) + @($tenancyVariantFiles | ForEach-Object { @{ From = (Get-TenancyVariantPath $_); To = $_ } }) +
+    @($brokerVariantFiles | ForEach-Object { @{ From = (Get-BrokerVariantPath $_); To = $_ }; @{ From = (Get-BrokerVariantPath (Get-TenancyVariantPath $_)); To = $_ } }) +
+    @($notificationsVariantFiles | ForEach-Object { $to = $_; $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { @{ From = (Get-NotificationsVariantPath $_); To = $to } })
 
 foreach ($variant in $variantRenames) {
     $declaration = '"' + [regex]::Escape($variant.From) + '"\s*:\s*"' + [regex]::Escape($variant.To) + '"'
@@ -2429,7 +3426,10 @@ Reword those lines, or move them back into the default README.md.
 #     reason, and the same inverted leak check follows: no rename reaches them, so a seed noun written
 #     into one ships verbatim and tells the adopter's agent about a module that does not exist. They
 #     speak in <App> / <Module> / <Aggregate> placeholders and discover the real names from the tree.
-$agentFiles = @('AGENTS.md', 'CLAUDE.md', '.claude/skills/slice/SKILL.md')
+$agentFiles = @('AGENTS.md', 'CLAUDE.md', '.claude/skills/slice/SKILL.md') +
+    @($tenancyVariantFiles | Where-Object { $_ -like '*.md' } | ForEach-Object { Get-TenancyVariantPath $_ }) +
+    @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { Get-BrokerVariantPath $_ }) +
+    @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { Get-NotificationsVariantPath $_ })
 
 foreach ($agentFile in $agentFiles) {
     $stagedAgentFile = Join-Path $appStaging $agentFile
@@ -2451,6 +3451,73 @@ Write the placeholder (<App>, <Module>, <Aggregate>) instead.
     if ($appTemplateJson -notmatch "(?s)`"copyOnly`"\s*:\s*\[[^\]]*`"$([regex]::Escape($agentFile))`"") {
         throw "mmca-app's template.json no longer declares $agentFile under a copyOnly modifier. Without it --title / --child / --event-verb rewrite the flag names and words in the agent guidance."
     }
+}
+
+# 11. The tenant-free copies of the copy-only files ship verbatim into an app without tenancy, where no
+#     tenant exists to speak of: a sentence left outside a 'tenancy' region in the one source would
+#     tell that app's reader (or its agent) about a feature it does not have.
+$variantLeaks = @(
+    foreach ($tenantFree in @($tenancyVariantFiles | ForEach-Object { Get-TenancyVariantPath $_ }) +
+        @($brokerVariantFiles | ForEach-Object { Get-BrokerVariantPath (Get-TenancyVariantPath $_) }) +
+        @($notificationsVariantFiles | ForEach-Object { Get-TenancyVariantPath $_ } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { Get-NotificationsVariantPath $_ })) {
+        $lines = @(Get-Content (Join-Path $appStaging $tenantFree))
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '(?i)tenant|acme|globex' -or $lines[$i] -cmatch 'Tenancy') {
+                "$tenantFree line $($i + 1): $($lines[$i].Trim())"
+            }
+        }
+    })
+if ($variantLeaks) {
+    throw @"
+The tenant-free copy of a copy-only file still names tenancy. Put those lines in a 'tenancy' region of
+the one source under build/templates/overlay/mmca-app/ (with a 'noTenancy' region where the app
+without tenancy needs other words):
+  $($variantLeaks -join "`n  ")
+"@
+}
+
+# 12. The copies of the agent guidance WITHOUT a broker ship into an app that has none, so neither may
+#     name the broker's wiring (the consumer declarations, the transport registration, the selector).
+#     A sentence left outside a 'broker' region in the one source would send that app's agent looking
+#     for a class that does not exist.
+$brokerLeaks = @(
+    foreach ($withoutBroker in @($brokerVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) }) +
+        @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { Get-NotificationsVariantPath $_ })) {
+        $lines = @(Get-Content (Join-Path $appStaging $withoutBroker))
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match 'BrokerConsumers|RegisterIntegrationEventConsumer|AddAzureServiceBusTransport|SelectedBroker|_BROKER|MessageBus__') {
+                "$withoutBroker line $($i + 1): $($lines[$i].Trim())"
+            }
+        }
+    })
+if ($brokerLeaks) {
+    throw @"
+The copy of the agent guidance without a broker still names the broker's wiring. Put those lines in a
+'broker' region of the one source under build/templates/overlay/mmca-app/ (with a 'noBroker' region
+where the app without a broker needs other words):
+  $($brokerLeaks -join "`n  ")
+"@
+}
+
+# 13. The copies of the agent guidance WITHOUT live messages ship into an app that has none, so none
+#     may name the option's wiring (the hub, the sender, the listener, the replica ceiling). A sentence
+#     left outside a 'notifications' region in the one source would send that app's agent looking for
+#     a hub that does not exist.
+$notificationsLeaks = @(
+    foreach ($withoutNotifications in @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) })) {
+        $lines = @(Get-Content (Join-Path $appStaging $withoutNotifications))
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match 'PushNotification|NotificationHub|NotificationUI|NotificationListener|hubs/notifications|SendToUserAsync|apiMaxReplicas|SignalR|ApiAddress|(?i:live message|backplane)') {
+                "$withoutNotifications line $($i + 1): $($lines[$i].Trim())"
+            }
+        }
+    })
+if ($notificationsLeaks) {
+    throw @"
+The copy of the agent guidance without live messages still names the option's wiring. Put those lines
+in a 'notifications' region of the one source under build/templates/overlay/mmca-app/:
+  $($notificationsLeaks -join "`n  ")
+"@
 }
 
 Write-Host "Guards passed: no surviving markers, no 'comment' / 'title' / 'opened' prose hazards, copyOnly declared for .editorconfig, both razor wrappers, $wireUpLeaf and the $($agentFiles.Count) agent files, none of them names a seed noun, and all $($variantRenames.Count) whole-file variants are declared and renamed."

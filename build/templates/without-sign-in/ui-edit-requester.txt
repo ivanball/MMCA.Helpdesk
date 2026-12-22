@@ -1,0 +1,5 @@
+        // template:begin owner
+        // The requester is the placeholder user the list page sends too: the seed has no Identity
+        // module, so there is no signed-in user to name.
+        // template:end owner
+        var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: 1);

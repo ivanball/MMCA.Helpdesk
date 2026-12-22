@@ -5,7 +5,7 @@
   "identity": "MMCA.Templates.App",
   "name": "MMCA modular monolith (DDD + CQRS + Aspire)",
   "shortName": "mmca-app",
-  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Decide what ships switched on with --no-webhooks (outbound webhooks wired but off), --no-spanish (English resources only) and --integration-tests (a SQL Server integration tier in its own solution). Build the monolith now, extract a module into its own service later.",
+  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Decide what ships switched on with --no-webhooks (outbound webhooks wired but off), --no-spanish (English resources only) and --integration-tests (a SQL Server integration tier in its own solution). Generate a single-organisation app with --no-tenancy. Build the monolith now, extract a module into its own service later.",
   "tags": {
     "language": "C#",
     "type": "solution"
@@ -54,6 +54,15 @@
     "toPluralLower": {
       "identifier": "chain",
       "steps": [ "toPlural", "lowerCase" ]
+    },
+    "fieldPrefix": {
+      "identifier": "replace",
+      "pattern": "^",
+      "replacement": "_"
+    },
+    "toPluralField": {
+      "identifier": "chain",
+      "steps": [ "toPlural", "firstLowerCase", "fieldPrefix" ]
     },
 
     "engineSqlServerPascal": {
@@ -192,6 +201,12 @@
       "valueTransform": "toPluralLower",
       "replaces": "comments",
       "description": "Lower-case plural child name: the REST route segment and prose."
+    },    "childPluralField": {
+      "type": "derived",
+      "valueSource": "child",
+      "valueTransform": "toPluralField",
+      "replaces": "_comments",
+      "description": "The child collection's private backing field: an underscore plus the plural child name with only its first letter lower-cased (LineItem -> _lineItems, DeliveryAddress -> _deliveryAddresses). EF Core finds the field behind a read-only collection navigation by that spelling alone, so the all-lower-case plural (_deliveryaddresses) compiles and then fails the first migration with 'No backing field was found'. Longer than childPluralLower's token and starting one character earlier, so it wins wherever the field is named."
     },
 
     "eventVerb": {
@@ -303,11 +318,51 @@
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "false",
-      "description": "Add Tests/Integration/<App>.Integration.Tests: the real API host booted in-process against a throwaway SQL Server database (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase and IntegrationTestBase), holding one test that proves two tenants never see, change or remove each other's rows. It sits in its own <App>.Integration.slnx, outside the main solution, so the default test run still needs no database, and .github/workflows/integration.yml runs it beside a SQL Server service container. SQL Server scaffolds only: with --database sqlite or postgresql the option is IGNORED and dotnet new prints a note saying so, because the fixture base creates, migrates and drops a SQL Server database."
+      "description": "Add Tests/Integration/<App>.Integration.Tests: the real API host booted in-process against a throwaway SQL Server database (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase and IntegrationTestBase), holding a round-trip test of the first module's row (create, list, read, update under the current version, a stale version refused, delete) and, in a tenant-aware app, one test that proves two tenants never see, change or remove each other's rows. It sits in its own <App>.Integration.slnx, outside the main solution, so the default test run still needs no database, and .github/workflows/integration.yml runs it beside a SQL Server service container. SQL Server scaffolds only: with --database sqlite or postgresql the option is IGNORED and dotnet new prints a note saying so, because the fixture base creates, migrates and drops a SQL Server database."
     },
     "includeIntegrationTests": {
       "type": "computed",
       "value": "(integrationTests && database == \"sqlserver\")"
+    },
+    "signIn": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Sign people in: an Identity module (accounts with roles, registration, sign-in and refresh-token rotation, its own database and migrations project), the API host as its own token issuer with every endpoint of the first module behind [Authorize], the UI host's sign-in and register pages with its pages requiring a signed-in visitor, a first administrator seeded at start-up, and the deploy recipe's RS256 key pair and administrator settings. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED and dotnet new prints a note saying so. Without it every endpoint and page is anonymous."
+    },
+    "includeSignIn": {
+      "type": "computed",
+      "value": "((signIn || notifications) && database == \"sqlserver\" && !noAspire)"
+    },
+    "broker": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Run the app over a message broker: the local stack starts RabbitMQ at every start (or the Azure Service Bus emulator, which keeps its state in the AppHost's SQL Server, when the app's <APP>_BROKER environment variable reads servicebus) and attaches it to the API host; the API host registers the Azure Service Bus transport and declares the integration events it consumes in one class, which build/add-module.ps1 keeps up to date; and the deploy recipe adds an Azure Service Bus namespace (Standard tier, Entra-only access). A host started without the local stack or the recipe (the tests, a bare dotnet run) stays in-process. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED and dotnet new prints a note saying so. Without it integration events travel in-process."
+    },
+    "includeBroker": {
+      "type": "computed",
+      "value": "(broker && database == \"sqlserver\" && !noAspire)"
+    },
+    "notifications": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Live messages: the API host serves the framework's SignalR hub (AddPushNotifications, MapNotificationHub, PushNotifications:Enabled on), the UI host registers the hub client and renders the framework's NotificationListener for a signed-in visitor only, turning each message into a toast, and under the AppHost the UI host reaches the API at the endpoint the AppHost injects, since a WebSocket client accepts no service-discovery name. With a status and an owner on the sample module (no --no-status, no --no-owner) it adds a worked example: a domain event handler that tells the person who raised a row when its status changes, with its tests. The deploy recipe pins the API app to one replica (apiMaxReplicas, @maxValue(1)): delivery is in-process, and a second replica needs a Redis backplane, a later addition. Implies --sign-in, because the hub admits only a signed-in person. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED, dotnet new prints a note saying so, and no sign-in arrives through it. Without it the app sends no live messages."
+    },
+    "includeNotifications": {
+      "type": "computed",
+      "value": "(notifications && database == \"sqlserver\" && !noAspire)"
+    },
+    "includeNotificationsExample": {
+      "type": "computed",
+      "value": "(includeNotifications && !noStatus && !noOwner)"
+    },
+    "noTenancy": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate a single-organisation app: no tenant on any entity, no tenant resolution in the API host and no Tenancy section in its settings, no organisation picked from the browser's address in the UI host, no second sample organisation in the local stack, and no tenant parameters in the deploy recipe, whose custom domain becomes a plain list of host names. With sign-in, the first administrator needs no tenant and an account's email is unique on its own. Applies to every shape (every database engine, with or without the AppHost, with or without sign-in). Like the shape flags it drops the sample migrations, so create the first migration of each module with the command the generated README gives before the first run."
     },
 
     "frameworkVersion": {
@@ -372,14 +427,22 @@
         },
         {
           "comment": "The wire-up script, copied verbatim for a third reason. It is a script ABOUT this scaffold: it shells out to dotnet new mmca-module and passes the flags through by name, so replacement would rewrite --title / --event-verb / --child into the adopter's own values and produce a script calling dotnet new with arguments no template declares. Shipping it unprocessed is the only working form. The price is that it can rely on no seed name being fixed up either, which is why it discovers the solution file, the app namespace, the existing module, and the host and test project paths at run time; build/templates/stage.ps1 asserts it names none of them and that this declaration still exists.",
-          "copyOnly": [ "build/add-module.ps1" ]
+          "copyOnly": [ "build/add-module.ps1", "build/add-module.notenancy.ps1" ]
         },
         {
           "comment": "The adopter's agent guidance (AGENTS.md, the CLAUDE.md that imports it, and the slice skill driving mmca-command, mmca-query and mmca-module), copied verbatim for the add-module.ps1 reason: it is prose about this scaffold that names the flags and words the rename tokens replace, so replacement would rewrite the instructions themselves. It speaks in <App> / <Module> / <Aggregate> placeholders instead of seed names; build/templates/stage.ps1 asserts it names none of them and that this declaration still exists.",
           "copyOnly": [
             "AGENTS.md",
+            "AGENTS.notenancy.md",
+            "AGENTS.broker.md",
+            "AGENTS.notenancy.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md",
             "CLAUDE.md",
-            ".claude/skills/slice/SKILL.md"
+            ".claude/skills/slice/SKILL.md",
+            ".claude/skills/slice/SKILL.notenancy.md"
           ]
         },
         {
@@ -424,7 +487,7 @@
         },
         {
           "comment": "The seed's migrations describe the FULL sample schema (child table, status column, description column, requester column and its index) against SQL Server. Any shape flag makes them wrong on arrival, and a non-default engine makes them wrong for a second reason (they are SQL Server DDL, and their model snapshot names SQLServerDbContext), so they are dropped and the adopter runs 'dotnet ef migrations add InitialCreate' against the shape they asked for. Migrations/.editorconfig still ships: dotnet ef never recreates it. WebhookMigrationTests goes with them: it reads the model snapshot those migrations leave behind, and with none shipped there is no snapshot until the adopter scaffolds one.",
-          "condition": "(flat || noStatus || noOwner || noDescription || useSqlite || usePostgreSQL)",
+          "condition": "(flat || noStatus || noOwner || noDescription || useSqlite || usePostgreSQL || noTenancy)",
           "exclude": [
             "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/*.cs",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/WebhookMigrationTests.cs"
@@ -509,6 +572,165 @@
             "MMCA.Helpdesk.Integration.slnx",
             ".github/workflows/integration.yml"
           ]
+        },
+        {
+          "comment": "--sign-in, SQL Server scaffolds with the AppHost only (includeSignIn): the Identity module, its migrations project and tests, and the sign-in-only files of both hosts and of the shared test projects. The lines of shared files that exist only for sign-in are marker regions in the seed (label signIn), and build/templates/stage.ps1 injects the text without sign-in beside every swap point. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeSignIn)",
+          "exclude": [
+            "Source/Modules/Identity/**",
+            "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/**",
+            "Tests/Modules/Identity/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/SignIn/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/SignedInAccount.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Identity/**",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostSignInSecretsTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsSignInRequiredTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/TicketsApiBearerTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/**",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs"
+          ]
+        },
+        {
+          "comment": "--no-tenancy: the files that exist only for tenancy (the tenant resolution and browser-host settings tests, the UI host's test of the address-to-organisation lookup, the tenant separation integration test, and the UI host's Development settings, whose one entry is that lookup's local list), and the Identity module's shipped migrations, which give the account table a tenant column and an email index that includes it. The lines of shared files that exist only for tenancy are marker regions in the seed (label tenancy), and build/templates/stage.ps1 injects the text without tenancy beside every swap point. The three copy-only files that read differently without tenancy (the agent guidance, the slice skill and the wire-up script) are derived by stage.ps1 from one source each into a .notenancy variant, renamed into place here. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(noTenancy)",
+          "exclude": [
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tenancy/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/BrowserHostTenantTests.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.Development.json",
+            "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/Migrations/*.cs",
+            "AGENTS.md",
+            ".claude/skills/slice/SKILL.md",
+            "build/add-module.ps1"
+          ],
+          "rename": {
+            "AGENTS.notenancy.md": "AGENTS.md",
+            ".claude/skills/slice/SKILL.notenancy.md": ".claude/skills/slice/SKILL.md",
+            "build/add-module.notenancy.ps1": "build/add-module.ps1"
+          }
+        },
+        {
+          "condition": "(!noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            ".claude/skills/slice/SKILL.notenancy.md",
+            "build/add-module.notenancy.ps1"
+          ]
+        },
+        {
+          "comment": "--broker, SQL Server scaffolds with the AppHost only (includeBroker): the API host's consumer declarations and the architecture tests of the option. The lines of shared files that exist only for the broker are marker regions in the seed (label broker), and build/templates/stage.ps1 injects the text without it beside every swap point (label brokerSwap). The agent guidance reads differently over a broker, so stage.ps1 derives a .broker copy of each of its two tenancy shapes from the one overlay source; the modifiers below rename the right one into place. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeBroker)",
+          "exclude": [
+            "Source/Hosts/MMCA.Helpdesk.Web/Hosting/BrokerConsumers.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerAppHostTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerConsumerCoverageTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerHostComposition.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerHostWiringTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerInProcessTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Messaging/BrokerNamespaceTests.cs",
+            "AGENTS.broker.md",
+            "AGENTS.notenancy.broker.md"
+          ]
+        },
+        {
+          "condition": "(includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.md",
+            "AGENTS.notenancy.broker.md"
+          ],
+          "rename": {
+            "AGENTS.broker.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            "AGENTS.broker.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.broker.md": "AGENTS.md"
+          }
+        },
+        {
+          "comment": "--notifications, SQL Server scaffolds with the AppHost only (includeNotifications): the UI host's address resolution, the wiring tests of both hosts and the UI host's address test. The lines of shared files that exist only for live messages are marker regions in the seed (label notifications), and build/templates/stage.ps1 injects the text without them beside every swap point (label notificationsSwap). The agent guidance reads differently with live messages, so stage.ps1 derives a .notifications copy of each of its four tenancy and broker shapes from the one overlay source; the modifiers below rename the right one into place. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeNotifications)",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiAddress.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Notifications/**",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ]
+        },
+        {
+          "comment": "The worked example of --notifications needs a status and an owner (includeNotificationsExample): the handler and its tests. Without it the changed event and its raise are the text without the example (label notificationsExampleSwap).",
+          "condition": "(!includeNotificationsExample)",
+          "exclude": [
+            "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Application/Tickets/DomainEventHandlers/NotifyRequesterOfStatusChangeHandler.cs",
+            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications/**"
+          ]
+        },
+        {
+          "condition": "(includeNotifications && !includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && !includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            "AGENTS.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.broker.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.broker.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "comment": "--sign-in with --no-owner: the page test proving the signed-in account becomes the requester has no requester to check, so it goes with the owner axis. Without sign-in the modifier above has already removed it.",
+          "condition": "(noOwner)",
+          "exclude": [
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs"
+          ]
         }
       ],
       "exclude": [
@@ -537,6 +759,42 @@
       "manualInstructions": [
         {
           "text": "The integration-tests option builds on SQL Server only (its fixture creates, migrates and drops a SQL Server database), and this solution was generated for another database engine, so no integration test project was generated. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "signInIgnored",
+      "condition": "(signIn && !includeSignIn)",
+      "description": "The sign-in option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The sign-in option builds on SQL Server with the Aspire AppHost only (its accounts live in a SQL Server database of their own, and the AppHost generates the local signing key and the first administrator's password), and this solution was generated for another database engine or without the AppHost, so no sign-in was generated: every endpoint and page is anonymous. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "brokerIgnored",
+      "condition": "(broker && !includeBroker)",
+      "description": "The broker option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The broker option builds on SQL Server with the Aspire AppHost only (the local stack starts the broker, and its Azure Service Bus emulator keeps its state in the AppHost's SQL Server), and this solution was generated for another database engine or without the AppHost, so no broker was generated: integration events travel in-process. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "notificationsIgnored",
+      "condition": "(notifications && !includeNotifications)",
+      "description": "The notifications option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The notifications option builds on SQL Server with the Aspire AppHost only (it needs sign-in, whose accounts live in a SQL Server database and whose local secrets the AppHost generates), and this solution was generated for another database engine or without the AppHost, so no live messages were generated, and no sign-in either. Nothing else changed."
         }
       ],
       "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",

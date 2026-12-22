@@ -18,6 +18,7 @@ var sql = builder.AddSqlServer("sql")
 
 var helpdeskDb = sql.AddDatabase("helpdesk", "Helpdesk");
 
+// template:begin tenancy
 // Multi-tenancy demo (MMCA.Common v1.150.0). Two tenants show the two isolation modes the framework
 // supports at once: "acme" is any tenant WITHOUT an override and shares the pooled database above
 // (shared schema, rows separated by the TenantId query filter), while "globex" is routed onto its own
@@ -26,16 +27,43 @@ var helpdeskDb = sql.AddDatabase("helpdesk", "Helpdesk");
 // The web host migrates this database on startup like any other tenant target.
 var globexDb = sql.AddDatabase("helpdesk-globex", "Helpdesk_Globex");
 
+// template:end tenancy
+// template:begin signIn
+// The Identity module owns its own database (the accounts and their refresh sessions); the web host
+// migrates it at startup from its own migrations project.
+var identityDb = sql.AddDatabase("helpdesk-identity", "Helpdesk_Identity");
+
+// template:end signIn
+// template:begin broker
+// The message broker, started at every start: RabbitMQ (a persistent container, so it survives an
+// AppHost restart), or the Azure Service Bus emulator, the transport a deployment runs, when the
+// HELPDESK_BROKER environment variable reads servicebus. The emulator keeps its state in the SQL
+// Server above. The selector returns the attach delegate the web resource takes below.
+var broker = builder.AddSelectedBroker("HELPDESK_BROKER", sql);
+
+// template:end broker
 // WaitFor the SQL server (healthy once the container accepts connections), not the database
 // resource. The web host CREATES the database via EF Migrate at startup, so waiting on the
 // database's existence would deadlock: it never exists until the app that is waiting runs.
 var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj")
     .WithSQLServerDataSource(helpdeskDb, "Tickets")
+    // template:begin signIn
+    .WithSQLServerDataSource(identityDb, "Identity")
+    // template:end signIn
     .WithEnvironment("ConnectionStrings__SQLServerConnectionString", helpdeskDb.Resource.ConnectionStringExpression)
+    // template:begin tenancy
     .WithEnvironment(
         "Tenancy__Tenants__globex__DataSources__Default__SQLServerConnectionString",
         globexDb.Resource.ConnectionStringExpression)
+    // template:end tenancy
     .WaitFor(sql)
+    // template:begin broker
+    // The selected broker: sets MessageBus__Provider and the connection the host reads, and holds the
+    // host back until the broker is up. Every broker topic is prefixed with Application__Namespace, and
+    // a broker host refuses to start without it.
+    .WithSelectedBroker(broker)
+    .WithEnvironment("Application__Namespace", "helpdesk")
+    // template:end broker
     // Declares the readiness probe as this resource's health check, which is what makes a downstream
     // WaitFor(web) mean "wait until the API is HEALTHY" instead of "wait until its process started".
     // MapDefaultEndpoints() serves /health/ready from the same MMCA.Common.Aspire pipeline the Azure
@@ -45,10 +73,12 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
     .WithExternalHttpEndpoints();
 
 // template:end sqlserver
+// template:begin tenancySwap
 // Origin signing (MMCA.Common 1.343.0). Every outbox and internal-command row the web host drains
 // carries the user, roles, permissions and tenant of the request that wrote it, and the host restores
 // them before the handler runs. Signing those rows means a row written straight into the table cannot
 // run as a user or tenant it picked. The key is a generated secret parameter (64 letters and digits)
+// template:end tenancySwap
 // persisted to this AppHost's user secrets, so it survives restarts and never sits in source; a
 // deployment brings its own key from its secret store (README, "Before you deploy"). Enforce refuses an
 // unsigned or altered origin from EnforceAfterUtc on: rows written before that instant, by a build
@@ -80,6 +110,37 @@ var trustedCallerSecret = builder.AddParameter(
 
 web.WithEnvironment("RateLimiting__TrustedCallerSecret", trustedCallerSecret);
 
+// template:begin signIn
+// Sign-in (the Identity module). The web host issues its own HS256 access tokens, signed with a
+// generated secret: 64 letters and digits, a multiple of four characters as a base64 key needs,
+// persisted to this AppHost's user secrets so a restart keeps every session valid. The first
+// administrator is seeded at startup with a second generated secret as their
+// password; read it from the AppHost's parameters in the dashboard to sign in. A deployment brings
+// both from its secret store (RS256 keys instead of the shared secret), never from this file.
+var jwtSigningKey = builder.AddParameter(
+    "jwt-signing-key",
+    new GenerateParameterDefault { MinLength = 64, Special = false },
+    secret: true,
+    persist: true);
+var firstAdministratorPassword = builder.AddParameter(
+    "first-administrator-password",
+    new GenerateParameterDefault { MinLength = 24, MinUpper = 2, MinLower = 2, MinNumeric = 2, MinSpecial = 2 },
+    secret: true,
+    persist: true);
+
+web
+    .WithEnvironment("Jwt__SigningAlgorithm", "HS256")
+    .WithEnvironment("Jwt__SecretForKey", jwtSigningKey)
+// template:end signIn
+// template:begin signInTenancySwap
+    .WithEnvironment("FirstAdministrator__Email", "admin@acme.example")
+    .WithEnvironment("FirstAdministrator__Name", "Acme Administrator")
+    .WithEnvironment("FirstAdministrator__Tenant", "acme")
+// template:end signInTenancySwap
+// template:begin signIn
+    .WithEnvironment("FirstAdministrator__Password", firstAdministratorPassword);
+
+// template:end signIn
 // Blazor Server UI. Calls the API server-side via service discovery ("web"); WithReference injects
 // the endpoint the UI's typed HttpClient resolves. WaitFor(web) holds the UI back until the API's
 // health check above reports healthy, so the first page render cannot race a host that is still

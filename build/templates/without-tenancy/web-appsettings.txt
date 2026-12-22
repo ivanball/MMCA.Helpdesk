@@ -1,0 +1,7 @@
+  // The first administrator, created at start-up when the app has no active administrator.
+  // Empty here; FirstAdministrator__Email and __Name are set per environment, and the
+  // password (FirstAdministrator__Password) only ever comes from a secret: the AppHost generates one.
+  "FirstAdministrator": {
+    "Email": "",
+    "Name": ""
+  },

@@ -27,8 +27,10 @@ namespace MMCA.Helpdesk.UI.Web.Services;
 /// </para>
 /// <para>
 /// It is also this host's <see cref="IAuditHistoryUIService"/>, the client the framework's
+/// template:begin tenancySwap
 /// <c>AuditHistoryPanel</c> reads the audit-history endpoint through, so that read carries the same
 /// tenant header and visitor forwarding as every other call (see <see cref="GetPageAsync"/>).
+/// template:end tenancySwap
 /// </para>
 /// </summary>
 public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUIService
@@ -185,9 +187,11 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
     /// endpoint orders and pages; nothing here re-sorts what it answers.
     /// <para>
     /// The framework's own implementation (registered by <c>AddAuditHistoryUI</c>) reads a bearer
-    /// token and the <c>"APIClient"</c> pipeline that <c>AddUIShared</c> builds. This issuer-less host
-    /// has neither, so the typed client implements the interface itself and the history read leaves
-    /// through the same handlers as every other call: without the tenant header the API refuses it.
+    /// token and the <c>"APIClient"</c> pipeline that <c>AddUIShared</c> builds. The typed client
+    /// implements the interface itself instead, so the history read leaves through the same handlers
+    /// template:begin tenancySwap
+    /// as every other call: without the tenant header the API refuses it.
+    /// template:end tenancySwap
     /// </para>
     /// </summary>
     /// <param name="routePrefix">The audit-history route prefix, <c>Admin/AuditHistory</c> in this app.</param>

@@ -1,0 +1,18 @@
+    // How this shape sends a request: anonymously, since an app without sign-in answers any caller.
+    // template:begin tenancy
+    // The caller names its tenant in the header the host resolves it from (Tenancy:HeaderName).
+    private const string TenantHeader = "X-Tenant-Id";
+
+    // template:end tenancy
+    // template:begin owner
+    private static Task<int> RequesterUserIdAsync() => Task.FromResult(1);
+
+    // template:end owner
+    private static Task<HttpRequestMessage> RequestAsync(HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        // template:begin tenancy
+        request.Headers.Add(TenantHeader, HelpdeskIntegrationTestFixture.FirstTenant);
+        // template:end tenancy
+        return Task.FromResult(request);
+    }

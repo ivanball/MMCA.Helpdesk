@@ -23,7 +23,7 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.GetById;
 /// </para>
 /// </summary>
 /// <param name="Id">The ticket identifier.</param>
-[AuthorizationNotRequired("Issuer-less seed: no Identity module grants permissions, so the endpoint is [AllowAnonymous] and any caller may run this. Implement IRequiresPermission once an issuer is added (BUILD-BY-HAND Phase 8).")]
+[AuthorizationNotRequired("No permission of its own: every caller the endpoint admits (a signed-in one wherever the app has sign-in) may run this, and the app's query filters scope the rows it reaches. Implement IRequiresPermission to narrow it to a role.")]
 public sealed record GetTicketByIdQuery(TicketIdentifierType Id) : IQuery<Result<TicketDTO>>, IQueryCacheable
 {
     /// <inheritdoc />

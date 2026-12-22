@@ -5,8 +5,10 @@ namespace MMCA.Helpdesk.Architecture.Tests.Hosting;
 
 /// <summary>
 /// Pins origin signing (MMCA.Common 1.343.0) in the AppHost, read from its source text so no
+/// template:begin tenancySwap
 /// orchestrator starts: the web host drains outbox and internal-command rows whose restored user and
 /// tenant are only trustworthy when signed, so a local run hands it a key, the id of that key and the
+/// template:end tenancySwap
 /// Enforce mode, and the key comes from a generated, persisted secret parameter rather than a literal.
 /// </summary>
 /// <remarks>

@@ -1,6 +1,25 @@
+@* template:begin signIn *@
+@using MMCA.Common.UI.Components.Auth
+
+@* AuthorizeRouteView enforces each page's [Authorize]: a visitor is sent to sign in and comes back
+   afterwards. Every page of this host shows the app's data, so only the sign-in routes stay open. *@
+@* template:end signIn *@
 <Router AppAssembly="typeof(Program).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+        @* template:begin signInSwap *@
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <MMCA.Common.UI.Pages.Forbidden />
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        @* template:end signInSwap *@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>

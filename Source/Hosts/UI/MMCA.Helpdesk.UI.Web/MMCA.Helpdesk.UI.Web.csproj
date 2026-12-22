@@ -5,13 +5,17 @@
     <!-- Key Vault configuration, the Azure Monitor exporter and the persisted DataProtection key ring,
          each inert until configured. The start-up package alone: this host opens no database. -->
     <PackageReference Include="MMCA.Common.Azure.Startup" />
+    <!-- template:begin signInSwap -->
     <!-- For HttpResultExecutor (turns a transport fault into a failure Result) and the page ergonomics
          in MMCA.Common.UI.Common (TryGetValue / LocalizedErrorMessage), plus the shared Common.UI
          components this host renders in its layout: ThemeToggle, plus the language switcher in an app
          that ships more than one language (ADR-027/028), and the
-         MMCATheme/ThemeService pair. The Common.UI auth services/pages are not used (issuer-less seed):
-         this host's Routes.razor sets AppAssembly to its own assembly with no AdditionalAssemblies, so
-         the framework's /profile/sessions page does not route here and its NavMenu is not rendered. -->
+         MMCATheme/ThemeService pair, and the sign-in pieces: the auth services (AddUIShared) and the
+         sign-in and register pages, rendered by the thin routes under Components/Pages/SignIn because
+         this host's Routes.razor sets AppAssembly to its own assembly with no AdditionalAssemblies.
+         The framework's /profile/sessions page therefore does not route here, and its NavMenu is not
+         rendered. -->
+    <!-- template:end signInSwap -->
     <PackageReference Include="MMCA.Common.UI" />
     <!-- For the shared SSR /Error page: UseExceptionHandler("/Error") re-executes to that route, which
          previously had no page in this host (production errors 404'd). The router picks it up via

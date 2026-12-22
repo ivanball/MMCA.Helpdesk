@@ -113,14 +113,27 @@ public sealed class MicroserviceExtractionTests : MicroserviceExtractionTestsBas
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
-// The marking fact (a string property named like an email, phone, address or person's name carries
-// [Pii]) finds 0 members on the measured seed: no module string property is named like personal data
-// (people are referenced by int user ids). MinimumPersonalDataMembers therefore stays at the base
-// default of 0, which is the measured count; raise it with the first personal-data member a module adds.
+// template:begin signInSwap
+// The Identity module's account is the one entity that holds personal data (its email and display
+// name carry [Pii]), so it is the one anonymizable entity and the one sample: the behavioral fact
+// builds it, anonymizes it and checks that only [Pii] members changed. The sample is built in code
+// from an obviously synthetic address. Every other module refers to people by int user ids.
 public sealed class PiiConventionTests : PiiConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+
+    protected override IReadOnlyDictionary<Type, Func<object>> AnonymizableSamples { get; } =
+        new Dictionary<Type, Func<object>>
+        {
+            [typeof(MMCA.Helpdesk.Identity.Domain.Users.User)] = static () =>
+                MMCA.Helpdesk.Identity.Domain.Users.User.Create(
+                    1,
+                    "sample.person@example.test",
+                    "Sample Person",
+                    MMCA.Helpdesk.Identity.Domain.Users.UserRole.Member).Value!,
+        };
 }
+// template:end signInSwap
 
 // Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
 // Secret, Token, Salt, Password) carries [Sensitive] or [Pii], so the trail records the redaction
@@ -249,6 +262,7 @@ public sealed class FeatureFlagLifecycleTests : FeatureFlagLifecycleTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
+// template:begin tenancy
 
 // Tenant scope (ADR-073): this seed is the framework's tenancy host, so every entity carrying a TenantId
 // must implement ITenantEntity, and every module entity must be tenant-scoped or named in
@@ -260,6 +274,7 @@ public sealed class TenantScopeConventionTests : TenantScopeConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
+// template:end tenancy
 
 // Strongly typed identifiers (ADR-115): every wrapper a mapped assembly declares is a readonly record
 // struct whose only instance state is the wrapped Value, which is the shape the framework's JSON
@@ -296,7 +311,9 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // This seed's Application layer is handlers-only. Subclass it (ceiling 7, matching ADC) as soon as the
 // first Application *Service appears. DataResidency/BrandColorToken/FormsConvention stay N/A for
 // reduced-scope reasons (single-region, no branded CSS, MudForm-less). The other bases this seed does
+// template:begin tenancySwap
 // not subclass, one reason each (the adopted ones live in the Governance, Layering, Security, Tenancy,
+// template:end tenancySwap
 // Tickets and Ui folders, and the UI host's runtime ones in MMCA.Helpdesk.UI.Web.Tests):
 // - CloudVendorIsolationTestsBase: framework-only. ADR-134 scopes it, with EnforceCloudVendorBoundary,
 //   to MMCA.Common's core packages; an app's core layers are already barred from the broker SDKs by
@@ -324,14 +341,19 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - RouteAuthorizationTestsBase and PagePermissionRouteAuthorizationTestsBase: the UI host has no
 //   sign-in and gates no page by role or permission, so the governed set is empty and the floor of 1
 //   would fail. Subclass whichever fits with the first gated page.
+// template:begin tenancySwap
 // - PublicCachedReadScopeTestsBase: no controller carries [PublicCachedReads] (every read is tenant
 //   scoped), so its floor of 1 would fail. Subclass it with the first shared-cache controller.
+// template:end tenancySwap
 // - McpToolAccessDeclarationTestsBase: no MCP tool is declared, so its floor of 1 would fail.
 // - ProtoContractTestsBase: no .proto contract ships; the module talks over HTTP and integration
 //   events, whose wire contract IntegrationEventContractTests above freezes.
 // - ProcessTimeoutConventionTestsBase: no IProcessTimeoutCommand exists, so its floor of 1 would fail.
+// template:begin signInSwapAlso
 // - PiiInventoryTestsBase: it reconciles [Pii] members against a PRIVACY.md inventory, and this seed
-//   marks no member [Pii] (PiiConventionTests above measures 0) and ships no PRIVACY.md.
+//   ships no PRIVACY.md (its only [Pii] members are the account's email and display name, which
+//   PiiConventionTests above covers). Subclass it with the first PRIVACY.md.
+// template:end signInSwapAlso
 // - ManualCaseTraitTestsBase and PageE2ECoverageTestsBase: both resolve against tiers this seed does
 //   not have (a manual test suite under Docs/, an E2E test project). Subclass each with that tier.
 // - SortableColumnConventionTestsBase: no MudDataGrid; the ticket list is a MudTable with no sortable

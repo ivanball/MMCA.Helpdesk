@@ -40,10 +40,12 @@ namespace MMCA.Helpdesk.Tickets.API.Controllers;
 [ApiController]
 [Route("[controller]")]
 [ApiVersion("1.0")]
-// [AllowAnonymous] because this monolith seed ships without an Identity issuer. Once you add the
-// Identity module (GETTING-STARTED.md Phase 8) and set Authentication:JwtBearer:Authority, switch
-// this to [Authorize] (optionally with a policy) to require authenticated callers.
-[AllowAnonymous]
+// template:begin signInSwap
+// Every action needs a signed-in caller: the app's Identity module issues the token (or, after an
+// extraction, the issuer named by Authentication:JwtBearer:Authority), and the app's query filters
+// scope each read and write it makes. Add a policy here to narrow it further.
+[Authorize]
+// template:end signInSwap
 // Opts in to the framework's cursor-paged list read, GET Tickets/cursor (newest first by id), which
 // the UI's ticket list pages through with "load more". Without it the inherited action is removed.
 [SupportsCursorPaging]
@@ -64,7 +66,7 @@ public sealed class TicketsController(
     ILogger<TicketsController> logger)
     : EntityControllerBase<Ticket, TicketDTO, TicketIdentifierType>(queryService, logger)
 {
-    // Tickets are the shared queue, not per-user rows: every caller of this controller already lists them all (tenancy is the EF query filter), so the export mirrors GET /Tickets.
+    // Tickets are the shared queue, not per-user rows: every caller of this controller already lists them all (only the EF query filters scope them), so the export mirrors GET /Tickets.
     protected override bool AllowUnscopedExport => true;
 
     /// <summary>Gets a single ticket by id, with its children.</summary>

@@ -9,6 +9,7 @@ namespace MMCA.Helpdesk.UI.Web.Tests.Hosting;
 /// database and no broker: it reaches the API over HTTP, and nothing these tests request calls it, so
 /// the boot needs no other service. Its own <c>appsettings.json</c> supplies the API address.
 /// </summary>
+/// template:begin tenancy
 /// <remarks>
 /// The host names the tenant from the visitor's host name and refuses to start with no
 /// <c>BrowserHostTenants:Hosts</c> list. That list lives only in <c>appsettings.Development.json</c>,
@@ -16,8 +17,10 @@ namespace MMCA.Helpdesk.UI.Web.Tests.Hosting;
 /// deployment does, as settings: <see cref="AcmeHost"/> is the host name the test server gives every
 /// request.
 /// </remarks>
+/// template:end tenancy
 public sealed class HelpdeskUiHostApplicationFactory : ProductionHostApplicationFactory<Program>
 {
+    // template:begin tenancy
     /// <summary>The host name that stands for the <see cref="AcmeTenant"/> tenant.</summary>
     internal const string AcmeHost = "localhost";
 
@@ -30,15 +33,18 @@ public sealed class HelpdeskUiHostApplicationFactory : ProductionHostApplication
     /// <summary>The tenant <see cref="GlobexHost"/> stands for.</summary>
     internal const string GlobexTenant = "globex";
 
+    // template:end tenancy
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
         base.ConfigureWebHost(builder);
+        // template:begin tenancy
         builder.UseSetting("BrowserHostTenants:Hosts:0:Host", AcmeHost);
         builder.UseSetting("BrowserHostTenants:Hosts:0:Tenant", AcmeTenant);
         builder.UseSetting("BrowserHostTenants:Hosts:1:Host", GlobexHost);
         builder.UseSetting("BrowserHostTenants:Hosts:1:Tenant", GlobexTenant);
+        // template:end tenancy
     }
 }

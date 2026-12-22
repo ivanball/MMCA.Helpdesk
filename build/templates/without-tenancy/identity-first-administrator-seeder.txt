@@ -1,0 +1,15 @@
+/// Creates the first <see cref="UserRole.Administrator"/> from
+/// <see cref="FirstAdministratorSettings"/>, only while the app has no ACTIVE administrator. It runs
+/// on every start (through the module seeder) and does nothing once there is one.
+/// <para>
+/// Once there is an active administrator it
+==== next swap ====
+            EmailTaken(logger);
+==== next swap ====
+            Created(logger);
+==== next swap ====
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An account with the first administrator's email already exists; none is created")]
+    private static partial void EmailTaken(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the first administrator")]
+    private static partial void Created(ILogger logger);

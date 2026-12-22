@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
+using MMCA.Common.Infrastructure.Notifications.Push;
+
+namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
+
+/// <summary>
+/// The API host's composition run up to <c>builder.Build()</c> with extra settings on its command line
+/// (the build is abandoned, so no database or port is touched), captured through the hook
+/// <c>WebHostRegistrationSnapshotTests</c> uses: the generic host announces <c>HostBuilding</c> on the
+/// <c>Microsoft.Extensions.Hosting</c> diagnostic listener. That test's folder does not ship in a
+/// scaffold, so the hook is repeated here.
+/// </summary>
+internal static class HostComposition
+{
+    /// <summary>The API host's assembly, renamed with the app.</summary>
+    public const string HostAssemblyName = "MMCA.Helpdesk.Web";
+
+    private const string CapturedMessage = "Host composition captured; the host build is abandoned on purpose.";
+    private const string NotCapturedMessage = "The host was built without a composition capture; it is stopped before it runs.";
+
+    private static readonly string HostDirectory = Path.Combine(
+        ArchitectureMapBase.FindRepoRoot("MMCA.Helpdesk.slnx"), "Source", "Hosts", HostAssemblyName);
+
+    /// <summary>
+    /// Runs the API host's entry point with the given settings added to its command line and captures
+    /// its service collection when the host starts building.
+    /// </summary>
+    /// <param name="settings">Configuration keys and values, as the host would read them.</param>
+    /// <returns>The composed collection, or the exception the composition threw before it.</returns>
+    public static (IServiceCollection? Services, Exception? Failure) Compose(IReadOnlyDictionary<string, string?> settings)
+    {
+        var entryPoint = Assembly.Load(new AssemblyName(HostAssemblyName)).EntryPoint
+            ?? throw new InvalidOperationException($"{HostAssemblyName} has no entry point.");
+
+        using var capture = new HostBuildingCapture();
+        using var subscription = DiagnosticListener.AllListeners.Subscribe(capture);
+
+        string[] args =
+        [
+            "--environment=Production",
+            $"--contentRoot={HostDirectory}",
+            $"--applicationName={HostAssemblyName}",
+            .. settings.Select(setting => $"--{setting.Key}={setting.Value}"),
+        ];
+
+        Exception? failure = null;
+        try
+        {
+            capture.Armed = true;
+            entryPoint.Invoke(null, entryPoint.GetParameters().Length == 0 ? null : [args]);
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is OperationCanceledException cancelled
+            && (string.Equals(cancelled.Message, CapturedMessage, StringComparison.Ordinal)
+                || string.Equals(cancelled.Message, NotCapturedMessage, StringComparison.Ordinal)))
+        {
+            // Expected: the observer abandons the build, captured or not.
+        }
+        catch (TargetInvocationException ex)
+        {
+            failure = ex.InnerException ?? ex;
+        }
+        finally
+        {
+            capture.Armed = false;
+        }
+
+        return (capture.Services, failure);
+    }
+
+    /// <summary>The last registration of a service type, or null when there is none.</summary>
+    /// <param name="services">The composed collection.</param>
+    /// <param name="serviceType">The service type.</param>
+    /// <returns>The descriptor the container resolves.</returns>
+    public static ServiceDescriptor? Resolved(IServiceCollection services, Type serviceType) =>
+        services.LastOrDefault(descriptor => descriptor.ServiceType == serviceType && !descriptor.IsKeyedService);
+
+    /// <summary>Subscribes to the hosting diagnostic listener and captures the first building host.</summary>
+    private sealed class HostBuildingCapture : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly List<IDisposable> _subscriptions = [];
+
+        // Flows with the entry point's own execution only, so a host another test builds in parallel
+        // on another thread is never captured.
+        private readonly AsyncLocal<bool> _armed = new();
+
+        public bool Armed { get => _armed.Value; set => _armed.Value = value; }
+
+        public IServiceCollection? Services { get; private set; }
+
+        public void OnNext(DiagnosticListener value)
+        {
+            if (string.Equals(value.Name, "Microsoft.Extensions.Hosting", StringComparison.Ordinal))
+            {
+                lock (_subscriptions)
+                {
+                    _subscriptions.Add(value.Subscribe(this));
+                }
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> value)
+        {
+            if (!Armed)
+            {
+                return;
+            }
+
+            if (string.Equals(value.Key, "HostBuilt", StringComparison.Ordinal))
+            {
+                // Never let the host run: reaching here means the capture below did not fire.
+                throw new OperationCanceledException(NotCapturedMessage);
+            }
+
+            if (!string.Equals(value.Key, "HostBuilding", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            switch (value.Value)
+            {
+                case IHostApplicationBuilder builder:
+                    Capture(builder.Services);
+                    break;
+                case IHostBuilder hostBuilder:
+                    hostBuilder.ConfigureServices((_, services) => Capture(services));
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void Dispose()
+        {
+            lock (_subscriptions)
+            {
+                foreach (var subscription in _subscriptions)
+                {
+                    subscription.Dispose();
+                }
+
+                _subscriptions.Clear();
+            }
+        }
+
+        private void Capture(IServiceCollection services)
+        {
+            // A copy: the host's own collection is made read-only once Build() goes on.
+            IServiceCollection copy = new ServiceCollection();
+            foreach (var descriptor in services)
+            {
+                copy.Add(descriptor);
+            }
+
+            Services = copy;
+
+            // Abandons the build: the entry point unwinds out of Build() before anything runs.
+            throw new OperationCanceledException(CapturedMessage);
+        }
+    }
+}
+
+/// <summary>
+/// The API host sends live messages for real and serves the framework's notification hub. Read twice:
+/// from the host's real composition run up to the build (<c>HostComposition</c> above), where the
+/// <see cref="IPushNotificationSender"/> the container
+==== next swap ====
+        ArchitectureMapBase.FindRepoRoot("MMCA.Helpdesk.slnx"), "Source", "Hosts", HostComposition.HostAssemblyName, "Program.cs");
+
+==== next swap ====
+        var (services, failure) = HostComposition.Compose(new Dictionary<string, string?>(StringComparer.Ordinal));
+
+==== next swap ====
+        var sender = HostComposition.Resolved(services!, typeof(IPushNotificationSender));

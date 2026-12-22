@@ -1,4 +1,7 @@
 @page "/tickets/{Id:int}/status"
+@* template:begin signIn *@
+@attribute [Authorize]
+@* template:end signIn *@
 
 @* A task page: one command (change the status) on one ticket, then back to where the user came from
    (the returnUrl query value, the ticket's detail page by default). The state and the calls live in

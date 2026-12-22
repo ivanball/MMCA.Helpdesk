@@ -8,6 +8,10 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Azure;
 using MMCA.Common.Infrastructure;
 using MMCA.Common.Infrastructure.Webhooks;
+// template:begin signIn
+using MMCA.Helpdesk.Identity.API;
+using MMCA.Helpdesk.Identity.Shared.Users;
+// template:end signIn
 using MMCA.Helpdesk.Tickets.API;
 using MMCA.Helpdesk.Tickets.API.Resources;
 
@@ -42,6 +46,9 @@ using var loggerFactory = LoggerFactory.Create(logging => logging.AddConsole());
 var moduleHost = builder.AddModuleHost(
     [
         typeof(TicketsModule).Assembly,
+        // template:begin signIn
+        typeof(IdentityModule).Assembly,
+        // template:end signIn
     ],
     loggerFactory.CreateLogger<ModuleLoader>());
 
@@ -61,11 +68,13 @@ services.AddCommonRateLimiting(builder.Configuration);
 services.AddOutputCache(options => options.AddBasePolicy(policy => policy.NoCache()));
 services.AddCommonResponseCompression();
 
-// Authentication. When an Identity issuer is configured (Authentication:JwtBearer:Authority), validate
-// RS256 tokens against its JWKS. This monolith seed ships WITHOUT an Identity module, so by default the
-// authority is unset and we register a bare auth scheme to satisfy the middleware pipeline; the Tickets
-// endpoints are [AllowAnonymous] until you add Identity (GETTING-STARTED.md Phase 8) and set the
-// authority, at which point you flip the controller back to [Authorize].
+// template:begin signInSwap
+// Authentication. By default this host is its own token issuer: the Identity module signs people in
+// (AuthController) and the framework's TokenService signs the access token with the Jwt section's
+// key, so the same host validates it in-process (AddCommonAuthentication in the else branch). When
+// sign-in moves to an extracted Identity service (GETTING-STARTED.md Phase 8), setting
+// Authentication:JwtBearer:Authority switches this host to validating that issuer's RS256 tokens
+// against its JWKS instead.
 // Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
 // tokens. It has no default (ADR-004): a host with an authority and no audience fails at startup
 // rather than validating against a value nobody configured.
@@ -84,21 +93,22 @@ if (!string.IsNullOrWhiteSpace(jwtAuthority))
 }
 else
 {
-    services.AddAuthentication();
-
-    // SECURITY (SEC-Common-16): AddAuthorizationPolicies, not the bare AddAuthorization, so both
-    // branches register the same authorization model. It brings the framework's fallback policy,
-    // which makes an endpoint declaring NO authorization metadata require an authenticated caller
-    // instead of publishing every inherited action anonymously. Nothing here relies on that today:
-    // every endpoint this host routes states its own decision (TicketsController is
-    // [AllowAnonymous]; the probes, JWKS and OIDC discovery endpoints the framework maps declare
-    // [AllowAnonymous] themselves, and /health, /alive and /.well-known are exempt by path prefix).
-    // The point is the next endpoint someone adds. A host that cannot annotate its anonymous
-    // surface yet opts out deliberately with
-    // AddAuthorizationPolicies(options => options.Enabled = false).
-    services.AddAuthorizationPolicies();
+    // Binds and validates the Jwt section on start (Issuer and Audience ship in appsettings.json; the
+    // signing key never does: a local run gets a generated HS256 secret from the AppHost, a deployment
+    // sets Jwt__SigningAlgorithm plus Jwt__RsaPrivateKeyPem and Jwt__RsaPublicKeyPem from its secret
+    // store). It also registers the framework's authorization policies (SEC-Common-16), whose fallback
+    // makes an endpoint that declares no authorization metadata require a signed-in caller. The
+    // session store and login protection come with AddInfrastructure below (RefreshSessions and
+    // LoginProtection sections).
+    services.AddCommonAuthentication(builder.Configuration);
 }
 
+// The role-to-permission grants the [HasPermission] gates read: an Administrator reads the audit
+// history and manages the webhooks. The TokenService bakes the signed-in role's permissions into the
+// access token as claims.
+services.AddPermissions(IdentityPermissions.Grant);
+
+// template:end signInSwap
 services.AddCommonExceptionHandlers();
 
 services.AddInfrastructure(builder.Configuration);
@@ -118,8 +128,10 @@ services.AddStronglyTypedIds(identifierAssemblies);
 //   AddScheduledJobs   the cron runner over the ScheduledJobs table in the Default source. It is what
 //                      actually RUNS the retention job AddAuditTrail registers, so the two travel
 //                      together here.
+// template:begin tenancy
 //   AddMultiTenancy    binds and validates the Tenancy section. The resolution middleware is already
 //                      part of UseCommonMiddlewarePipeline(), so there is no second call to make.
+// template:end tenancy
 //   AddWebhooks        outbound webhooks (Webhooks section): the subscription table in the Default
 //                      source, the signed delivery client and the dedicated delivery lane. Two more
 //                      pieces complete it: pipeline.AddWebhookDelivery() below registers the decorated
@@ -129,9 +141,26 @@ services.AddStronglyTypedIds(identifierAssemblies);
 //                      must be the same on every replica.
 services.AddAuditTrail(builder.Configuration);
 services.AddScheduledJobs(builder.Configuration);
+// template:begin tenancy
 services.AddMultiTenancy(builder.Configuration);
+// template:end tenancy
 services.AddWebhooks(builder.Configuration);
 
+// template:begin notifications
+// Live messages: the SignalR notification hub and the push sender that replaces the null one
+// AddInfrastructure registers, so it has to come after that call to be the one resolved.
+// template:begin notificationsExample
+// The Tickets module's NotifyRequesterOfStatusChangeHandler sends through it.
+// template:end notificationsExample
+// PushNotifications:Enabled (appsettings.json) maps the hub at its default path, /hubs/notifications,
+// where the UI host's listener connects with the signed-in person's token.
+// template:begin tenancy
+// The hub stays behind the tenant gate: that token names its tenant (tenant_id), so a hub connection
+// resolves one like any other call.
+// template:end tenancy
+services.AddPushNotifications(builder.Configuration);
+
+// template:end notifications
 services.AddAPI(moduleHost.ModulesSettings);
 
 // Contribute the Tickets module's error-code translations to the edge localizer (ADR-027): domain
@@ -145,6 +174,14 @@ services.AddErrorResources<TicketsErrorResources>();
 // (after the seal it throws). Without it both markers are inert: nothing is cached or evicted.
 services.AddQueryCaching();
 
+// template:begin broker
+// The Azure Service Bus transport (MMCA.Common.Azure), the one the deploy recipe selects. Registration
+// only: AddBrokerMessaging below picks its transport by MessageBus:Provider WHILE it registers, so the
+// adapter has to be registered before it. With RabbitMQ (the local stack's default broker) or with no
+// provider at all it is registered and never used.
+services.AddAzureServiceBusTransport();
+
+// template:end broker
 // Application pipeline (ADR-014). AddMmcaApplicationPipeline runs AddApplication() first, then each
 // Register step below in order, then AddApplicationDecorators() LAST, and seals the collection.
 // Decoration only wraps registrations that already exist, so a handler registered after the
@@ -157,12 +194,16 @@ services.AddMmcaApplicationPipeline(pipeline => pipeline
     // Module discovery over the assemblies named at AddModuleHost above.
     .Register(moduleHost.RegisterModules)
 
-    // In-process message bus in the monolith (no MessageBus:Provider configured). When a module is
-    // extracted, the provider and its connection string arrive as configuration (the orchestrator's
-    // WithBroker call locally, deployment settings in the cloud) and this same call wires the
-    // broker. It stays after discovery so its Replace calls still win over the loader's.
-    .Register(s => s.AddBrokerMessaging(builder.Configuration))
+    // template:begin brokerSwap
+    // Integration events over a message broker. The provider and its connection arrive as
+    // configuration only: the local stack's selected broker (RabbitMQ, or the Azure Service Bus
+    // emulator) and the deploy recipe's Service Bus namespace. With no MessageBus:Provider (the
+    // headless tests, the integration tier, a bare dotnet run) this call changes nothing and the
+    // in-process bus stays. Over a broker the host receives only the events BrokerConsumers.Register
+    // declares. It stays after discovery so its Replace calls still win over the loader's.
+    .Register(s => s.AddBrokerMessaging(builder.Configuration, MMCA.Helpdesk.Web.Hosting.BrokerConsumers.Register))
 
+    // template:end brokerSwap
     // The outbound webhook delivery handler (AddWebhooks above is its infrastructure half). Inside
     // the pipeline so the decorators wrap it like every other command handler.
     .AddWebhookDelivery());
@@ -177,4 +218,12 @@ await app.Services.InitializeDatabaseAsync(moduleHost.ApplicationSettings, modul
 app.MapDefaultEndpoints();
 app.UseCommonMiddlewarePipeline();
 
+// template:begin notifications
+// The notification hub is an endpoint, so it is mapped after the middleware pipeline: a connection
+// template:begin tenancySwap
+// passes authentication and tenant resolution first. Maps nothing while PushNotifications:Enabled is off.
+// template:end tenancySwap
+app.MapNotificationHub();
+
+// template:end notifications
 await app.RunAsync();

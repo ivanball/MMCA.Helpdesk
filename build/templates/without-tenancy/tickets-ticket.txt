@@ -1,0 +1,4 @@
+/// Marked <see cref="IAuditedEntity"/> (field-level change history): a framework marker, opt-in per
+/// host through <c>AddAuditTrail</c>, and inert when that is not configured.
+==== next swap ====
+public sealed class Ticket : AuditableAggregateRootEntity<TicketIdentifierType>, IAuditedEntity

@@ -1,6 +1,7 @@
 using Asp.Versioning;
-using Microsoft.AspNetCore.Authorization;
+// template:begin signInSwapAlso
 using Microsoft.AspNetCore.Mvc;
+// template:end signInSwapAlso
 using MMCA.Common.API.Controllers.Administration;
 using MMCA.Common.Application.Interfaces;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
@@ -21,10 +22,9 @@ namespace MMCA.Helpdesk.Tickets.API.Controllers;
 [ApiController]
 [Route("Admin/AuditHistory")]
 [ApiVersion("1.0")]
-// [AllowAnonymous] for the same reason as TicketsController: this seed ships without an Identity
-// issuer, so the base's audit:view permission gate would deny every caller. Once you add the Identity
-// module (GETTING-STARTED.md Phase 8) and set Authentication:JwtBearer:Authority, delete this attribute
-// so the inherited gate applies, and grant audit:view to the roles that may read the history.
-[AllowAnonymous]
+// template:begin signInSwap
+// No attribute of its own: the base's audit:view permission gate applies, and the Identity module
+// grants audit:view to the Administrator role.
+// template:end signInSwap
 public sealed class AuditHistoryController(IAuditTrailReader reader)
     : AuditHistoryControllerBase(reader, typeof(Ticket));

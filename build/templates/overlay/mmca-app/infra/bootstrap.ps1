@@ -22,8 +22,8 @@ in to the Azure CLI (az login) with those rights, in two phases. infra/DEPLOYMEN
                     your own address only, runs the T-SQL, and always closes it again.
 
 Both phases are safe to rerun: each step checks for its own result first. Rerun the database phase
-after adding a module or a dedicated tenant, once the infrastructure-only run has created its
-database.
+after adding a module or anything else that gets a database of its own, once the infrastructure-only
+run has created its database.
 
 Needs the Azure CLI, and for the database phase the Go sqlcmd (winget install sqlcmd, or
 https://aka.ms/go-sqlcmd), which signs in with your az login. The identity phase also needs the
@@ -51,7 +51,7 @@ written for the wrong one is refused at sign-in with AADSTS700213.
 Who administers the SQL server (identity phase). Group, the default, creates an Entra group and
 makes you a member: the right choice for a team, and it needs the right to create groups in the
 directory. Me names you alone: for a directory where you cannot create a group (a guest account, or
-a tenant that reserves that to its administrators). Changing it later is one more identity phase and
+a directory that reserves that to its administrators). Changing it later is one more identity phase and
 one more deployment.
 
 .PARAMETER OperatorIpAddress
@@ -188,6 +188,11 @@ if ($Phase -eq 'Identity') {
         Invoke-Az @('provider', 'register', '--namespace', $namespace, '-o', 'none') | Out-Null
         Write-Host "  registered: $namespace"
     }
+    # template:begin broker
+    # The message broker's namespace.
+    Invoke-Az @('provider', 'register', '--namespace', 'Microsoft.ServiceBus', '-o', 'none') | Out-Null
+    Write-Host '  registered: Microsoft.ServiceBus'
+    # template:end broker
 
     Write-Host "`n=== Resource group ==="
     if ((Invoke-Az @('group', 'exists', '-n', $ResourceGroup)) -eq 'true') {
@@ -313,13 +318,22 @@ $identity = Invoke-AzJson @('identity', 'show', '-n', $identityName, '-g', $Reso
 $registryId = Invoke-Az @('acr', 'show', '-n', $foundation.acrName.value, '--query', 'id', '-o', 'tsv')
 $vaultId = Invoke-Az @('keyvault', 'show', '-n', $outputs.keyVaultName.value, '--query', 'id', '-o', 'tsv')
 $storageId = Invoke-Az @('storage', 'account', 'show', '-n', $outputs.storageAccountName.value, '-g', $ResourceGroup, '--query', 'id', '-o', 'tsv')
+# template:begin broker
+$serviceBusId = Invoke-Az @('servicebus', 'namespace', 'show', '-n', $outputs.serviceBusNamespaceName.value, '-g', $ResourceGroup, '--query', 'id', '-o', 'tsv')
+# template:end broker
 
 Write-Host "`n=== Role grants ==="
 Grant-Role -PrincipalId $identity.principalId -RoleName 'AcrPull' -Scope $registryId -What 'apps: pull images'
 Grant-Role -PrincipalId $identity.principalId -RoleName 'Key Vault Secrets User' -Scope $vaultId -What 'apps: read the runtime secrets'
 Grant-Role -PrincipalId $identity.principalId -RoleName 'Storage Blob Data Contributor' -Scope $storageId -What 'apps: keep the key ring'
+# template:begin broker
+# Data Owner rather than Sender and Receiver: the API host creates its own topics and subscriptions
+# at startup, which takes management rights. Granted here, before the first full run starts the app.
+Grant-Role -PrincipalId $identity.principalId -RoleName 'Azure Service Bus Data Owner' -Scope $serviceBusId -What 'apps: publish and consume integration events'
+# template:end broker
 $deployPrincipalId = Invoke-Az @('identity', 'list', '-g', $ResourceGroup, '--query', "[?name=='$deployIdentityName'] | [0].principalId", '-o', 'tsv')
-if (-not $deployPrincipalId) { throw "No managed identity named $deployIdentityName in $ResourceGroup. Run the identity phase first." }Grant-Role -PrincipalId $deployPrincipalId -RoleName 'AcrPush' -Scope $registryId -What 'deploy principal: push images'
+if (-not $deployPrincipalId) { throw "No managed identity named $deployIdentityName in $ResourceGroup. Run the identity phase first." }
+Grant-Role -PrincipalId $deployPrincipalId -RoleName 'AcrPush' -Scope $registryId -What 'deploy principal: push images'
 
 # The identity becomes a contained user of each database, named by its client id converted to a
 # SID, so the server needs no directory lookup. db_ddladmin is there because the API host applies

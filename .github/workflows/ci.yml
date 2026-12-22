@@ -438,3 +438,74 @@ jobs:
               exit 1
             fi
           done
+
+  # The integration tier of a GENERATED app with TWO modules, run against a real SQL Server.
+  # template-smoke builds that tier and never runs it (no server there), and integration-tests above
+  # runs it on the seed, which has one module. Two modules, each with a database of its own, is the
+  # shape an application has within a day of scaffolding, and it is where the fixture's database per
+  # data source, the second migrations assembly and the settings build/add-module.ps1 writes are
+  # first read by a real host: build/templates/canary-integration.ps1 says what it proves and what
+  # it does not.
+  #
+  # ADVISORY, hence continue-on-error, and NOT added to branch protection, like the two jobs above.
+  integration-canary:
+    name: Integration canary (template, two modules, real SQL Server)
+    needs: changes
+    # Job-level, for the reason the PostgreSQL canary gives: the service container starts before any step runs.
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    env:
+      # A throwaway password for a container that lives as long as this job and is reachable from the
+      # runner alone. Not a secret: nothing else accepts it.
+      MSSQL_SA_PASSWORD: Integration-Canary-1
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Integration-Canary-1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Integration-Canary-1 -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      # The second module's first migration is created by build/add-module.ps1 through dotnet-ef, at
+      # the version the scaffold's own EF Core design package is pinned to.
+      - name: Integration canary - install dotnet-ef
+        run: |
+          set -euo pipefail
+          version=$(grep -oP -m1 '<PackageVersion Include="Microsoft\.EntityFrameworkCore\.Design" Version="\K[^"]+' Directory.Packages.props || true)
+          if [ -z "$version" ]; then
+            echo "::error::Microsoft.EntityFrameworkCore.Design pin not found in Directory.Packages.props"; exit 1
+          fi
+          echo "Installing dotnet-ef $version (Microsoft.EntityFrameworkCore.Design pin)"
+          dotnet tool install --global dotnet-ef --version "$version"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # build/add-module.ps1 restores the whole generated solution before the migration, and that
+      # solution holds the orchestration project. Hash-verified install; see build-and-test.
+      - name: Install Aspire CLI
+        uses: ivanball/MMCA.Common/.github/actions/aspire-cli@ae9340d3faca629d08b068f0e3099f6f497299ec # v1.343.0
+
+      # No MMCA.Common checkout on purpose, as in template-smoke: the generated app restores the pinned
+      # MMCA.Common.* release from nuget.org.
+      - name: Integration canary - generate, add a module, build, test
+        run: >-
+          pwsh build/templates/canary-integration.ps1
+          -WorkPath /tmp/mmca-it
+          -SqlBase "Server=localhost,1433;User Id=sa;Password=Integration-Canary-1;TrustServerCertificate=True;"

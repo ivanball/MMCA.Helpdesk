@@ -59,7 +59,7 @@ Source/
     MMCA.Helpdesk.Tickets.API               TicketsController, the IModule, DI
   Hosts/MMCA.Helpdesk.Web                   the monolith API host (the fixed DI sequence + ModuleLoader)
   Hosts/UI/MMCA.Helpdesk.UI.Web             Blazor Server + MudBlazor front end (calls the API server-side)
-  Hosting/MMCA.Helpdesk.AppHost             Aspire orchestrator (SQL + the API host + the UI)
+  Hosting/MMCA.Helpdesk.AppHost             Aspire orchestrator (SQL + a broker + the API host + the UI)
   Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets   per-DB EF migrations + design-time factory
 Tests/
   Modules/Tickets/...Domain.Tests           xUnit v3 domain tests
@@ -91,18 +91,32 @@ dotnet ef migrations add <Name> \
 dotnet run --project Source/Hosting/MMCA.Helpdesk.AppHost
 ```
 
-When running, the Aspire dashboard lists three resources: `sql`, `web` (the API), and `ui` (the Blazor
-front end). Open the **`ui`** endpoint to browse tickets and open new ones in the browser; the UI is a
-**Blazor Server + MudBlazor** app that calls the API server-side via Aspire service discovery (no CORS,
-no token needed). The `web` API itself exposes `GET/POST /Tickets`, `/health`, and `/alive` (there is
+When running, the Aspire dashboard lists four resources: `sql`, the message broker (`rabbitmq`, or the
+Azure Service Bus emulator `servicebus` when `HELPDESK_BROKER=servicebus`), `web` (the API), and `ui`
+(the Blazor front end). Integration events travel through the broker, with the outbox on; the API
+host's settings name no broker, so the tests and a host started on its own stay in-process. Open the **`ui`** endpoint to browse tickets and open new ones in the browser; the UI is a
+**Blazor Server + MudBlazor** app that calls the API server-side via Aspire service discovery (no CORS),
+sending the signed-in person's access token as the bearer. The `web` API itself exposes `GET/POST /Tickets`, `/health`, and `/alive` (there is
 no page at `/` on the API host, so opening the API root returns 404 by design).
 
-This seed ships **without an Identity issuer**, so it runs issuer-less: the API host registers a bare
-auth scheme and `TicketsController` is `[AllowAnonymous]`, so the endpoints are reachable with no token.
-To add real RS256/JWKS auth, add the Identity module (see
-[Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html), Phase 8),
-set both `Authentication:JwtBearer:Authority` and `Jwt:Audience` (the audience has no default, so a host
-with an authority and no audience refuses to start), and switch the controller back to `[Authorize]`.
+The API host is its own **token issuer**: the Identity module (`Source/Modules/Identity/`, in an
+`Identity` database of its own) signs people in, `TicketsController` is `[Authorize]`, and every page
+of the UI requires a signed-in visitor. The AppHost seeds a first administrator of the `acme` tenant,
+`admin@acme.example`, whose generated password is the `first-administrator-password` parameter in the
+dashboard; the local token signing key is generated the same way and kept in the AppHost's user
+secrets. To validate an extracted issuer's RS256 tokens over JWKS instead (see
+[Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html), Phase 8), set both
+`Authentication:JwtBearer:Authority` and `Jwt:Audience` (the audience has no default, so a host with an
+authority and no audience refuses to start). This is the `--sign-in` shape of `dotnet new mmca-app`;
+without that option the generated app ships the anonymous shape instead.
+
+The app also demonstrates **live messages**. The API host serves the framework's SignalR notification
+hub (`AddPushNotifications` and `MapNotificationHub`, switched on by `PushNotifications:Enabled`), and
+the UI renders the framework's `NotificationListener` for a signed-in person, which turns each message
+into a toast. The worked example is `NotifyRequesterOfStatusChangeHandler` in the Tickets application
+project: when the status of a ticket changes, its requester is sent one message naming the ticket and
+its new status. The hub requires a signed-in caller and stays behind the tenant gate, which resolves a
+connection's tenant from the `tenant_id` claim in its token.
 
 ## Multi-tenancy demo
 
@@ -177,7 +191,7 @@ Build-verified here:
   the `TenantId` columns plus the framework's `AuditTrailEntries` and `ScheduledJobs` tables.
 
 End-to-end run (POST/GET against SQL, and the Phase 8 extraction into a Tickets service behind a
-gateway) needs a reachable SQL Server and an Identity issuer, and is described step by step in
+gateway) needs a reachable SQL Server, and is described step by step in
 [Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html). The
 monolith-to-service change is **host-only**:
 the Tickets Domain/Application/Shared/Infrastructure/API code does not change.

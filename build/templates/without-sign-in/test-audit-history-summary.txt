@@ -1,0 +1,2 @@
+/// <see cref="Ticket"/> aggregate at <c>GET Admin/AuditHistory/{entity}/{key}</c>, anonymous in this
+/// issuer-less seed for the same reason <see cref="TicketsController"/> is.

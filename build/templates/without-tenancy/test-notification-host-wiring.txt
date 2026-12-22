@@ -1,0 +1,3 @@
+/// passes authentication first, and comes before the host runs.
+==== next swap ====
+            "the hub is an endpoint: mapped after the pipeline, a connection passes authentication first");

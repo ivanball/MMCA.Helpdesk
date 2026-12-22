@@ -1,0 +1,24 @@
+// inside it, the API and UI container apps, one Azure SQL database per module on one server, the
+// Key Vault holding the two runtime secrets, the storage account holding
+==== next swap ====
+// The custom domains the UI serves, as bare host names, for example support.contoso.com: no
+// scheme, port, path or white space. Each one is bound to the UI app with a managed certificate;
+// empty serves the UI at its generated address only. Steps: DEPLOYMENT.md, "A custom domain".
+param customDomains string[] = []
+==== next swap ====
+// One database per module, as the local orchestration declares them.
+==== next swap ====
+var databaseNames = moduleDatabaseNames
+==== next swap ====
+// the Default source), the origin-signing key and its mode, and
+==== next swap ====
+// which is why DEPLOYMENT.md adds the host name before it reaches customDomains.
+==== next swap ====
+  for domain in customDomains: if (deployApps) {
+==== next swap ====
+    name: '${prefix}-${replace(domain, '.', '-')}'
+==== next swap ====
+      subjectName: domain
+==== next swap ====
+          for (domain, index) in customDomains: {
+            name: domain

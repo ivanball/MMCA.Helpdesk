@@ -1,0 +1,2 @@
+- **The first administrator** is created by the API host at start-up when the app has no active
+  administrator. Before the first full

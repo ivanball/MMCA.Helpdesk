@@ -1,0 +1,6 @@
+    /// The framework's two clients carry the visitor's address (<c>AddBrowserOriginForwarding</c>) like
+    /// the typed API client, on sign-in and on every refresh too, so the API meters each visitor on its own.
+==== next swap ====
+            .AddBrowserOriginForwarding();
+==== next swap ====
+            .AddBrowserOriginForwarding();

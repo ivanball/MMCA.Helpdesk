@@ -1,0 +1,46 @@
+using Microsoft.Extensions.Logging;
+using MMCA.Common.Application.DomainEvents;
+using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
+using MMCA.Helpdesk.Tickets.Domain.Tickets.DomainEvents;
+
+namespace MMCA.Helpdesk.Tickets.Application.Tickets.DomainEventHandlers;
+
+/// <summary>
+/// The worked example of a live message: when the status of a ticket changes, its requester is sent
+/// one on-screen message naming the ticket and its new status, through the framework's
+/// <see cref="IPushNotificationSender"/> (the SignalR sender when the host calls
+/// <c>AddPushNotifications</c>).
+/// template:begin tenancy
+/// That sender addresses the user within the tenant of the scope this runs in.
+/// template:end tenancy
+/// Every other <see cref="TicketChanged"/> carries no new status and sends nothing. The event carries
+/// everything the message needs, so nothing is read back from a repository.
+/// <para>
+/// A failed send propagates (<see cref="SafeDomainEventHandler{TDomainEvent}"/> logs it first): the
+/// status change is already saved, and the framework catches the failure after the commit, so the
+/// outbox can run the event again. Auto-discovered by the module scan, beside
+/// <see cref="TicketChangedAuditHandler"/>.
+/// </para>
+/// </summary>
+public sealed class NotifyRequesterOfStatusChangeHandler(
+    IPushNotificationSender sender,
+    ILogger<NotifyRequesterOfStatusChangeHandler> logger)
+    : SafeDomainEventHandler<TicketChanged>(logger)
+{
+    /// <inheritdoc />
+    protected override Task HandleSafelyAsync(TicketChanged domainEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(domainEvent);
+
+        if (domainEvent is not { NewStatus: { } newStatus, RequesterUserId: { } requesterUserId })
+        {
+            return Task.CompletedTask;
+        }
+
+        return sender.SendToUserAsync(
+            requesterUserId,
+            "Ticket status changed",
+            $"Your ticket \"{domainEvent.Title}\" is now {newStatus}.",
+            cancellationToken: cancellationToken);
+    }
+}

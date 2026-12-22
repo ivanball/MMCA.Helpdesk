@@ -1,0 +1,34 @@
+Blazor UI (public), one Azure SQL database per module, a Key Vault, a
+==== next swap ====
+1. **Fill in `infra/main.bicepparam`**: the app name, the modules, sizing, the budget and its start
+   date (the first of a month; fixed once created). Leave `customDomains` empty for now: a custom
+   domain is added once the UI app exists (see "A custom domain"). The resource group's region is
+   the deployment region.
+==== next swap ====
+**A new module** needs a database and a database user before the app is told about it.
+`build/add-module.ps1` adds the module to `main.bicepparam`. Then repeat steps 3 to 5: an
+infrastructure-only run creates the database, the database phase creates the user (every step it
+takes is safe to repeat), and a full run deploys the app.
+==== next swap ====
+## A custom domain
+
+The UI answers at its own generated address (`<app>-ui.<environment domain>`, the `uiGeneratedHost`
+output) and at every host name in `customDomains`. Add a domain after the first full deployment,
+since a domain can only be added to an app that exists.
+
+1. **Create two DNS records** for the domain (for example `support.example.com`): a CNAME to the
+   `uiGeneratedHost` output, and a TXT record named `asuid.<the domain>` holding the
+   `customDomainVerificationId` output.
+2. **Add the host name to the UI app**, without a certificate (the deployment creates that):
+
+   ```bash
+   az containerapp hostname add --resource-group <rg> --name <app>-ui --hostname <the domain>
+   ```
+
+3. **Add the host name to `customDomains`** in `infra/main.bicepparam`, for example
+   `param customDomains = ['support.example.com']`, and run the Deploy workflow with
+   `deploy_apps` on. The deployment issues a free managed certificate for the domain and binds it
+   to the UI app.
+
+Every domain the UI serves has to stay in `customDomains`: each deployment replaces the UI app's
+ingress, so a domain bound by hand and missing from the list is unbound by the next run.

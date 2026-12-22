@@ -1,0 +1,18 @@
+/// Email, Name, Password). The seeder creates one Administrator, only while no
+/// ACTIVE administrator exists; with no email or no password, or with a password the
+==== next swap ====
+    public async Task WithNoAdministrator_CreatesOneActiveAdministrator()
+==== next swap ====
+        _harness.SeedAccount("someone@example.test", UserRole.Member);
+==== next swap ====
+    public async Task WithAnActiveAdministrator_CreatesNothing()
+==== next swap ====
+        _harness.SeedAccount("existing.admin@example.test", UserRole.Administrator);
+==== next swap ====
+        _harness.Database.Users.AllRows.Should().ContainSingle("an active administrator already exists");
+==== next swap ====
+        var former = _harness.SeedAccount("former.admin@example.test", UserRole.Administrator);
+==== next swap ====
+    private Task SeedAsync() =>
+        _harness.Create<FirstAdministratorSeeder>().SeedAsync(TestContext.Current.CancellationToken);
+

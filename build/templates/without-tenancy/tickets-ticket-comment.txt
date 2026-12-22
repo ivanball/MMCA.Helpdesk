@@ -1,0 +1,3 @@
+/// through the aggregate root, never directly. <see cref="IAuditedEntity"/> is deliberately NOT applied
+==== next swap ====
+public sealed class TicketComment : AuditableBaseEntity<TicketCommentId>
