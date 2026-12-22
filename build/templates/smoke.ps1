@@ -588,6 +588,43 @@ function Get-GeneratedTree {
     @(Get-ChildItem -Path $AppRoot -Recurse -Force | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)([\\/]|$)' })
 }
 
+# The integration tier's tests, counted as test METHODS ([Fact] or [Theory] lines), not files: a tier
+# that ships a fixture and no test builds clean here and then fails its own workflow, which runs with
+# --minimum-expected-tests 1, on the first push. The round trip of the first module's row
+# (<Module>/<Aggregate>RoundTripTests.cs) is the one test class every shape of the tier holds, signed
+# in or not and with tenancy or without, so it is asserted by name. Returns the problems and the
+# method count, which the step prints.
+function Get-IntegrationTestProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module, [string] $Aggregate)
+
+    $project = Join-Path $AppRoot "Tests/Integration/$AppName.Integration.Tests"
+    if (-not (Test-Path $project)) {
+        return [pscustomobject]@{ Problems = @("no integration project at $project to count test methods in"); Methods = 0 }
+    }
+
+    $testAttribute = '(?m)^[ \t]*\[(Fact|Theory)\b'
+    $files = @(Get-ChildItem -Path $project -Recurse -File -Filter '*.cs' | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    $methods = 0
+    foreach ($file in $files) {
+        $methods += [regex]::Matches((Get-Content $file.FullName -Raw), $testAttribute).Count
+    }
+
+    $problems = @()
+    if ($methods -eq 0) {
+        $problems += "the integration tier holds no test method in its $($files.Count) C# file(s), so its own workflow (--minimum-expected-tests 1) fails on the first run"
+    }
+    $roundTrip = "$($Aggregate)RoundTripTests"
+    $roundTripFile = Join-Path $project "$Module/$roundTrip.cs"
+    if (-not (Test-Path $roundTripFile)) {
+        $problems += "no $Module/$roundTrip.cs in the integration tier (the round trip of the first module's row, the one test every shape of the tier holds)"
+    } else {
+        $text = Get-Content $roundTripFile -Raw
+        if ($text -notmatch "\bclass\s+$roundTrip\b") { $problems += "$Module/$roundTrip.cs declares no class $roundTrip" }
+        if (-not [regex]::IsMatch($text, $testAttribute)) { $problems += "$Module/$roundTrip.cs holds no test method" }
+    }
+    [pscustomobject]@{ Problems = $problems; Methods = $methods }
+}
+
 # A member of parsed JSON by path, or $null when any step of the path is missing (strict mode throws
 # on a missing property otherwise).
 function Get-JsonMember {
@@ -1879,6 +1916,18 @@ identical to the shape sweep above. This is the check that tells them apart.
             throw "Options check failed for ${appName}:`n  $($problems -join "`n  ")"
         }
         Write-Host "  webhooks, languages and the integration tier all match the flags"
+    }
+
+    # The integration tier's pieces arriving is not the tier working: its workflow needs at least one
+    # test, and every shape (signed in or not, with tenancy or without) must hold the round trip.
+    if ($includesIntegration) {
+        Invoke-Step "Integration tier tests $appName (at least one test method, the round trip among them)" {
+            $tier = Get-IntegrationTestProblems -AppRoot $appRoot -AppName $appName -Module $case.Module -Aggregate $case.Aggregate
+            if ($tier.Problems) {
+                throw "Integration tier tests check failed for ${appName}:`n  $($tier.Problems -join "`n  ")"
+            }
+            Write-Host "  $($tier.Methods) test method(s) in the integration tier, $($case.Module)/$($case.Aggregate)RoundTripTests.cs among them"
+        }
     }
 
     # C1 to C3: the sign-in option, both ways round. The case that gets it gets all of it; every other

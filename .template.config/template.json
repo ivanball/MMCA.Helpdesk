@@ -318,7 +318,7 @@
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "false",
-      "description": "Add Tests/Integration/<App>.Integration.Tests: the real API host booted in-process against a throwaway SQL Server database (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase and IntegrationTestBase), holding one test that proves two tenants never see, change or remove each other's rows. It sits in its own <App>.Integration.slnx, outside the main solution, so the default test run still needs no database, and .github/workflows/integration.yml runs it beside a SQL Server service container. SQL Server scaffolds only: with --database sqlite or postgresql the option is IGNORED and dotnet new prints a note saying so, because the fixture base creates, migrates and drops a SQL Server database."
+      "description": "Add Tests/Integration/<App>.Integration.Tests: the real API host booted in-process against a throwaway SQL Server database (MMCA.Common.Testing's SqlServerIntegrationTestFixtureBase and IntegrationTestBase), holding a round-trip test of the first module's row (create, list, read, update under the current version, a stale version refused, delete) and, in a tenant-aware app, one test that proves two tenants never see, change or remove each other's rows. It sits in its own <App>.Integration.slnx, outside the main solution, so the default test run still needs no database, and .github/workflows/integration.yml runs it beside a SQL Server service container. SQL Server scaffolds only: with --database sqlite or postgresql the option is IGNORED and dotnet new prints a note saying so, because the fixture base creates, migrates and drops a SQL Server database."
     },
     "includeIntegrationTests": {
       "type": "computed",

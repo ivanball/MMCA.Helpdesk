@@ -796,6 +796,9 @@ $signInAlternatives = @(
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
+    # Not a restored text: the round trip was written after sign-in, so its anonymous request helpers
+    # are new, and they keep their tenant header in 'tenancy' regions for the shape without either.
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketRoundTripTests.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-round-trip.txt' }
 )
 
 function Add-SignInAlternatives {
@@ -892,6 +895,7 @@ $tenancyAlternatives = @(
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-api-callers.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/SignInEndToEndTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-sign-in.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-tickets-sign-in.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketRoundTripTests.cs'; Marker = 'tenancySwap'; Snippet = 'test-integration-round-trip.txt' }
 )
 
 function Add-TenancyAlternatives {

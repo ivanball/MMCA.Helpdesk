@@ -332,6 +332,17 @@ Invoke-Step 'Sign-in: the Identity migrations and the sign-in end-to-end tests' 
         throw "No sign-in end-to-end test of the first module under $integrationProject (a $moduleName folder file named *SignInEndToEndTests.cs). The signed tier would never call a business endpoint signed in."
     }
     Write-Host "  sign-in end-to-end tests: $(($signInTests | ForEach-Object { "$($_.Directory.Name)/$($_.Name)" }) -join ', ')"
+
+    # The same presence assertion smoke.ps1 makes on every case with the tier: the round trip of the
+    # first module's row (create, list, read, update, a stale update refused, delete), which every
+    # shape of the tier holds, here in its signed-in, tenant-free text.
+    $roundTrip = "$($aggregateName)RoundTripTests"
+    $roundTripFile = Join-Path $integrationProject "$moduleName/$roundTrip.cs"
+    $roundTripText = if (Test-Path $roundTripFile) { Get-Content $roundTripFile -Raw } else { '' }
+    if ($roundTripText -notmatch "\bclass\s+$roundTrip\b" -or $roundTripText -notmatch '(?m)^[ \t]*\[(Fact|Theory)\b') {
+        throw "No $moduleName/$roundTrip.cs with the class $roundTrip and a test method in it under $integrationProject. The tier would run without the round trip of the first module's row."
+    }
+    Write-Host "  round trip of the first module's row: $moduleName/$roundTrip.cs"
 }
 
 Invoke-Step "Build $appName integration tier (two modules)" {
