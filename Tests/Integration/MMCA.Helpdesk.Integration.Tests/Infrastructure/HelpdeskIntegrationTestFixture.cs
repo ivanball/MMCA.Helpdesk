@@ -30,6 +30,14 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
     /// <inheritdoc />
     protected override string DatabaseNamePrefix => "Helpdesk_IntegrationTest";
 
+    /// <summary>
+    /// Each <c>DataSources</c> entry the host declares gets a throwaway database of its own. This host
+    /// declares none, so nothing changes here; an application scaffolded from this repository gains one
+    /// entry per module, and its integration tier then runs each module against its own database, as
+    /// it does when deployed.
+    /// </summary>
+    protected override bool UseDatabasePerDataSource => true;
+
     /// <inheritdoc />
     protected override WebApplicationFactory<Program> CreateFactory() => new();
 

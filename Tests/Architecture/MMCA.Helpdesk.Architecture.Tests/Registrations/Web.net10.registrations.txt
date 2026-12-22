@@ -28,11 +28,12 @@ MMCA.Common.API.Localization.ErrorResourceSource [Singleton] factory
 MMCA.Common.API.Localization.IErrorLocalizer [Singleton] type MMCA.Common.API.Localization.ErrorLocalizer
 MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings [Singleton] instance MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings
 MMCA.Common.Application.Auth.Administration.IUserSessionsAdministrationService [Scoped] type MMCA.Common.Application.Auth.Administration.UserSessionsAdministrationService
+MMCA.Common.Application.Auth.AuthenticationValidators [Scoped] type MMCA.Common.Application.Auth.AuthenticationValidators
 MMCA.Common.Application.Auth.ILoginProtectionService [Scoped] type MMCA.Common.Infrastructure.Auth.LoginProtectionService
 MMCA.Common.Application.Auth.IPasswordResetTokenService [Scoped] type MMCA.Common.Infrastructure.Auth.PasswordResetTokenService
 MMCA.Common.Application.Auth.IRefreshSessionStore [Scoped] type MMCA.Common.Infrastructure.Persistence.Auth.EFRefreshSessionStore
 MMCA.Common.Application.Auth.Passkeys.IPasskeyCredentialStore [Scoped] type MMCA.Common.Infrastructure.Persistence.Auth.EFPasskeyCredentialStore
-MMCA.Common.Application.Auth.Sessions.IAuthSessionIssuer [Scoped] type MMCA.Common.Application.Auth.Sessions.AuthSessionIssuer
+MMCA.Common.Application.Auth.Sessions.IAuthSessionIssuer [Scoped] factory
 MMCA.Common.Application.Auth.SoftDeletedUsers.ISoftDeletedUserMarkerWriter [Scoped] factory
 MMCA.Common.Application.Auth.Validation.ChangePasswordRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ChangePasswordRequestValidator
 MMCA.Common.Application.Auth.Validation.ConfirmEmailRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ConfirmEmailRequestValidator
@@ -63,6 +64,7 @@ MMCA.Common.Application.Interfaces.ICacheService [Singleton] factory
 MMCA.Common.Application.Interfaces.ICorrelationContext [Scoped] type MMCA.Common.Infrastructure.Context.CorrelationContext
 MMCA.Common.Application.Interfaces.ICounterStore [Singleton] factory
 MMCA.Common.Application.Interfaces.IDistributedLock [Singleton] factory
+MMCA.Common.Application.Interfaces.IEntityCacheInvalidator [Scoped] type MMCA.Common.Application.UseCases.Decorators.EntityCacheInvalidator
 MMCA.Common.Application.Interfaces.IScheduledJob [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob
 MMCA.Common.Application.Interfaces.ITenantContext [Scoped] type MMCA.Common.Infrastructure.Context.TenantContext
 MMCA.Common.Application.Interfaces.Infrastructure.Auth.ICurrentUserService [Scoped] chain MMCA.Common.Infrastructure.Context.ImpersonatingCurrentUserService -> MMCA.Common.Infrastructure.Context.CurrentUserService
