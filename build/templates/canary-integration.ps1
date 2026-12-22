@@ -31,6 +31,10 @@ and of the Identity module are created here, with the command the generated READ
 the build; the tree is swept for every trace of tenancy before any migration exists, because the
 framework's own tables carry a tenant column in any app's migrations.
 
+It also takes live messages (--notifications), so the option's tenant-free text is compiled and
+tested here (smoke.ps1 only generates that shape), and the run on SQL Server boots an API host that
+serves the notification hub.
+
 What it does NOT prove: a second fixture class. add-module.ps1 adds no integration test for the
 module it wires, so the run holds the one fixture the scaffold ships.
 
@@ -199,10 +203,10 @@ Invoke-Step 'Install' {
     dotnet new install $nupkg.FullName
 }
 
-Invoke-Step "Generate $appName (integration tier, sign-in, no tenancy)" {
+Invoke-Step "Generate $appName (integration tier, sign-in, no tenancy, live messages)" {
     Push-Location $WorkPath
     try {
-        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --sign-in --no-tenancy --no-restore
+        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --sign-in --no-tenancy --notifications --no-restore
     } finally {
         Pop-Location
     }
@@ -343,6 +347,40 @@ Invoke-Step 'Sign-in: the Identity migrations and the sign-in end-to-end tests' 
         throw "No $moduleName/$roundTrip.cs with the class $roundTrip and a test method in it under $integrationProject. The tier would run without the round trip of the first module's row."
     }
     Write-Host "  round trip of the first module's row: $moduleName/$roundTrip.cs"
+}
+
+# Live messages (--notifications) on the shape smoke.ps1 only generates: no tenancy, so this run is the
+# one that compiles and tests the option's tenant-free text. Present before the build: the worked
+# example's handler for this app's aggregate (it handles <Aggregate>Changed and sends with
+# SendToUserAsync), the API host's hub, the UI host's hub client and listener, and the hub address test.
+Invoke-Step "Live messages: the worked example for $aggregateName and the wiring of both hosts" {
+    $problems = @()
+    $application = Join-Path $appRoot "Source/Modules/$moduleName/$appName.$moduleName.Application"
+    $handlers = @(Get-ChildItem -Path $application -Recurse -File -Filter '*.cs' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+        Where-Object {
+            $text = Get-Content $_.FullName -Raw
+            $text -match "SafeDomainEventHandler<\s*(\w+\.)*$($aggregateName)Changed\s*>" -and $text -match 'SendToUserAsync\('
+        })
+    if ($handlers.Count -ne 1) { $problems += "$($handlers.Count) handler(s) of $($aggregateName)Changed that send with SendToUserAsync under $application, expected 1" }
+    $wiring = [ordered]@{
+        "Source/Hosts/$appName.Web/Program.cs"                                     = @('\.AddPushNotifications\(', '\.MapNotificationHub\(')
+        "Source/Hosts/UI/$appName.UI.Web/Program.cs"                               = @('\.AddNotificationUI\(')
+        "Source/Hosts/UI/$appName.UI.Web/Components/Layout/MainLayout.razor"       = @('<NotificationListener\b')
+        "Tests/Hosts/UI/$appName.UI.Web.Tests/Notifications/HubAddressTests.cs"    = @('\bclass\s+HubAddressTests\b')
+    }
+    foreach ($relative in $wiring.Keys) {
+        $full = Join-Path $appRoot $relative
+        $text = if (Test-Path $full) { Get-Content $full -Raw } else { $null }
+        if ($null -eq $text) { $problems += "no $relative"; continue }
+        foreach ($pattern in $wiring[$relative]) {
+            if ($text -notmatch $pattern) { $problems += "$relative has no $pattern" }
+        }
+    }
+    if ($problems) {
+        throw "$appName was generated with --notifications but:`n  $($problems -join "`n  ")"
+    }
+    Write-Host "  $($handlers[0].Name) handles $($aggregateName)Changed; the hub, the hub client, the listener and HubAddressTests are in place"
 }
 
 Invoke-Step "Build $appName integration tier (two modules)" {

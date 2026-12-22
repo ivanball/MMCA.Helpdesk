@@ -166,6 +166,18 @@ Invoke-Step 'Install' {
 # of it; Nordic.Books passes it on the sqlite shape with no orchestration project, where it is ignored
 # with a printed note. The other ignored shapes, and the option beside --no-tenancy, are generated
 # without a build by the probe steps below.
+#
+# Live messages (--notifications) ride on Harbor.Freight too, which makes it the reference app's own
+# shape (sign-in, tenancy, broker, live messages) and proves the worked example (a status and an owner)
+# through a build and a test run. They earn a FIFTH case, Lumen.Desk, because two things only a build
+# proves need a shape no other case has: the option implies sign-in, so Lumen.Desk passes it WITHOUT
+# --sign-in and must pass every sign-in presence check; and the worked example needs a status and an
+# owner, so Lumen.Desk takes --no-status --no-owner and must build with zero warnings and pass its tests
+# with the wiring present and the handler and the event members absent. Contoso.Support and
+# Zeta.Warehouse leave the option out and are swept for every trace of it; Nordic.Books passes it on the
+# sqlite shape with no orchestration project, where it is ignored with a printed note. The other ignored
+# shapes, the option beside --no-tenancy, --no-status or --no-owner alone, and --sign-in without it are
+# generated without a build by the probe steps below; canary-integration.ps1 builds the tenant-free one.
 $cases = @(
     @{
         Name = 'Contoso.Support'; Module = 'Billing'; Aggregate = 'Invoice'
@@ -176,6 +188,7 @@ $cases = @(
         SignIn = $false
         NoTenancy = $true
         Broker = $false
+        Notifications = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -187,6 +200,7 @@ $cases = @(
         SignIn = $false
         NoTenancy = $false
         Broker = $false
+        Notifications = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -198,6 +212,7 @@ $cases = @(
         SignIn = $true
         NoTenancy = $false
         Broker = $true
+        Notifications = $true
         Child = 'DeliveryAddress'; ChildPlural = 'DeliveryAddresses'
     },
     @{
@@ -209,6 +224,19 @@ $cases = @(
         SignIn = $true
         NoTenancy = $false
         Broker = $true
+        Notifications = $true
+        Child = ''; ChildPlural = ''
+    },
+    @{
+        Name = 'Lumen.Desk'; Module = 'Visits'; Aggregate = 'Visit'
+        Flat = $false; NoStatus = $true; NoOwner = $true; NoDescription = $false
+        Title = ''; EventVerb = ''
+        Database = ''; NoAspire = $false
+        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
+        SignIn = $false
+        NoTenancy = $false
+        Broker = $false
+        Notifications = $true
         Child = ''; ChildPlural = ''
     }
 )
@@ -1825,6 +1853,435 @@ function Get-BrokerRecipeProblems {
     $problems
 }
 
+# ---- live messages (--notifications) -------------------------------------------------------------
+# The option adds the framework's SignalR notifications: the API host serves the hub (AddPushNotifications
+# after AddInfrastructure, MapNotificationHub after the middleware pipeline, PushNotifications:Enabled in
+# its base settings), the UI host registers the hub client (AddNotificationUI after the sign-in
+# registrations) and renders NotificationListener for a signed-in person only, and the UI host takes the
+# orchestrator's concrete endpoint for a service-discovery API address, so the address the hub client
+# connects to has an http(s) scheme a WebSocket client accepts. It implies sign-in (the hub admits only a
+# signed-in person). The worked example (a handler that tells the owning user of a status change, three
+# optional members on the changed event that the status change sets, and the handler's tests) needs both
+# a status and an owner; without either the generated AGENTS.md says how to send a live message from a
+# handler. The recipe gives the API app its OWN replica ceiling, pinned to 1: delivery is in-process
+# SignalR, and a second API replica needs a backplane (Redis), a later addition. It applies to the SQL
+# Server shape with the orchestration project, like --sign-in and --broker; on any other shape it is
+# ignored with a printed note and the scaffold holds none of it, nor the sign-in it implies. Every check
+# below returns the problems it found (an empty result is a pass).
+
+# The text of the note that says the option was ignored.
+$notificationsNotePattern = 'notifications option'
+
+# None of these may appear in ANY generated file of an app without the option, documents, resources and
+# copy-only files included: the two hosts' calls, the setting, the listener, the hub path, the sender
+# and its send, the address resolution's test, the recipe's API replica ceiling, and the transport.
+$notificationsOnlyNames = @(
+    'AddPushNotifications', 'MapNotificationHub', 'PushNotifications', 'AddNotificationUI', 'NotificationListener',
+    'hubs/notifications', 'IPushNotificationSender', 'SendToUserAsync', 'HubAddress', 'apiMaxReplicas', 'SignalR'
+)
+
+# The option's words in prose, matched case-insensitively on top of the names above.
+$notificationsOnlyWords = '(?i:live message|backplane)'
+
+# The recipe parameter that caps the API app on its own, and the shared one every other app keeps.
+$apiReplicaParameter = 'apiMaxReplicas'
+$sharedReplicaParameter = 'maxReplicas'
+
+# The seed's tests of the wiring, which an app with the option holds in every shape under its own names
+# (the architecture tests' and the UI host tests' Notifications folders).
+$notificationsArchitectureTests = @('NotificationHostSettingsTests', 'NotificationHostWiringTests', 'NotificationHubAuthorizationTests')
+$notificationsUiTests = @('NotificationUiRegistrationTests', 'NotificationListenerLayoutTests', 'HubAddressTests')
+
+# The two tenant-specific guards of the option, by test method: the hub path stays behind the tenant
+# gate, and the tokens the hub reads name the tenant. Present with tenancy, gone without it.
+$notificationsTenantGuards = @('ApiHost_KeepsTheHubPath_BehindTheTenantGate', 'SignIn_MintsThroughTheSessionIssuer_WhoseTokensNameTheTenant')
+
+# L1: the option, as dotnet new describes it on mmca-app (a switch, off unless given), and on no other
+# template: mmca-module, mmca-page, mmca-command and mmca-query gain nothing.
+function Get-NotificationsOptionProblems {
+    $help = @(dotnet new mmca-app -h 2>&1 | ForEach-Object { "$_" })
+    $global:LASTEXITCODE = 0
+    $at = -1
+    for ($i = 0; $i -lt $help.Count; $i++) {
+        if ($help[$i] -match '^\s+(-[\w-]+, )?--notifications(\s|$)') { $at = $i; break }
+    }
+    if ($at -lt 0) {
+        'dotnet new mmca-app -h lists no --notifications option'
+    } else {
+        $block = @($help[$at])
+        for ($i = $at + 1; $i -lt $help.Count -and $help[$i] -notmatch '^\s+-'; $i++) { $block += $help[$i] }
+        $text = $block -join "`n"
+        if ($text -notmatch 'Type:\s*bool\b') { '--notifications is not a switch (Type: bool)' }
+        if ($text -notmatch 'Default:\s*false\b') { '--notifications is not off unless given (Default: false)' }
+    }
+
+    foreach ($template in 'mmca-module', 'mmca-page', 'mmca-command', 'mmca-query') {
+        $other = @(dotnet new $template -h 2>&1 | ForEach-Object { "$_" })
+        $global:LASTEXITCODE = 0
+        if (-not @($other | Where-Object { $_ -match '^\s+(-[\w-]+, )?--[\w-]+' })) {
+            "dotnet new $template -h lists no option at all, so the absence of --notifications there proves nothing"
+            continue
+        }
+        if (@($other | Where-Object { $_ -match '^\s+(-[\w-]+, )?--notifications(\s|$)' })) {
+            "dotnet new $template declares --notifications; only mmca-app takes the option"
+        }
+    }
+}
+
+# L2: an app without the option (left out, or ignored on its shape) holds nothing of it. No path names a
+# Notification or the address resolution's test, no file names a piece of it or its words, and no code
+# of the UI host reads the orchestrator's service endpoints (services:<name>:<scheme>:<n>), which is the
+# address resolution itself.
+function Get-NotificationsAbsenceProblems {
+    param([string] $AppRoot, [string] $AppName)
+
+    $problems = @()
+    $tree = Get-GeneratedTree -AppRoot $AppRoot
+
+    $named = @($tree | ForEach-Object { $_.FullName.Substring($AppRoot.Length) } | Where-Object { $_ -cmatch 'Notification|HubAddress' })
+    if ($named) {
+        $problems += "$($named.Count) path(s) name a Notification, e.g.:`n    $(($named | Select-Object -First 5) -join "`n    ")"
+    }
+
+    $regex = (@($notificationsOnlyNames | ForEach-Object { [regex]::Escape($_) }) + @($notificationsOnlyWords)) -join '|'
+    $hits = @($tree | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
+            $hit = Select-String -Path $_.FullName -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$($_.FullName.Substring($AppRoot.Length)) line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+    if ($hits) {
+        $problems += "$($hits.Count) file(s) name a piece of the notifications option, e.g.:`n    $(($hits | Select-Object -First 10) -join "`n    ")"
+    }
+
+    $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
+    if (-not (Test-Path $uiRoot)) {
+        $problems += "no UI host at Source/Hosts/UI/$AppName.UI.Web"
+    } else {
+        $resolving = @(Get-ChildItem -Path $uiRoot -Recurse -File -Filter '*.cs' |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and (Get-CodeWithoutNotes $_.FullName) -match '"services(:|"\s*\))' } |
+            ForEach-Object { $_.FullName.Substring($AppRoot.Length) })
+        if ($resolving) { $problems += "the UI host reads the orchestrator's service endpoints (the option's address resolution) in: $($resolving -join ', ')" }
+    }
+
+    $problems
+}
+
+# L3: an app with the option holds its wiring in every shape. The API host adds the push sender after
+# the infrastructure and maps the hub after the middleware pipeline and before it runs, with the setting
+# on in its base settings and the hub path under no tenancy exclusion; the UI host registers the hub
+# client after the sign-in registrations and renders the listener in the signed-in branch of the layout
+# only; the seed's wiring tests arrived under the app's names, the tenant-specific guards with tenancy and
+# not without it; and the generated AGENTS.md says how a handler sends a live message.
+function Get-NotificationsPresenceProblems {
+    param([string] $AppRoot, [string] $AppName, [bool] $Tenancy)
+
+    $problems = @()
+
+    $program = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/$AppName.Web/Program.cs")
+    if ($null -eq $program) {
+        $problems += "no Source/Hosts/$AppName.Web/Program.cs"
+    } else {
+        $infrastructure = [regex]::Match($program, '\.AddInfrastructure\(')
+        $push = [regex]::Match($program, '\.AddPushNotifications\(')
+        if (-not $push.Success) {
+            $problems += 'the API host does not call AddPushNotifications'
+        } elseif (-not $infrastructure.Success -or $push.Index -lt $infrastructure.Index) {
+            $problems += 'the API host calls AddPushNotifications before AddInfrastructure, whose null sender then stays the one resolved'
+        }
+        $pipeline = [regex]::Match($program, '\.UseCommonMiddlewarePipeline\(')
+        $hub = [regex]::Match($program, '\.MapNotificationHub\(\s*\)')
+        $run = [regex]::Match($program, '\.RunAsync\(')
+        if (-not $hub.Success) {
+            $problems += 'the API host does not call MapNotificationHub()'
+        } elseif (-not $pipeline.Success -or $hub.Index -lt $pipeline.Index -or ($run.Success -and $hub.Index -gt $run.Index)) {
+            $problems += 'the API host does not map the hub after UseCommonMiddlewarePipeline and before RunAsync, so a connection skips authentication and the tenant gate, or the hub is never mapped'
+        }
+    }
+
+    $hostRoot = Join-Path $AppRoot "Source/Hosts/$AppName.Web"
+    $baseSettings = Join-Path $hostRoot 'appsettings.json'
+    if (-not (Test-Path $baseSettings)) {
+        $problems += "no appsettings.json in $hostRoot"
+    } elseif ((Get-JsonMember (Get-Content $baseSettings -Raw | ConvertFrom-Json) 'PushNotifications', 'Enabled') -ne $true) {
+        $problems += 'the API host appsettings.json does not set PushNotifications:Enabled to true, so the hub maps nothing'
+    }
+    foreach ($settingsFile in @(Get-ChildItem -Path $hostRoot -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue)) {
+        $excluded = @(Get-JsonMember (Get-Content $settingsFile.FullName -Raw | ConvertFrom-Json) 'Tenancy', 'ExcludedPathPrefixes')
+        if (@($excluded | Where-Object { "$_" -like '/hubs*' })) {
+            $problems += "$($settingsFile.Name) of the API host excludes the hub path from the tenant gate"
+        }
+    }
+
+    $uiProgram = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web/Program.cs")
+    if ($null -eq $uiProgram) {
+        $problems += "no Source/Hosts/UI/$AppName.UI.Web/Program.cs"
+    } else {
+        $signIn = [regex]::Match($uiProgram, '\.AddSignIn\(')
+        $ui = [regex]::Match($uiProgram, '\.AddNotificationUI\(\s*\)')
+        if (-not $ui.Success) {
+            $problems += 'the UI host does not call AddNotificationUI()'
+        } elseif (-not $signIn.Success -or $ui.Index -lt $signIn.Index) {
+            $problems += 'the UI host does not call AddNotificationUI() after its sign-in registrations (AddSignIn)'
+        }
+    }
+
+    $layout = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web/Components/Layout/MainLayout.razor"
+    if (-not (Test-Path $layout)) {
+        $problems += "no Source/Hosts/UI/$AppName.UI.Web/Components/Layout/MainLayout.razor"
+    } else {
+        $layoutText = ("$(Get-Content $layout -Raw)" -replace '(?s)@\*.*?\*@', '')
+        $listeners = [regex]::Matches($layoutText, '<NotificationListener\b').Count
+        if ($listeners -ne 1) {
+            $problems += "MainLayout.razor renders NotificationListener $listeners time(s), expected once"
+        } elseif ($layoutText -notmatch '(?s)<Authorized>(?:(?!</Authorized>).)*<NotificationListener\b') {
+            $problems += 'MainLayout.razor renders NotificationListener outside the signed-in branch (<Authorized>), so a visitor opens a hub connection'
+        }
+    }
+
+    foreach ($class in $notificationsArchitectureTests) {
+        $file = Join-Path $AppRoot "Tests/Architecture/$AppName.Architecture.Tests/Notifications/$class.cs"
+        if (-not (Test-Path $file)) {
+            $problems += "no Tests/Architecture/$AppName.Architecture.Tests/Notifications/$class.cs"
+        } elseif ((Get-Content $file -Raw) -notmatch "\bclass\s+$class\b") {
+            $problems += "Notifications/$class.cs declares no class $class"
+        }
+    }
+    foreach ($class in $notificationsUiTests) {
+        $file = Join-Path $AppRoot "Tests/Hosts/UI/$AppName.UI.Web.Tests/Notifications/$class.cs"
+        if (-not (Test-Path $file)) {
+            $problems += "no Tests/Hosts/UI/$AppName.UI.Web.Tests/Notifications/$class.cs"
+        } elseif ((Get-Content $file -Raw) -notmatch "\bclass\s+$class\b") {
+            $problems += "Notifications/$class.cs declares no class $class"
+        }
+    }
+
+    $settingsTests = Join-Path $AppRoot "Tests/Architecture/$AppName.Architecture.Tests/Notifications/NotificationHostSettingsTests.cs"
+    $settingsTestsText = if (Test-Path $settingsTests) { Get-Content $settingsTests -Raw } else { '' }
+    if ($settingsTestsText -notmatch '\bApiHost_SwitchesPushNotificationsOn_InItsBaseSettings\b') {
+        $problems += 'NotificationHostSettingsTests does not test that PushNotifications:Enabled is on (ApiHost_SwitchesPushNotificationsOn_InItsBaseSettings)'
+    }
+    foreach ($guard in $notificationsTenantGuards) {
+        $present = $settingsTestsText -match "\b$guard\b"
+        if ($Tenancy -and -not $present) { $problems += "NotificationHostSettingsTests lost the tenant guard $guard in a tenant-aware app" }
+        if (-not $Tenancy -and $present) { $problems += "NotificationHostSettingsTests keeps the tenant guard $guard in an app without tenancy" }
+    }
+
+    $agents = Join-Path $AppRoot 'AGENTS.md'
+    $agentsText = if (Test-Path $agents) { Get-Content $agents -Raw } else { '' }
+    if ($agentsText -cnotmatch 'IPushNotificationSender' -or $agentsText -cnotmatch 'SendToUserAsync') {
+        $problems += 'the generated AGENTS.md does not say how a handler sends a live message (IPushNotificationSender, SendToUserAsync)'
+    }
+    $readme = Join-Path $AppRoot 'README.md'
+    $readmeText = if (Test-Path $readme) { Get-Content $readme -Raw } else { '' }
+    if ($readmeText -notmatch '(?i)live message|NotificationListener|AddPushNotifications') {
+        $problems += 'the generated README.md says nothing of live messages'
+    }
+
+    $problems
+}
+
+# L4: the worked example, present or absent by shape. Present (the option, a status and an owner): one
+# handler in the module's Application project that handles <Aggregate>Changed and sends with
+# SendToUserAsync, the event declaring the three optional members (five parameters, NewStatus and
+# RequesterUserId among them), exactly one raise of the event that passes them (the status change), and
+# the handler's tests (a Notifications folder of the module's application tests with a test method).
+# Absent (no option, no status or no owner, and every module added later): no sender in the module, the
+# event as it was (two parameters, every raise passing two arguments) and no such test folder.
+function Get-NotificationsExampleProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module, [string] $Aggregate, [bool] $Expected)
+
+    $problems = @()
+    $event = "${Aggregate}Changed"
+
+    $application = Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.Application"
+    if (-not (Test-Path $application)) {
+        $problems += "no Source/Modules/$Module/$AppName.$Module.Application"
+    } else {
+        $senders = @(Get-ChildItem -Path $application -Recurse -File -Filter '*.cs' |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+            Where-Object { (Get-CodeWithoutNotes $_.FullName) -match 'SendToUserAsync\(|IPushNotificationSender' })
+        $handlers = @($senders | Where-Object { (Get-CodeWithoutNotes $_.FullName) -match "(SafeDomainEventHandler|IDomainEventHandler)<\s*(\w+\.)*$event\s*>" })
+        if ($Expected -and $handlers.Count -ne 1) {
+            $problems += "module $Module holds $($handlers.Count) handler(s) of $event that send with SendToUserAsync, expected 1 (the worked example)"
+        }
+        if (-not $Expected -and $senders) {
+            $problems += "module $Module sends a live message in $(($senders | ForEach-Object { $_.Name }) -join ', '), which this shape does not hold"
+        }
+    }
+
+    $eventFile = Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.Domain/$Module/DomainEvents/$event.cs"
+    $eventCode = Get-CodeWithoutNotes $eventFile
+    if ($null -eq $eventCode) {
+        $problems += "no Source/Modules/$Module/$AppName.$Module.Domain/$Module/DomainEvents/$event.cs"
+    } else {
+        $declaration = [regex]::Match($eventCode, "record\s+(class\s+)?$event\s*\((?<parameters>[^)]*)\)")
+        if (-not $declaration.Success) {
+            $problems += "$event.cs declares no positional record $event"
+        } else {
+            $parameters = @($declaration.Groups['parameters'].Value -split ',' | Where-Object { $_.Trim() })
+            if ($Expected) {
+                if ($parameters.Count -ne 5 -or $declaration.Groups['parameters'].Value -notmatch '\bNewStatus\b' -or $declaration.Groups['parameters'].Value -notmatch '\bRequesterUserId\b') {
+                    $problems += "$event declares $($parameters.Count) member(s), expected 5: the state, the id, and the optional NewStatus, RequesterUserId and title"
+                }
+            } elseif ($parameters.Count -ne 2) {
+                $problems += "$event declares $($parameters.Count) member(s), expected the 2 it had before the option (the state and the id)"
+            }
+        }
+    }
+
+    $aggregateCode = Get-CodeWithoutNotes (Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.Domain/$Module/$Aggregate.cs")
+    if ($null -eq $aggregateCode) {
+        $problems += "no Source/Modules/$Module/$AppName.$Module.Domain/$Module/$Aggregate.cs"
+    } else {
+        $raises = @([regex]::Matches($aggregateCode, "new\s+$event\(([^()]*)\)") | ForEach-Object { $_.Groups[1].Value })
+        if (-not $raises) { $problems += "$Aggregate raises no $event" }
+        $carrying = @($raises | Where-Object { @($_ -split ',' | Where-Object { $_.Trim() }).Count -gt 2 })
+        if ($Expected -and ($carrying.Count -ne 1 -or $carrying[0] -notmatch '\bRequesterUserId\b')) {
+            $problems += "$Aggregate raises $event with the status, the owner and the title $($carrying.Count) time(s), expected once (its status change)"
+        }
+        if (-not $Expected -and $carrying) {
+            $problems += "$Aggregate raises $event with more than the state and the id: $($carrying[0].Trim())"
+        }
+    }
+
+    $tests = Join-Path $AppRoot "Tests/Modules/$Module/$AppName.$Module.Application.Tests/Notifications"
+    if ($Expected) {
+        $methods = @(Get-ChildItem -Path $tests -File -Filter '*.cs' -ErrorAction SilentlyContinue |
+            Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^[ \t]*\[(Fact|Theory)\b' })
+        if (-not $methods) { $problems += "no test of the worked example under Tests/Modules/$Module/$AppName.$Module.Application.Tests/Notifications" }
+    } elseif (Test-Path $tests) {
+        $problems += "Tests/Modules/$Module/$AppName.$Module.Application.Tests/Notifications arrived without the worked example"
+    }
+
+    $problems
+}
+
+# L5, absent: a recipe without the option names none of its pieces in any of its six files, and every
+# app keeps the one shared replica ceiling (both apps on maxReplicas).
+function Get-NotificationsRecipeAbsenceProblems {
+    param([string] $AppRoot)
+
+    $regex = (@($notificationsOnlyNames | ForEach-Object { [regex]::Escape($_) }) + @($notificationsOnlyWords)) -join '|'
+    $problems = @(foreach ($file in $deployRecipeFiles) {
+            $full = Join-Path $AppRoot $file
+            if (-not (Test-Path $full)) { "no $file"; continue }
+            $hit = Select-String -Path $full -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$file line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+    $mainBicep = Join-Path $AppRoot 'infra/main.bicep'
+    if (Test-Path $mainBicep) {
+        $shared = [regex]::Matches((Get-Content $mainBicep -Raw), "maxReplicas:\s*$sharedReplicaParameter\b").Count
+        if ($shared -ne 2) { $problems += "infra/main.bicep gives $shared app(s) the shared ceiling ($sharedReplicaParameter), expected both" }
+    }
+    $problems
+}
+
+# L5, present: the recipe of an app with the option. The API app scales on a parameter of its own,
+# apiMaxReplicas, declared with a default of 1 and pinned there by @maxValue(1), and the parameter file
+# sets it to nothing else; the UI app keeps the shared maxReplicas, still declared and not pinned to 1;
+# DEPLOYMENT.md has a section on live messages that says the API runs one replica and names Redis as the
+# backplane a second one needs. main.bicep is read COMPILED as the other recipe checks read it; under
+# -SkipBicep only the text half runs.
+function Get-NotificationsRecipeProblems {
+    param([string] $AppRoot, [switch] $SkipCompile)
+
+    $problems = @()
+    $read = {
+        param([string] $Relative)
+        $full = Join-Path $AppRoot $Relative
+        if (Test-Path $full) { Get-Content $full -Raw } else { '' }
+    }
+
+    # 1. main.bicep as text: the parameter, its pin, and which app scales on which ceiling.
+    $bicep = & $read 'infra/main.bicep'
+    $lines = @($bicep -split "\r?\n")
+    $at = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "^\s*param\s+$apiReplicaParameter\s+int\b") { $at = $i; break }
+    }
+    if ($at -lt 0) {
+        $problems += "infra/main.bicep declares no param $apiReplicaParameter int"
+    } else {
+        if ($lines[$at] -notmatch "=\s*1\s*(//.*)?$") { $problems += "param $apiReplicaParameter does not default to 1: $($lines[$at].Trim())" }
+        $decorators = @()
+        for ($i = $at - 1; $i -ge 0 -and $lines[$i] -match '^\s*@'; $i--) { $decorators += $lines[$i].Trim() }
+        if (-not @($decorators | Where-Object { $_ -match '^@maxValue\(\s*1\s*\)' })) {
+            $problems += "param $apiReplicaParameter is not pinned with @maxValue(1), so a parameter file can raise the API past one replica with no backplane"
+        }
+    }
+    if ([regex]::Matches($bicep, "maxReplicas:\s*$apiReplicaParameter\b").Count -ne 1) {
+        $problems += "infra/main.bicep does not scale exactly one app (the API) on $apiReplicaParameter"
+    }
+    if ([regex]::Matches($bicep, "maxReplicas:\s*$sharedReplicaParameter\b").Count -lt 1) {
+        $problems += "no app in infra/main.bicep scales on the shared $sharedReplicaParameter any more"
+    }
+    if ($bicep -notmatch "(?m)^\s*param\s+$sharedReplicaParameter\s+int\b") {
+        $problems += "infra/main.bicep no longer declares the shared param $sharedReplicaParameter"
+    }
+
+    # 2. The parameter file leaves the API ceiling at 1.
+    $paramFile = & $read 'infra/main.bicepparam'
+    foreach ($m in [regex]::Matches($paramFile, "(?m)^\s*param\s+$apiReplicaParameter\s*=\s*([^\r\n/]+)")) {
+        if ($m.Groups[1].Value.Trim() -ne '1') { $problems += "infra/main.bicepparam sets $apiReplicaParameter to $($m.Groups[1].Value.Trim())" }
+    }
+
+    # 3. DEPLOYMENT.md: a section on live messages, the one API replica, and Redis as the later backplane.
+    $guide = & $read 'infra/DEPLOYMENT.md'
+    $section = @([regex]::Split($guide, '(?m)^(?=#{2,3} )') | Where-Object { $_ -match '^#{2,3} [^\r\n]*(?i:live message|notification|signalr)' }) | Select-Object -First 1
+    if (-not $section) {
+        $problems += 'infra/DEPLOYMENT.md has no section on live messages'
+    } else {
+        if ($section -notmatch '(?i)\b(one|1|single)\b[^.]{0,60}\breplica') { $problems += 'the live-message section of infra/DEPLOYMENT.md does not say the API runs one replica' }
+        if ($section -cnotmatch '\bRedis\b') { $problems += 'the live-message section of infra/DEPLOYMENT.md does not name Redis as the later addition' }
+        if ($section -notmatch '(?i)\bbackplane\b') { $problems += 'the live-message section of infra/DEPLOYMENT.md does not say a second API replica needs a backplane' }
+    }
+
+    if ($SkipCompile) { return $problems }
+
+    # 4. The compiled template: the parameter's default and pin, and each app's ceiling.
+    $json = @(& az bicep build --file (Join-Path $AppRoot 'infra/main.bicep') --stdout 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $json) {
+        $problems += "az bicep build produced no template for infra/main.bicep (exit code $LASTEXITCODE)"
+        return $problems
+    }
+    $arm = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+    $parameters = $arm['parameters']
+    $api = if ($parameters -and $parameters.ContainsKey($apiReplicaParameter)) { $parameters[$apiReplicaParameter] } else { $null }
+    if ($null -eq $api) {
+        $problems += "the compiled template declares no parameter $apiReplicaParameter"
+    } else {
+        if ("$($api['defaultValue'])" -ne '1') { $problems += "the compiled $apiReplicaParameter defaults to '$($api['defaultValue'])', expected 1" }
+        if ("$($api['maxValue'])" -ne '1') { $problems += "the compiled $apiReplicaParameter has maxValue '$($api['maxValue'])', expected 1" }
+    }
+    $shared = if ($parameters -and $parameters.ContainsKey($sharedReplicaParameter)) { $parameters[$sharedReplicaParameter] } else { $null }
+    if ($null -eq $shared) {
+        $problems += "the compiled template no longer declares $sharedReplicaParameter"
+    } elseif ("$($shared['maxValue'])" -eq '1') {
+        $problems += "the shared $sharedReplicaParameter is pinned to 1, which the option asks of the API app alone"
+    }
+
+    $resources = if ($arm['resources'] -is [System.Collections.IDictionary]) { @($arm['resources'].Values) } else { @($arm['resources']) }
+    foreach ($app in @(
+            @{ Image = 'apiImage'; Ceiling = $apiReplicaParameter; What = 'the API app' }
+            @{ Image = 'uiImage'; Ceiling = $sharedReplicaParameter; What = 'the UI app' }
+        )) {
+        $found = @($resources | Where-Object {
+                $_['type'] -eq 'Microsoft.App/containerApps' -and $_['properties'] -and $_['properties']['template'] -and
+                (Expand-ArmText -Arm $arm -Value $_['properties']['template']['containers']).Contains("parameters('$($app.Image)')")
+            })
+        if ($found.Count -ne 1) {
+            $problems += "found $($found.Count) container app(s) running parameters('$($app.Image)'), expected 1"
+            continue
+        }
+        $scale = $found[0]['properties']['template']['scale']
+        $ceiling = if ($scale) { "$($scale['maxReplicas'])" } else { '' }
+        if ($ceiling -ne "[parameters('$($app.Ceiling)')]") {
+            $problems += "$($app.What) scales to '$ceiling', expected [parameters('$($app.Ceiling)')]"
+        }
+    }
+
+    $problems
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -2037,6 +2494,104 @@ Invoke-Step '--broker beside --no-tenancy (generation only)' {
     }
 }
 
+# L1 and L2 on the shapes no case takes: --notifications is a switch on mmca-app alone, off unless given,
+# and beside --no-aspire alone or --database postgresql it is ignored with the printed note and leaves
+# nothing of itself behind, nor of the sign-in it implies. Generation only; Nordic.Books proves the third
+# ignored shape through a full run.
+Invoke-Step '--notifications is an option, ignored with its note where it does not apply (generation only)' {
+    $problems = @(Get-NotificationsOptionProblems)
+    if ($problems) { throw "mmca-app --notifications:`n  $($problems -join "`n  ")" }
+    Write-Host "  --notifications is a switch on mmca-app, off unless given, and no other template declares it"
+
+    $probeApp = 'Acme.Bell'
+    foreach ($probe in @(
+            @{ Label = '--no-aspire'; Flags = @('--no-aspire') }
+            @{ Label = '--database postgresql'; Flags = @('--database', 'postgresql') }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --notifications --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) --notifications failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $problems = @()
+        if (($lines -join "`n") -notmatch $notificationsNotePattern) { $problems += 'the notifications option was ignored without the printed note' }
+        $problems += @(Get-NotificationsAbsenceProblems -AppRoot $probeRoot -AppName $probeApp)
+        $problems += @(Get-NotificationsExampleProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets' -Aggregate 'Widget' -Expected $false)
+        $problems += @(Get-SignInAbsenceProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets')
+        if (Test-Path (Join-Path $probeRoot 'infra/main.bicep')) { $problems += @(Get-NotificationsRecipeAbsenceProblems -AppRoot $probeRoot) }
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label) --notifications:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): ignored with the note, nothing of live messages or sign-in generated"
+    }
+}
+
+# L2 to L5 on the shapes no case takes, generation only. With the option and without --sign-in each time,
+# so every probe proves the implication too: beside --no-tenancy (the worked example, the tenant guards
+# gone, nothing naming tenancy; the integration canary builds and tests this shape), beside --no-status
+# and beside --no-owner (wiring without the worked example). And --sign-in WITHOUT the option, the shape
+# whose layout and sign-out test sit next to the listener: none of the option. Harbor.Freight and
+# Lumen.Desk build and test the option.
+Invoke-Step '--notifications on the shapes no case takes (generation only)' {
+    $probeApp = 'Solo.Bell'
+    foreach ($probe in @(
+            @{ Label = '--notifications --no-tenancy'; Flags = @('--notifications', '--no-tenancy'); Notifications = $true; Tenancy = $false; Example = $true }
+            @{ Label = '--notifications --no-status'; Flags = @('--notifications', '--no-status'); Notifications = $true; Tenancy = $true; Example = $false }
+            @{ Label = '--notifications --no-owner'; Flags = @('--notifications', '--no-owner'); Notifications = $true; Tenancy = $true; Example = $false }
+            @{ Label = '--sign-in without --notifications'; Flags = @('--sign-in'); Notifications = $false; Tenancy = $true; Example = $false }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $problems = @()
+        if (($lines -join "`n") -match $notificationsNotePattern) { $problems += 'the ignored-notifications note printed on a shape the option applies to' }
+        if ($probe.Notifications) {
+            # The implication: the sign-in module and both hosts' sign-in wiring, with no --sign-in passed.
+            # Without tenancy the Identity migration is not shipped, so that probe checks the module only.
+            if ($probe.Tenancy) {
+                $problems += @(Get-SignInPresenceProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets')
+            } elseif (-not (Test-Path (Join-Path $probeRoot 'Source/Modules/Identity'))) {
+                $problems += 'the notifications option did not bring sign-in with it: no Source/Modules/Identity'
+            }
+            $problems += @(Get-NotificationsPresenceProblems -AppRoot $probeRoot -AppName $probeApp -Tenancy $probe.Tenancy)
+            $problems += @(Get-NotificationsRecipeProblems -AppRoot $probeRoot -SkipCompile:$SkipBicep)
+        } else {
+            $problems += @(Get-NotificationsAbsenceProblems -AppRoot $probeRoot -AppName $probeApp)
+            $problems += @(Get-NotificationsRecipeAbsenceProblems -AppRoot $probeRoot)
+        }
+        $problems += @(Get-NotificationsExampleProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets' -Aggregate 'Widget' -Expected $probe.Example)
+        if (-not $probe.Tenancy) { $problems += @(Get-TenancyAbsenceProblems -AppRoot $probeRoot) }
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label):`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): $(if ($probe.Notifications) { "sign-in by implication, the wiring, the recipe's own API ceiling$(if ($probe.Example) { ', the worked example' } else { ', no worked example' })$(if (-not $probe.Tenancy) { ', nothing naming tenancy' })" } else { 'nothing of live messages' })"
+    }
+}
+
 foreach ($case in $cases) {
     $appName = $case.Name
 
@@ -2059,11 +2614,17 @@ foreach ($case in $cases) {
     if ($case.IntegrationTests) { $optionFlags += '--integration-tests' }
     if ($case.SignIn) { $optionFlags += '--sign-in' }
     if ($case.Broker) { $optionFlags += '--broker' }
+    if ($case.Notifications) { $optionFlags += '--notifications' }
     $includesIntegration = $case.IntegrationTests -and -not $case.Database
-    # Sign-in applies to the SQL Server shape with the orchestration project, and to nothing else.
-    $includesSignIn = $case.SignIn -and -not $case.Database -and -not $case.NoAspire
+    # Sign-in applies to the SQL Server shape with the orchestration project, and to nothing else. The
+    # notifications option implies it there (the hub admits only a signed-in person).
+    $includesSignIn = ($case.SignIn -or $case.Notifications) -and -not $case.Database -and -not $case.NoAspire
     # So does the broker: the Service Bus emulator keeps its state in the AppHost's SQL Server.
     $includesBroker = $case.Broker -and -not $case.Database -and -not $case.NoAspire
+    # And live messages, which ride on the sign-in they imply.
+    $includesNotifications = $case.Notifications -and -not $case.Database -and -not $case.NoAspire
+    # The worked example needs a status to change and an owner to tell.
+    $includesNotificationsExample = $includesNotifications -and -not $case.NoStatus -and -not $case.NoOwner
     $shape = if ($shapeFlags -or $optionFlags) { ($shapeFlags + $optionFlags) -join ' ' } else { 'default shape' }
 
     # Generate straight into WorkPath: preferNameDirectory already creates the <AppName> folder, so
@@ -2272,6 +2833,25 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
                 Write-Host "  one Standard namespace with local authentication off, the Data Owner grant, the API app's four settings, no key, and the guide's section$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' })"
             } else {
                 Write-Host "  none of the broker's names in the $($deployRecipeFiles.Count) recipe files"
+            }
+        }
+
+        # L5: the recipe of an app with live messages caps the API app at one replica on a parameter of
+        # its own and says why in the guide; the recipe of any other app names none of it and keeps one
+        # shared ceiling.
+        Invoke-Step "Notifications deploy recipe of $appName ($(if ($includesNotifications) { 'with live messages' } else { 'without live messages' }))" {
+            $problems = if ($includesNotifications) {
+                @(Get-NotificationsRecipeProblems -AppRoot $appRoot -SkipCompile:$SkipBicep)
+            } else {
+                @(Get-NotificationsRecipeAbsenceProblems -AppRoot $appRoot)
+            }
+            if ($problems) {
+                throw "The deploy recipe of $appName does not match its notifications option ($($problems.Count) problem(s)):`n  $($problems -join "`n  ")"
+            }
+            if ($includesNotifications) {
+                Write-Host "  the API app on $apiReplicaParameter (1, pinned), the UI app on the shared $sharedReplicaParameter, and the guide's section naming Redis$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' })"
+            } else {
+                Write-Host "  none of the option's names in the $($deployRecipeFiles.Count) recipe files, both apps on the shared $sharedReplicaParameter"
             }
         }
     }
@@ -2493,6 +3073,33 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
+    # L2 to L4: the notifications option, both ways round, before any module is added. The case that gets
+    # it holds the wiring and, with a status and an owner, the worked example; every other case holds none
+    # of it, and a case that asked for it on a shape it does not apply to gets the note.
+    Invoke-Step "Notifications $appName ($(if ($includesNotificationsExample) { 'with live messages and the worked example' } elseif ($includesNotifications) { 'with live messages, no worked example' } elseif ($case.Notifications) { 'asked for, ignored on this shape' } else { 'without live messages' }))" {
+        $problems = @()
+        $noteShown = $generateOutput -match $notificationsNotePattern
+        $ignored = $case.Notifications -and -not $includesNotifications
+        if ($ignored -and -not $noteShown) { $problems += 'the notifications option was ignored without the printed note' }
+        if ($noteShown -and -not $ignored) { $problems += 'the ignored-notifications note printed for a case it does not apply to' }
+
+        if ($includesNotifications) {
+            $problems += @(Get-NotificationsPresenceProblems -AppRoot $appRoot -AppName $appName -Tenancy (-not $case.NoTenancy))
+        } else {
+            $problems += @(Get-NotificationsAbsenceProblems -AppRoot $appRoot -AppName $appName)
+        }
+        $problems += @(Get-NotificationsExampleProblems -AppRoot $appRoot -AppName $appName -Module $case.Module -Aggregate $case.Aggregate -Expected $includesNotificationsExample)
+
+        if ($problems) {
+            throw "Notifications check failed for ${appName}:`n  $($problems -join "`n  ")"
+        }
+        if ($includesNotifications) {
+            Write-Host "  the hub served and mapped in order, the setting on, the listener for a signed-in person only, the wiring tests$(if ($includesNotificationsExample) { ", and the worked example for $($case.Aggregate)" } else { ', no worked example, and AGENTS.md says how to send one' })"
+        } else {
+            Write-Host "  no Notification path, none of the $($notificationsOnlyNames.Count) names, no address resolution, $($case.Aggregate)Changed as it was$(if ($ignored) { ', and the note' })"
+        }
+    }
+
     # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
     # BEFORE the case's own build, so its one build and test run covers them too. The script is told
     # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
@@ -2560,6 +3167,18 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
+    # L4 on a later module: mmca-module and build/add-module.ps1 gain nothing from the option, so the
+    # module added above (in an app with live messages) holds no worked example and its event is as it was.
+    if ($includesNotifications) {
+        Invoke-Step "Later module $signedModule holds no worked example in $appName" {
+            $problems = @(Get-NotificationsExampleProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Aggregate $signedAggregate -Expected $false)
+            if ($problems) {
+                throw "The module added to $appName through build/add-module.ps1 carries the notifications option:`n  $($problems -join "`n  ")"
+            }
+            Write-Host "  $signedModule sends no live message and ${signedAggregate}Changed carries the state and the id only"
+        }
+    }
+
     Invoke-Step "Framework pin $appName" {
         $pins = @(Get-MmcaPins (Join-Path $appRoot 'Directory.Packages.props'))
         $wrong = @($pins | Where-Object { $_ -ne $seedVersion } | Sort-Object -Unique)
@@ -2611,6 +3230,16 @@ identical to the shape sweep above. This is the check that tells them apart.
             Invoke-Step "Broker consumer coverage of $appName (its own fitness test, with the later module)" {
                 $architectureTests = Join-Path $appRoot "Tests/Architecture/$appName.Architecture.Tests/$appName.Architecture.Tests.csproj"
                 dotnet test --project $architectureTests -c Release --no-build -- --filter-class '*.BrokerConsumerCoverageTests' --minimum-expected-tests 1
+            }
+        }
+
+        # L3: the address resolution is proved by the seed's own HubAddressTests, so in an app with live
+        # messages they run again on their own with a floor: a solution run passes just as happily when
+        # the class was never discovered.
+        if ($includesNotifications) {
+            Invoke-Step "Hub address of $appName (its own HubAddressTests)" {
+                $uiTests = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/$appName.UI.Web.Tests.csproj"
+                dotnet test --project $uiTests -c Release --no-build -- --filter-class '*.HubAddressTests' --minimum-expected-tests 1
             }
         }
     }
