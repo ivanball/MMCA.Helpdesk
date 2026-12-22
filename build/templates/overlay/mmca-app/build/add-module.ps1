@@ -46,9 +46,11 @@ outcome of a silent skip:
  11. the deploy recipe, when the solution has one: the module joins infra/main.bicepparam
  12. the module's first migration (skip with -SkipMigration)
 
-Every step also detects work it already did and skips it with a note, so a run that died at step 7
-can be fixed and rerun. Starting over with a name that is already under Source/Modules is refused
-at step 0 rather than half applied.
+Every step from 2 on detects work it already did and skips it with a note. Step 1 does not: it
+generates, and generating over a module that is already under Source/Modules is refused at step 0
+rather than half applied. So a run that died part-way (step 12 is the usual one: no dotnet-ef, or a
+model the first migration cannot build yet) is finished with -Resume, which keeps the module as it
+is on disk and runs steps 2 to 12 again.
 
 .PARAMETER Name
 The module, plural PascalCase (Orders, Billing, Reservations). Names the folder, the eight
@@ -136,7 +138,9 @@ param(
     [ValidateSet('sqlserver', 'sqlite', 'postgresql')]
     [string] $Database,
 
-    [switch] $SkipMigration
+    [switch] $SkipMigration,
+
+    [switch] $Resume
 )
 
 $ErrorActionPreference = 'Stop'
@@ -579,17 +583,27 @@ package the rest of the solution does not use, so it will not build here.
 
 $migrationsProject = "Source/Hosting/$app.Migrations.$engineName.$Name"
 
-if ($existingModules -contains $Name) {
+if ($Resume -and $existingModules -notcontains $Name) {
+    throw @"
+There is no Source/Modules/$Name, so there is nothing to resume. Nothing was written.
+-Resume finishes a module an earlier run generated; it never generates one. Check the name, or run
+without -Resume to add $Name as a new module.
+"@
+}
+
+if (-not $Resume -and $existingModules -contains $Name) {
     throw @"
 Source/Modules/$Name already exists. Nothing was written.
 Generating over files you may have edited is not a decision this script gets to make for you.
 
-Pick another name, or, to start this module over, delete these three trees and rerun:
+To finish a run that stopped part-way, rerun the same command with -Resume: it keeps the module as
+it is on disk, skips the generation, and runs every later step again. Each of those detects its own
+work and skips it, so the rerun picks up exactly where the earlier one stopped.
+
+Otherwise pick another name, or, to start this module over, delete these three trees and rerun:
     Source/Modules/$Name
     Tests/Modules/$Name
     $migrationsProject
-The wire-up edits themselves need no undoing: every step below detects its own work and skips it,
-so a rerun after a failure part way through picks up exactly where it stopped.
 "@
 }
 
@@ -619,7 +633,7 @@ Write-Host "  solution      $($solution.Name)"
 Write-Host "  app namespace $app (short name $appShort)"
 Write-Host "  engine        $engineChoice $(if ($Database) { '(you passed -Database)' } else { "(read from $webHostName/appsettings.json)" })"
 Write-Host "  existing      $($existingModules -join ', ')"
-Write-Host "  adding        $Name (aggregate $Aggregate)"
+Write-Host "  $(if ($Resume) { 'resuming     ' } else { 'adding       ' }) $Name (aggregate $Aggregate)"
 Write-Host "  languages     $(if ($englishOnly) { 'English only (no Spanish resource under Source/)' } else { 'English and Spanish' })"
 Write-Host "  web host      $webHostName"
 Write-Host "  app host      $(if ($appHostDir) { [IO.Path]::GetFileName($appHostDir) } else { 'none (this solution has no orchestration project)' })"
@@ -629,7 +643,8 @@ Write-Host "  arch map      $([IO.Path]::GetFileName($archMap))"
 # ---- 1. generate --------------------------------------------------------------------------------
 Write-Step "Generate module $Name"
 
-$templateList = & dotnet new list mmca-module 2>&1 | Out-String
+# Nothing is generated under -Resume, so the pack is not needed for it.
+$templateList = if ($Resume) { 'mmca-module' } else { & dotnet new list mmca-module 2>&1 | Out-String }
 if ($templateList -notmatch 'mmca-module') {
     throw @"
 The mmca-module template is not installed, so there is nothing to generate. Install the pack:
@@ -651,15 +666,21 @@ if ($NoOwner) { $templateArgs += '--no-owner' }
 if ($NoDescription) { $templateArgs += '--no-description' }
 if ($englishOnly) { $templateArgs += '--no-spanish' }
 
-Write-Host "  dotnet new mmca-module $($templateArgs -join ' ')"
-Write-Host "  (the template prints the wire-up steps it cannot perform; this script performs them, so that list is FYI)" -ForegroundColor DarkGray
-Invoke-Native 'dotnet new mmca-module' { dotnet new mmca-module @templateArgs }
-
 $moduleRoot = Join-Path $modulesRoot $Name
-if (-not (Test-Path $moduleRoot)) {
-    throw "dotnet new mmca-module reported success but produced no Source/Modules/$Name. Nothing was wired."
+if ($Resume) {
+    # The module on disk is the adopter's by now: nothing under it is generated again, and the shape
+    # flags of this run are not applied to it. Every step below reads what is there.
+    Write-Skipped "Source/Modules/$Name is kept as it is on disk (-Resume)"
+} else {
+    Write-Host "  dotnet new mmca-module $($templateArgs -join ' ')"
+    Write-Host "  (the template prints the wire-up steps it cannot perform; this script performs them, so that list is FYI)" -ForegroundColor DarkGray
+    Invoke-Native 'dotnet new mmca-module' { dotnet new mmca-module @templateArgs }
+
+    if (-not (Test-Path $moduleRoot)) {
+        throw "dotnet new mmca-module reported success but produced no Source/Modules/$Name. Nothing was wired."
+    }
+    Write-Applied "generated Source/Modules/$Name, Tests/Modules/$Name and $migrationsProject"
 }
-Write-Applied "generated Source/Modules/$Name, Tests/Modules/$Name and $migrationsProject"
 
 # ---- 2. solution --------------------------------------------------------------------------------
 Write-Step 'Add the projects to the solution'
@@ -1029,10 +1050,13 @@ if ($null -eq $dataSources) {
     Write-Applied "appsettings.json adds a DataSources entry for $Name"
 }
 
-# IEventBus writes handler-published integration events to ONE configured outbox source per host. It
+# A publish that names its owner (PublishForAsync<TOwner>, which is what the generated create handler
+# calls) writes its outbox row to the owner's own database, so this pin does not route it. The pin
+# is for the owner-less PublishAsync, which writes to ONE configured source per host. That source
 # defaults to Default, which is whichever database the top-level connection string names. The
 # AppHost pins that to the first module, but appsettings, a deployment or a hand edit can name
-# another, so leaving it implicit means the outbox silently moves with it.
+# another, so leaving it implicit means those rows silently move with it. (Rows are written only
+# while the outbox is on: it is off on the in-process bus unless MessageBus:EnableOutbox says so.)
 if ($null -ne (Get-JsonObjectRange -Document $settings -Key 'Outbox' -Optional)) {
     Write-Skipped 'appsettings.json already pins the outbox source'
 } else {
@@ -1112,6 +1136,11 @@ $existingMigrations = @(Get-ChildItem -Path (Join-Path $root "$migrationsProject
 if ($existingMigrations.Count -gt 0) {
     Write-Skipped "$migrationsProject already has $($existingMigrations.Count) migration file(s)"
 } elseif ($SkipMigration) {
+    # The command printed below runs as printed only against a restored project: dotnet ef does not
+    # restore, and without an assets file it fails with NETSDK1004. The migrations project alone,
+    # which restores the module projects it references and nothing else.
+    Write-Host "  restoring $migrationsProject (so the command below runs as printed)"
+    Invoke-Native 'dotnet restore' { dotnet restore (Join-Path $root $migrationsProject) | Out-Null }
     Write-Host "  -SkipMigration: create it yourself with" -ForegroundColor Yellow
     Write-Host "    $migrationCommand"
     if ($engineChoice -eq 'sqlite') { Write-Warning $sqliteMigrationIsRequired }
@@ -1121,7 +1150,9 @@ if ($existingMigrations.Count -gt 0) {
     # fail a run whose other ten steps landed: print the command and let the adopter install it.
     & dotnet ef --version 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "The dotnet-ef tool is not installed, so the first migration was not created. Install it and run the command below:"
+        # Restored for the same reason as under -SkipMigration: the command is run later, as printed.
+        Invoke-Native 'dotnet restore' { dotnet restore (Join-Path $root $migrationsProject) | Out-Null }
+        Write-Warning "The dotnet-ef tool is not installed, so the first migration was not created. Install it and run the command below (or rerun this script with -Resume):"
         Write-Host "    dotnet tool install --global dotnet-ef"
         Write-Host "    $migrationCommand"
         if ($engineChoice -eq 'sqlite') { Write-Warning $sqliteMigrationIsRequired }

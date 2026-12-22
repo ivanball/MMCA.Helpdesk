@@ -36,6 +36,13 @@ public sealed class CreateTicketHandler(
     /// way the bus defers the dispatch (in-process today, the broker processor's wake once Tickets is
     /// extracted, with no handler code change) until that transaction commits. Consumers see the event
     /// only for a ticket that committed, and a rollback drops both the ticket and the event.
+    /// <para>
+    /// <c>PublishForAsync</c> names the entity the event belongs with, so the outbox row is written to
+    /// the database that entity lives in. With one module that is the only database there is; once a
+    /// second module has its own, an owner-less <c>PublishAsync</c> would write to the one source the
+    /// host configures (<c>Outbox:DatabaseName</c>), a second commit beside the entity's.
+    /// <c>OwnerRoutedMessagingTests</c> holds every module publish to this form.
+    /// </para>
     /// </summary>
     /// <param name="entity">The persisted ticket.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -44,7 +51,7 @@ public sealed class CreateTicketHandler(
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        return eventBus.PublishAsync(
+        return eventBus.PublishForAsync<Ticket>(
             new TicketOpenedIntegrationEvent(entity.Id, entity.RequesterUserId),
             cancellationToken);
     }
