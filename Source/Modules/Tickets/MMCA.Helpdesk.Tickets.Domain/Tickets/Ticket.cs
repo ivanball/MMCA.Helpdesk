@@ -200,10 +200,12 @@ public sealed class Ticket : AuditableAggregateRootEntity<TicketIdentifierType>,
         }
 
         Status = newStatus;
+        // template:begin notificationsExampleSwap
         // The one change that carries the status, the requester and the title, so a handler can tell
         // the requester from the event alone (NotifyRequesterOfStatusChangeHandler).
         AddDomainEvent(new TicketChanged(DomainEntityState.Updated, Id, newStatus.Name, RequesterUserId, Title));
 
+        // template:end notificationsExampleSwap
         return Result.Success();
     }
 

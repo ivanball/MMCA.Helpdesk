@@ -9,7 +9,10 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.DomainEventHandlers;
 /// The worked example of a live message: when the status of a ticket changes, its requester is sent
 /// one on-screen message naming the ticket and its new status, through the framework's
 /// <see cref="IPushNotificationSender"/> (the SignalR sender when the host calls
-/// <c>AddPushNotifications</c>, which addresses the user within the tenant of the scope this runs in).
+/// <c>AddPushNotifications</c>).
+/// template:begin tenancy
+/// That sender addresses the user within the tenant of the scope this runs in.
+/// template:end tenancy
 /// Every other <see cref="TicketChanged"/> carries no new status and sends nothing. The event carries
 /// everything the message needs, so nothing is read back from a repository.
 /// <para>

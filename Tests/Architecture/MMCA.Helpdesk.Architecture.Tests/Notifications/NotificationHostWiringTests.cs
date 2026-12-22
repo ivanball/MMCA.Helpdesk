@@ -1,3 +1,4 @@
+// template:begin notificationsBrokerSwap
 using System.Text.RegularExpressions;
 using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
 using MMCA.Common.Infrastructure.Notifications.Push;
@@ -9,30 +10,41 @@ namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
 /// The API host sends live messages for real and serves the framework's notification hub. Read twice,
 /// as the broker wiring is: from the host's real composition run up to the build
 /// (<see cref="BrokerHostComposition"/>), where the <see cref="IPushNotificationSender"/> the container
+/// template:end notificationsBrokerSwap
 /// resolves must be the framework's SignalR sender rather than the null one <c>AddInfrastructure</c>
 /// registers; and from <c>Program.cs</c> with its code notes removed, for the order of the calls.
 /// <c>AddPushNotifications</c> follows <c>AddInfrastructure</c>, so its sender is the last registration
 /// and wins; <c>MapNotificationHub</c> follows <c>UseCommonMiddlewarePipeline</c>, so a hub connection
+/// template:begin tenancySwap
 /// passes authentication and the tenant gate first, and comes before the host runs.
+/// template:end tenancySwap
 /// </summary>
 public sealed partial class NotificationHostWiringTests
 {
     private static readonly string ProgramFile = Path.Combine(
+        // template:begin notificationsBrokerSwap
         ArchitectureMapBase.FindRepoRoot("MMCA.Helpdesk.slnx"), "Source", "Hosts", BrokerHostComposition.HostAssemblyName, "Program.cs");
 
+    // template:end notificationsBrokerSwap
     [Fact]
     public void ApiHost_ResolvesTheFrameworksRealSender_NotTheNullOne()
     {
+        // template:begin notificationsBrokerSwap
         var (services, failure) = BrokerHostComposition.Compose(new Dictionary<string, string?>(StringComparer.Ordinal));
 
+        // template:end notificationsBrokerSwap
         failure.Should().BeNull("the host composes with its own settings, but it threw: {0}", failure?.Message);
         services.Should().NotBeNull("the composition must reach the host build");
 
+        // template:begin notificationsBrokerSwap
         var sender = BrokerHostComposition.Resolved(services!, typeof(IPushNotificationSender));
+        // template:end notificationsBrokerSwap
         sender.Should().NotBeNull("AddInfrastructure registers a sender, so there is always one");
         sender!.ImplementationType.Should().NotBe(
             typeof(NullPushNotificationSender),
+            // template:begin notificationsExampleSwap
             "the null sender drops every message, so the requester of a ticket would never be told");
+        // template:end notificationsExampleSwap
         sender.ImplementationType.Should().Be(
             typeof(SignalRPushNotificationSender),
             "AddPushNotifications replaces the null sender with the framework's SignalR sender, which reaches the hub");
@@ -65,7 +77,9 @@ public sealed partial class NotificationHostWiringTests
         run.Success.Should().BeTrue("the host runs through RunAsync");
         hub.Index.Should().BeGreaterThan(
             pipeline.Index,
+            // template:begin tenancySwap
             "the hub is an endpoint: mapped after the pipeline, a connection passes authentication and the tenant gate first");
+        // template:end tenancySwap
         hub.Index.Should().BeLessThan(run.Index, "an endpoint mapped after the host runs is never served");
     }
 

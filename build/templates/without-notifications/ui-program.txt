@@ -1,0 +1,2 @@
+// is gated on is always the address this client calls. The gate runs ahead of service discovery, so
+// it matches the unresolved "https+http://web", not the endpoint discovery resolves it to.

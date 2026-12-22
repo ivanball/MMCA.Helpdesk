@@ -73,6 +73,14 @@ param containerCpu string = '0.25'
 param containerMemory string = '0.5Gi'
 @minValue(1)
 param maxReplicas int = 2
+// template:begin notifications
+// The API app's own ceiling, pinned to one replica: live messages are delivered by in-process SignalR,
+// so a person connected to one replica never receives a message another replica sends. A second API
+// replica needs a backplane (Redis), a later addition; DEPLOYMENT.md, "Live messages".
+@minValue(1)
+@maxValue(1)
+param apiMaxReplicas int = 1
+// template:end notifications
 
 // Monthly budget in the billing currency; 0 creates none. The start date is the first of a month
 // and is fixed at creation: Azure refuses to move it on an existing budget.
@@ -737,7 +745,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
       ]
       // One replica at least, so the migration at startup has a single applier on a cold start
       // (EF serializes concurrent appliers in any case).
-      scale: { minReplicas: 1, maxReplicas: maxReplicas }
+      // template:begin notificationsSwap
+      scale: { minReplicas: 1, maxReplicas: apiMaxReplicas }
+      // template:end notificationsSwap
     }
   }
   dependsOn: [

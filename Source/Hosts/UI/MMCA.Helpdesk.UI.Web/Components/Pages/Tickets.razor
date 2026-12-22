@@ -256,7 +256,9 @@
         try
         {
             @* template:begin signInSwap *@
+            @* template:begin owner *@
             // The requester is the person who is signed in.
+            @* template:end owner *@
             var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: await SignedInAccount.IdAsync(AuthenticationState));
             @* template:end signInSwap *@
             if (result.IsSuccess)

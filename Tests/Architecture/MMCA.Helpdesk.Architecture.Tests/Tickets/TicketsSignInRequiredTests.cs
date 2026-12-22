@@ -18,8 +18,10 @@ public sealed class TicketsSignInRequiredTests
     [Fact]
     public void TicketsController_RequiresASignedInCaller() =>
         typeof(TicketsController).IsDefined(typeof(AuthorizeAttribute), inherit: false)
+            // template:begin owner
             .Should().BeTrue("the ticket endpoints name the signed-in requester, so a visitor cannot reach them");
 
+    // template:end owner
     [Fact]
     public void TicketsController_OpensNoAction() =>
         AnonymousActions(typeof(TicketsController)).Should().BeEmpty();

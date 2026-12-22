@@ -1,0 +1,6 @@
+/// </summary>
+/// <param name="State">The lifecycle state change (Added, Updated, or Deleted).</param>
+/// <param name="TicketId">The affected ticket's identifier.</param>
+public sealed record class TicketChanged(
+    DomainEntityState State,
+    TicketIdentifierType TicketId)

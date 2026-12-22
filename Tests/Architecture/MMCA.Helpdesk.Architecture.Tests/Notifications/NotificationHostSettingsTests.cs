@@ -1,15 +1,18 @@
 using Microsoft.Extensions.Configuration;
+// template:begin tenancy
 using MMCA.Common.Application.Auth.Sessions;
 using MMCA.Common.Infrastructure.Notifications.Push;
 using MMCA.Common.Infrastructure.Persistence.Tenancy;
 using MMCA.Helpdesk.Identity.Application.Users.Authentication;
 
+// template:end tenancy
 namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
 
 /// <summary>
 /// The API host's live-message settings, read from its own <c>appsettings.json</c> under
 /// <c>Source/Hosts</c>, so no host starts. <c>PushNotifications:Enabled</c> is on in the base file:
 /// <c>MapNotificationHub</c> maps nothing while it is off, and every environment inherits it.
+/// template:begin tenancy
 /// <para>
 /// The hub stays BEHIND the tenant gate here. An app on the same framework excludes the hub path from
 /// tenant resolution because, on the framework it was built on, a signed-in person's token carried no
@@ -19,6 +22,7 @@ namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
 /// tenant resolution, so a hub connection resolves its tenant from that claim like any other call.
 /// Excluding the path would only let a connection with no tenant through.
 /// </para>
+/// template:end tenancy
 /// </summary>
 public sealed class NotificationHostSettingsTests
 {
@@ -28,8 +32,11 @@ public sealed class NotificationHostSettingsTests
     [Fact]
     public void ApiHost_SwitchesPushNotificationsOn_InItsBaseSettings() =>
         ApiHostBaseSettings().GetValue<bool>("PushNotifications:Enabled").Should().BeTrue(
+            // template:begin notificationsExampleSwap
             "MapNotificationHub maps the hub, and the requester of a ticket can be told live, only while PushNotifications:Enabled is on");
 
+    // template:end notificationsExampleSwap
+    // template:begin tenancy
     [Fact]
     public void ApiHost_KeepsTheHubPath_BehindTheTenantGate()
     {
@@ -60,6 +67,7 @@ public sealed class NotificationHostSettingsTests
                 typeof(IAuthSessionIssuer),
                 "the session issuer's token service stamps the tenant claim the hub's tenant is resolved from; a token minted elsewhere would leave a hub connection with no tenant");
 
+    // template:end tenancy
     private static IConfiguration ApiHostBaseSettings()
     {
         var file = Path.Combine(ApiHostDirectory, "appsettings.json");

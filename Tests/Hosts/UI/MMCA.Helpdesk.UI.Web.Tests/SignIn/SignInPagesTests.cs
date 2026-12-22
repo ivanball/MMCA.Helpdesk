@@ -49,8 +49,10 @@ public sealed class SignInPagesTests(HelpdeskUiHostApplicationFactory factory)
     public void EveryOtherPage_RequiresASignedInPerson()
     {
         var pages = RoutablePages().Where(type => !Routes(type).Intersect(OpenRoutes, StringComparer.OrdinalIgnoreCase).Any()).ToList();
+        // template:begin status
         pages.Should().HaveCountGreaterThanOrEqualTo(5, "the scan must read the host's own pages (list, detail, edit, history, status change)");
 
+        // template:end status
         pages.Where(type => IsOpen(type) || !type.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any())
             .Select(type => type.FullName)
             // template:begin tenancySwap

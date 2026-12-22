@@ -130,6 +130,23 @@ through the whole sequence.
   instead, and `build/add-module.ps1` adds the line for a module it adds. A new handler for a new
   event in an existing module needs the line by hand.
 <!-- template:end broker -->
+<!-- template:begin notifications -->
+- **A live message is sent from a domain event handler.** Inject the framework's
+  `IPushNotificationSender` into a handler of the domain event that says what changed (derive it
+  from `SafeDomainEventHandler<TEvent>` in the module's Application project, where the module scan
+  finds it) and call `SendToUserAsync(userId, title, body, cancellationToken: ...)`. The handler runs
+  after the save, so a failed send is logged and propagates while the change itself stays saved. Put
+  what the message needs on the event (the user to tell, the name to show) rather than reading the
+  aggregate back. The UI host shows each message as a toast to a signed-in person only, through
+  `NotificationListener` in `MainLayout.razor`. When the sample module was generated with a status
+  and an owner, its Application project holds the worked example under `<Module>/DomainEventHandlers/`,
+  with its tests under `Tests/Modules/<Module>/<App>.<Module>.Application.Tests/Notifications/`.
+- **The deployed API runs one replica while live messages are on.** Delivery is in-process SignalR,
+  so the recipe pins the API app's own ceiling, `apiMaxReplicas`, to 1 (`@maxValue(1)` in
+  `infra/main.bicep`); a second API replica needs a backplane such as Redis first. Locally the UI
+  host connects to the API at the endpoint the AppHost injects (`Hosting/ApiAddress.cs`), because a
+  WebSocket client accepts no service-discovery name.
+<!-- template:end notifications -->
 - **Code outside the command pipeline evicts cached reads through `IEntityCacheInvalidator`**
   (`InvalidateAsync<Aggregate>()`): an integration event consumer, a scheduled job, a background
 <!-- template:begin tenancy -->

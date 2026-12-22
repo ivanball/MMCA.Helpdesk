@@ -1,0 +1,2 @@
+            "MapNotificationHub maps the hub, and a signed-in person can be told live, only while PushNotifications:Enabled is on");
+

@@ -3,7 +3,9 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
+// template:begin notifications
 using MMCA.Common.UI.Notifications;
+// template:end notifications
 using MMCA.Common.UI.Services.Auditing;
 // template:begin signIn
 using MMCA.Common.UI.Services.Auth;
@@ -89,6 +91,13 @@ builder.Services.AddScoped<ICultureApplier, EndpointCultureApplier>();
 // the service-discovery handler (from AddServiceDefaults) resolves the "web" API resource at runtime.
 var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
     ?? throw new InvalidOperationException("Api:BaseAddress is not configured.");
+// template:begin notifications
+// Live messages: the hub client opens its own WebSocket on the API address, which refuses the
+// discovery name, so where the orchestrator injected the API's concrete endpoint (services:web:https:0,
+// else services:web:http:0) that endpoint is the address from here on, for every use below
+// (Hosting/ApiAddress.cs). Otherwise the configured address stands.
+apiBaseAddress = ApiAddress.Resolve(builder.Configuration, apiBaseAddress);
+// template:end notifications
 // Per-visitor anonymous metering at the API (MMCA.Common 1.344.0). The API counts anonymous requests
 // per client address (RateLimiting:AnonymousPermitLimit), and every call this client makes leaves
 // from this host's one address, so without the two pieces below every visitor shares one window:
@@ -102,8 +111,12 @@ var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
 //       and the API counts this host as one client, exactly as before.
 // The framework reads the API origin from Api:ApiEndpoint, while this host names its address
 // Api:BaseAddress. The value is copied across rather than configured twice, so the origin the secret
-// is gated on is always the address this client calls. The gate runs ahead of service discovery, so
-// it matches the unresolved "https+http://web", not the endpoint discovery resolves it to.
+// template:begin notificationsSwap
+// is gated on is always the address this client calls. Where the orchestrator injected the API's
+// endpoint, that endpoint is the address, so the gate matches it; otherwise the gate runs ahead of
+// service discovery and matches the unresolved "https+http://web", not the endpoint discovery
+// resolves it to.
+// template:end notificationsSwap
 builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>("Api:ApiEndpoint", apiBaseAddress)]);
 builder.Services.AddTrustedCallerHeader(builder.Configuration);
 
@@ -113,13 +126,17 @@ builder.Services.AddTrustedCallerHeader(builder.Configuration);
 builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 
 // template:end signIn
+// template:begin notifications
 // Live messages: the hub client and the shared notification state the framework's
 // NotificationListener in the main layout injects. The listener connects, for a signed-in person only,
 // to the API host's hub at Api:ApiEndpoint (copied from Api:BaseAddress above) plus
 // /hubs/notifications, carrying that person's access token from the circuit's token store, and turns
+// template:begin notificationsExampleSwap
 // each message (a ticket's new status, sent to its requester) into a toast.
+// template:end notificationsExampleSwap
 builder.Services.AddNotificationUI();
 
+// template:end notifications
 // template:begin tenancy
 // Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
 // tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this

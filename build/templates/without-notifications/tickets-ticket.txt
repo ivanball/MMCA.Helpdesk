@@ -1,0 +1,2 @@
+        AddDomainEvent(new TicketChanged(DomainEntityState.Updated, Id));
+

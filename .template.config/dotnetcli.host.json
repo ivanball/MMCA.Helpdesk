@@ -65,6 +65,10 @@
       "longName": "broker",
       "shortName": ""
     },
+    "notifications": {
+      "longName": "notifications",
+      "shortName": ""
+    },
     "noTenancy": {
       "longName": "no-tenancy",
       "shortName": ""
@@ -95,6 +99,7 @@
     "-n Contoso.Support --sign-in",
     "-n Contoso.Support --sign-in --no-tenancy",
     "-n Contoso.Support --sign-in --broker",
+    "-n Contoso.Support --notifications",
     "-n Contoso.Support --local-mmca"
   ]
 }

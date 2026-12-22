@@ -1,7 +1,9 @@
 @* template:begin spanish *@
 @using MMCA.Common.UI.Globalization
 @* template:end spanish *@
+@* template:begin notifications *@
 @using MMCA.Common.UI.Components.Notifications
+@* template:end notifications *@
 @using MMCA.Common.UI.Resources
 @* template:begin signIn *@
 @using MMCA.Common.UI.Services.Navigation
@@ -42,10 +44,11 @@
            reloads the start page, which sends them to sign in. A visitor has no session to end. *@
         <AuthorizeView>
             <Authorized>
-                @* Live messages: one hub connection per signed-in page, turning a message such as a
-                   ticket's new status into a toast. A visitor gets none, so the sign-in pages open no
-                   hub connection. *@
+                @* template:begin notifications *@
+                @* Live messages: one hub connection per signed-in page, turning each message into a toast.
+                   A visitor gets none, so the sign-in pages open no hub connection. *@
                 <NotificationListener />
+                @* template:end notifications *@
                 <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="@(() => SignOut.SignOutAsync("/"))">@L["Common.Button.Logout"]</MudButton>
             </Authorized>
         </AuthorizeView>

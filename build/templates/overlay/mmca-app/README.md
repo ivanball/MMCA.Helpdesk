@@ -43,6 +43,27 @@ local token signing key are generated once and kept in the AppHost's user secret
 this solution. A deployment brings its own (`infra/DEPLOYMENT.md`, "Sign-in").
 
 <!-- template:end signIn -->
+<!-- template:begin notifications -->
+### Live messages
+
+This app pushes live messages to a signed-in person (it was generated with `--notifications`). The
+API host serves the framework's SignalR hub (`AddPushNotifications`, and `MapNotificationHub` after
+the middleware pipeline), and the UI host connects to it for a signed-in visitor only:
+`MainLayout.razor` renders `NotificationListener`, which turns each message into a toast. A domain
+event handler sends one through `IPushNotificationSender.SendToUserAsync` (`AGENTS.md` says how).
+Under the AppHost the UI host reaches the API at the concrete endpoint the AppHost hands it rather
+than through the service-discovery name, because a WebSocket client accepts only an http or https
+address (`Hosting/ApiAddress.cs`). The deploy recipe runs the API app on one replica
+(`infra/DEPLOYMENT.md`, "Live messages").
+<!-- template:end notifications -->
+<!-- template:begin notificationsExample -->
+The worked example is `NotifyRequesterOfStatusChangeHandler` in the first module's Application
+project: when the status of a row changes, the user who raised it gets one message naming the row and
+its new status, and no other change sends anything.
+<!-- template:end notificationsExample -->
+<!-- template:begin notifications -->
+
+<!-- template:end notifications -->
 ### Before the first run: your own first migration
 
 Look inside `Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/`. If the only
@@ -264,7 +285,7 @@ the first run above).
 
 ### What ships switched on
 
-Five more `mmca-app` options decide what the app ships switched on. None of them changes the
+Six more `mmca-app` options decide what the app ships switched on. None of them changes the
 module's shape, and they compose with everything above.
 
 | Option | Effect |
@@ -276,6 +297,7 @@ module's shape, and they compose with everything above.
 <!-- template:end tenancySwap -->
 | `--sign-in` | People sign in. Adds the Identity module (accounts, roles and the token service, in an `Identity` database of its own), makes the API host its own token issuer, requires a signed-in caller on every endpoint of the business module and a signed-in visitor on every page, and seeds a first administrator. The local stack generates the token signing key and the administrator's password as AppHost parameters; the deploy recipe generates an RS256 key pair and reads the password from an environment secret (`infra/DEPLOYMENT.md`). `build/add-module.ps1` and `mmca-page --sign-in` keep later modules and pages signed in too. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored and `dotnet new` prints a note saying so. |
 | `--broker` | Integration events travel over a message broker. The local stack starts RabbitMQ at every start (or the Azure Service Bus emulator, which keeps its state in the AppHost's SQL Server, when the environment variable the AppHost names reads `servicebus`) and attaches it to the API host; the API host registers the Azure Service Bus transport and declares the events it consumes in one class of its `Hosting/` folder, which `build/add-module.ps1` keeps up to date for every later module; and the deploy recipe adds an Azure Service Bus namespace on the Standard tier, reached with Entra alone (`infra/DEPLOYMENT.md`). A broker turns the outbox on, so an event commits with its row and is retried until delivered. A host started without the AppHost or the recipe (the tests, a bare `dotnet run`) stays on the in-process bus. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored and `dotnet new` prints a note saying so. |
+| `--notifications` | A signed-in person gets on-screen messages pushed from the API as things happen. The API host serves the framework's hub and the UI host connects to it for a signed-in visitor only, turning each message into a toast; a domain event handler of a module sends one through the framework's sender. With a status and an owner on the sample module (neither `--no-status` nor `--no-owner`) it ships a worked example, which tells the user who raised a row when its status changes; without either, `AGENTS.md` says how to send one. The deploy recipe pins the API app to one replica. Implies `--sign-in`, because the hub admits only a signed-in person. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored, `dotnet new` prints a note saying so, and no sign-in arrives through it. |
 
 ```bash
 dotnet new mmca-app -n Contoso.Support --no-webhooks --no-spanish --integration-tests

@@ -1,0 +1,1 @@
+    scale: { minReplicas: 1, maxReplicas: maxReplicas }

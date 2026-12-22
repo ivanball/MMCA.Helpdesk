@@ -108,7 +108,9 @@ public sealed class RequesterStatusNotificationTests : IAsyncDisposable
     // N2. Nothing is sent for a change that is not a status change.
     [Theory]
     [InlineData("details")]
+    // template:begin child
     [InlineData("child")]
+    // template:end child
     [InlineData("deletion")]
     public async Task AChangeThatIsNotAStatusChange_SendsNothing(string change)
     {
@@ -117,7 +119,9 @@ public sealed class RequesterStatusNotificationTests : IAsyncDisposable
         var result = change switch
         {
             "details" => ticket.UpdateDetails("Printer on the fourth floor is jammed", "It shows error 42."),
+            // template:begin child
             "child" => ticket.AddComment(null, "Tried turning it off and on.", 7),
+            // template:end child
             "deletion" => ticket.Delete(),
             _ => throw new ArgumentOutOfRangeException(nameof(change), change, "Unknown change."),
         };
@@ -217,7 +221,9 @@ public sealed class RequesterStatusNotificationTests : IAsyncDisposable
             new TicketCreateRequest
             {
                 Title = TicketTitle,
+                // template:begin description
                 Description = "It shows error 41.",
+                // template:end description
                 RequesterUserId = RequesterId,
             },
             TestContext.Current.CancellationToken);

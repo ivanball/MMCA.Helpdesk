@@ -6,6 +6,7 @@ namespace MMCA.Helpdesk.Tickets.Domain.Tickets.DomainEvents;
 /// <summary>
 /// Domain event raised when a <c>Ticket</c> is opened, mutated, or deleted. Captured into the
 /// outbox by <c>ApplicationDbContext.SaveChangesAsync</c> and dispatched after commit.
+/// template:begin notificationsExampleSwap
 /// <para>
 /// The three trailing members are set only when the STATUS changed (<c>Ticket.ChangeStatus</c>), so a
 /// handler can tell the requester without reading the ticket back; every other change leaves them
@@ -23,4 +24,5 @@ public sealed record class TicketChanged(
     string? NewStatus = null,
     int? RequesterUserId = null,
     string? Title = null)
+    // template:end notificationsExampleSwap
     : EntityChangedEvent<TicketIdentifierType>(State, TicketId);

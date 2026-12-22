@@ -332,7 +332,7 @@
     },
     "includeSignIn": {
       "type": "computed",
-      "value": "(signIn && database == \"sqlserver\" && !noAspire)"
+      "value": "((signIn || notifications) && database == \"sqlserver\" && !noAspire)"
     },
     "broker": {
       "type": "parameter",
@@ -343,6 +343,20 @@
     "includeBroker": {
       "type": "computed",
       "value": "(broker && database == \"sqlserver\" && !noAspire)"
+    },
+    "notifications": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Live messages: the API host serves the framework's SignalR hub (AddPushNotifications, MapNotificationHub, PushNotifications:Enabled on), the UI host registers the hub client and renders the framework's NotificationListener for a signed-in visitor only, turning each message into a toast, and under the AppHost the UI host reaches the API at the endpoint the AppHost injects, since a WebSocket client accepts no service-discovery name. With a status and an owner on the sample module (no --no-status, no --no-owner) it adds a worked example: a domain event handler that tells the person who raised a row when its status changes, with its tests. The deploy recipe pins the API app to one replica (apiMaxReplicas, @maxValue(1)): delivery is in-process, and a second replica needs a Redis backplane, a later addition. Implies --sign-in, because the hub admits only a signed-in person. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED, dotnet new prints a note saying so, and no sign-in arrives through it. Without it the app sends no live messages."
+    },
+    "includeNotifications": {
+      "type": "computed",
+      "value": "(notifications && database == \"sqlserver\" && !noAspire)"
+    },
+    "includeNotificationsExample": {
+      "type": "computed",
+      "value": "(includeNotifications && !noStatus && !noOwner)"
     },
     "noTenancy": {
       "type": "parameter",
@@ -422,6 +436,10 @@
             "AGENTS.notenancy.md",
             "AGENTS.broker.md",
             "AGENTS.notenancy.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md",
             "CLAUDE.md",
             ".claude/skills/slice/SKILL.md",
             ".claude/skills/slice/SKILL.notenancy.md"
@@ -639,6 +657,75 @@
           }
         },
         {
+          "comment": "--notifications, SQL Server scaffolds with the AppHost only (includeNotifications): the UI host's address resolution, the wiring tests of both hosts and the UI host's address test. The lines of shared files that exist only for live messages are marker regions in the seed (label notifications), and build/templates/stage.ps1 injects the text without them beside every swap point (label notificationsSwap). The agent guidance reads differently with live messages, so stage.ps1 derives a .notifications copy of each of its four tenancy and broker shapes from the one overlay source; the modifiers below rename the right one into place. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeNotifications)",
+          "exclude": [
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiAddress.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Notifications/**",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ]
+        },
+        {
+          "comment": "The worked example of --notifications needs a status and an owner (includeNotificationsExample): the handler and its tests. Without it the changed event and its raise are the text without the example (label notificationsExampleSwap).",
+          "condition": "(!includeNotificationsExample)",
+          "exclude": [
+            "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Application/Tickets/DomainEventHandlers/NotifyRequesterOfStatusChangeHandler.cs",
+            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications/**"
+          ]
+        },
+        {
+          "condition": "(includeNotifications && !includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && !includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            "AGENTS.notifications.md",
+            "AGENTS.broker.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && includeBroker && !noTenancy)",
+          "exclude": [
+            "AGENTS.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.notenancy.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.broker.notifications.md": "AGENTS.md"
+          }
+        },
+        {
+          "condition": "(includeNotifications && includeBroker && noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.broker.md",
+            "AGENTS.notifications.md",
+            "AGENTS.notenancy.notifications.md",
+            "AGENTS.broker.notifications.md"
+          ],
+          "rename": {
+            "AGENTS.notenancy.broker.notifications.md": "AGENTS.md"
+          }
+        },
+        {
           "comment": "--sign-in with --no-owner: the page test proving the signed-in account becomes the requester has no requester to check, so it goes with the owner axis. Without sign-in the modifier above has already removed it.",
           "condition": "(noOwner)",
           "exclude": [
@@ -696,6 +783,18 @@
       "manualInstructions": [
         {
           "text": "The broker option builds on SQL Server with the Aspire AppHost only (the local stack starts the broker, and its Azure Service Bus emulator keeps its state in the AppHost's SQL Server), and this solution was generated for another database engine or without the AppHost, so no broker was generated: integration events travel in-process. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "notificationsIgnored",
+      "condition": "(notifications && !includeNotifications)",
+      "description": "The notifications option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The notifications option builds on SQL Server with the Aspire AppHost only (it needs sign-in, whose accounts live in a SQL Server database and whose local secrets the AppHost generates), and this solution was generated for another database engine or without the AppHost, so no live messages were generated, and no sign-in either. Nothing else changed."
         }
       ],
       "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",

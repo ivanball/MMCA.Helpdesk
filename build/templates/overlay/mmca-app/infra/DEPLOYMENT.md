@@ -194,6 +194,18 @@ Service Bus emulator when the `<APP>_BROKER` environment variable (the app's sho
 reads `servicebus`.
 
 <!-- template:end broker -->
+<!-- template:begin notifications -->
+## Live messages (one API replica)
+
+The API app delivers live messages through in-process SignalR: a signed-in person's connection is
+held by the one replica it reached, and a message leaves from the replica that handled the change.
+So the API app runs a single replica: its ceiling is `apiMaxReplicas` in `main.bicep`, pinned to 1
+with `@maxValue(1)`, apart from the shared `maxReplicas` the UI app scales on. More than one API
+replica needs a backplane that carries each message to every replica (Redis, for example Azure Cache
+for Redis), a later addition this recipe does not provision. The UI app scales as before: each of
+its circuits opens its own connection to the API's hub.
+
+<!-- template:end notifications -->
 ## Your own settings and secrets
 
 What the application needs beyond what the recipe sets (a mail relay, a payment provider, a feature
@@ -263,6 +275,10 @@ To change a secret, update the environment secret and deploy again.
   ceiling and the database tier in `main.bicepparam`. Two always-on replicas are the largest line of
   the bill, and Container Apps rates differ between regions by tens of percent, so compare the
   regions you would accept before creating the resource group.
+<!-- template:begin notifications -->
+- The API app's ceiling is its own `apiMaxReplicas`, which `@maxValue(1)` keeps at 1: a parameter
+  file that raises it fails the deployment (see "Live messages" above).
+<!-- template:end notifications -->
 - Three settings hold the bill down, each one line to change: the workspace takes at most
   `logDailyCapGb` a day (1 GB, in `foundation.bicep`) and drops everything after that until midnight
   UTC, and both apps run with Live Metrics off and without the ASP.NET Core meter family
