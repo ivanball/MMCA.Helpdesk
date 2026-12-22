@@ -3,6 +3,7 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
+using MMCA.Common.UI.Notifications;
 using MMCA.Common.UI.Services.Auditing;
 // template:begin signIn
 using MMCA.Common.UI.Services.Auth;
@@ -112,6 +113,13 @@ builder.Services.AddTrustedCallerHeader(builder.Configuration);
 builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 
 // template:end signIn
+// Live messages: the hub client and the shared notification state the framework's
+// NotificationListener in the main layout injects. The listener connects, for a signed-in person only,
+// to the API host's hub at Api:ApiEndpoint (copied from Api:BaseAddress above) plus
+// /hubs/notifications, carrying that person's access token from the circuit's token store, and turns
+// each message (a ticket's new status, sent to its requester) into a toast.
+builder.Services.AddNotificationUI();
+
 // template:begin tenancy
 // Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
 // tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this

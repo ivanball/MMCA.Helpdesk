@@ -110,6 +110,14 @@ secrets. To validate an extracted issuer's RS256 tokens over JWKS instead (see
 authority and no audience refuses to start). This is the `--sign-in` shape of `dotnet new mmca-app`;
 without that option the generated app ships the anonymous shape instead.
 
+The app also demonstrates **live messages**. The API host serves the framework's SignalR notification
+hub (`AddPushNotifications` and `MapNotificationHub`, switched on by `PushNotifications:Enabled`), and
+the UI renders the framework's `NotificationListener` for a signed-in person, which turns each message
+into a toast. The worked example is `NotifyRequesterOfStatusChangeHandler` in the Tickets application
+project: when the status of a ticket changes, its requester is sent one message naming the ticket and
+its new status. The hub requires a signed-in caller and stays behind the tenant gate, which resolves a
+connection's tenant from the `tenant_id` claim in its token.
+
 ## Multi-tenancy demo
 
 This seed is also the framework's runnable **multi-tenancy** reference, so it ships the feature turned

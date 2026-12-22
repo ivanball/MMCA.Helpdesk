@@ -146,6 +146,14 @@ services.AddMultiTenancy(builder.Configuration);
 // template:end tenancy
 services.AddWebhooks(builder.Configuration);
 
+// Live messages: the SignalR notification hub and the push sender that replaces the null one
+// AddInfrastructure registers, so it has to come after that call to be the one resolved. The Tickets
+// module's NotifyRequesterOfStatusChangeHandler sends through it. PushNotifications:Enabled
+// (appsettings.json) maps the hub at its default path, /hubs/notifications, where the UI host's
+// listener connects with the signed-in person's token. The hub stays behind the tenant gate: that
+// token names its tenant (tenant_id), so a hub connection resolves one like any other call.
+services.AddPushNotifications(builder.Configuration);
+
 services.AddAPI(moduleHost.ModulesSettings);
 
 // Contribute the Tickets module's error-code translations to the edge localizer (ADR-027): domain
@@ -202,5 +210,9 @@ await app.Services.InitializeDatabaseAsync(moduleHost.ApplicationSettings, modul
 
 app.MapDefaultEndpoints();
 app.UseCommonMiddlewarePipeline();
+
+// The notification hub is an endpoint, so it is mapped after the middleware pipeline: a connection
+// passes authentication and tenant resolution first. Maps nothing while PushNotifications:Enabled is off.
+app.MapNotificationHub();
 
 await app.RunAsync();
