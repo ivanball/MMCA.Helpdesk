@@ -24,6 +24,13 @@ module's database migrated beside the two business modules', the sign-in round t
 call refused and a signed one served. smoke.ps1 compiles the unsigned tier (Contoso.Support) and
 never runs either.
 
+It is also generated WITHOUT tenancy (--no-tenancy), the shape no other run boots: every module's
+rows shared by everyone, a first administrator with no tenant, an email unique on its own. Like
+every shape option that drops the shipped migrations, so the first migrations of the first module
+and of the Identity module are created here, with the command the generated README gives, before
+the build; the tree is swept for every trace of tenancy before any migration exists, because the
+framework's own tables carry a tenant column in any app's migrations.
+
 What it does NOT prove: a second fixture class. add-module.ps1 adds no integration test for the
 module it wires, so the run holds the one fixture the scaffold ships.
 
@@ -77,6 +84,104 @@ function Invoke-Step {
     }
 }
 
+# ---- tenancy off: the same contract smoke.ps1 checks, on the shape that runs ---------------------
+# The names of tenancy, the word tenant among them, matched case-insensitively in every generated file
+# and path; Tenancy with a capital T (a settings section or a C# identifier) case-sensitively.
+$tenancyNames = @(
+    'ITenantEntity', 'TenantId', 'AddMultiTenancy', 'BrowserHostTenants', 'AddTenantFromBrowserHost',
+    'X-Tenant-Id', 'tenant_id', 'acme', 'globex', 'dedicatedTenants', 'generatedAddressTenant',
+    'customDomainTenants', 'firstAdministratorTenant', 'FirstAdministrator__Tenant', 'tenant'
+)
+# The Entra directory the deploy recipe signs in to, which Azure spells tenant: these exact spellings,
+# in the six recipe files only, are taken out of a line before it is read (as in smoke.ps1).
+$deployRecipeFiles = @(
+    'infra/foundation.bicep', 'infra/main.bicep', 'infra/main.bicepparam', 'infra/bootstrap.ps1',
+    'infra/DEPLOYMENT.md', '.github/workflows/deploy.yml'
+)
+$azureDirectorySpellings = @(
+    'tenant-id: ${{ vars.AZURE_TENANT_ID }}'
+    'tenantId: subscription().tenantId'
+    '$($account.tenantId)'
+    'AZURE_TENANT_ID'
+)
+
+# The first line of each file that names tenancy, and every path that does, under the given roots.
+function Find-TenancyResidue {
+    param([string] $AppRoot, [string[]] $Roots)
+
+    $named = '(?i)' + (($tenancyNames | ForEach-Object { [regex]::Escape($_) }) -join '|')
+    $recipe = @($deployRecipeFiles | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $AppRoot $_)) })
+    foreach ($root in $Roots) {
+        if (-not (Test-Path $root)) { "no $root to read, so the sweep would pass having read nothing"; continue }
+        $items = @(Get-ChildItem -Path $root -Recurse -Force | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)([\\/]|$)' })
+        if ($items.Count -lt 10) { "only $($items.Count) item(s) under $root, so the sweep would pass having read almost nothing" }
+        foreach ($item in $items) {
+            $relative = $item.FullName.Substring($AppRoot.Length)
+            if ($relative -match '(?i)tenan') { "path $relative names tenancy" }
+            if ($item.PSIsContainer) { continue }
+
+            $isRecipe = $recipe -contains [IO.Path]::GetFullPath($item.FullName)
+            $lines = [IO.File]::ReadAllLines($item.FullName)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $line = $lines[$i]
+                if ($isRecipe) { foreach ($spelling in $azureDirectorySpellings) { $line = $line.Replace($spelling, '') } }
+                $hit = [regex]::Match($line, $named)
+                if (-not $hit.Success) { $hit = [regex]::Match($line, 'Tenancy') }
+                if ($hit.Success) {
+                    "$relative line $($i + 1) names $($hit.Value): $($lines[$i].Trim())"
+                    break
+                }
+            }
+        }
+    }
+}
+
+# The `dotnet ef migrations add` commands the generated README gives, one line each.
+function Get-ReadmeMigrationCommands {
+    param([string] $AppRoot)
+
+    $readme = Join-Path $AppRoot 'README.md'
+    if (-not (Test-Path $readme)) { return @() }
+    $joined = (Get-Content $readme -Raw) -replace '\\\r?\n\s*', ' '
+    @([regex]::Matches($joined, '(?m)^[ \t]*dotnet ef migrations add [^\r\n]+') | ForEach-Object { $_.Value.Trim() })
+}
+
+# N7: the first administrator needs no tenant, and an account's email is unique on its own.
+function Get-FirstAdministratorTenancyProblems {
+    param([string] $AppRoot, [string] $AppName)
+
+    $problems = @()
+    $configuration = Join-Path $AppRoot "Source/Modules/Identity/$AppName.Identity.Infrastructure/Persistence/EntityConfiguration/UserConfiguration.cs"
+    if (-not (Test-Path $configuration)) {
+        $problems += "no UserConfiguration.cs at $configuration to read the account's email index from"
+    } else {
+        $text = Get-Content $configuration -Raw
+        if ($text -notmatch 'HasIndex\(\s*(\w+)\s*=>\s*\1\.Email\s*\)\s*\.IsUnique\(\s*\)') {
+            $problems += 'UserConfiguration.cs does not make the email unique on its own (HasIndex(p => p.Email).IsUnique())'
+        }
+        if ($text -match 'HasIndex\(\s*\w+\s*=>\s*new\s*\{[^}]*\bEmail\b') {
+            $problems += 'UserConfiguration.cs still indexes the email together with another column'
+        }
+    }
+    foreach ($relative in @("Source/Hosting/$AppName.AppHost/Program.cs") + $deployRecipeFiles) {
+        $full = Join-Path $AppRoot $relative
+        if (-not (Test-Path $full)) { $problems += "no $relative"; continue }
+        $hit = Select-String -Path $full -Pattern 'FirstAdministrator__Tenant|firstAdministratorTenant' -List
+        if ($hit) { $problems += "$relative line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+    }
+    $settingsFiles = @(Get-ChildItem -Path (Join-Path $AppRoot 'Source/Hosts') -Recurse -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    if (-not $settingsFiles) { $problems += 'no appsettings*.json under Source/Hosts' }
+    foreach ($settingsFile in $settingsFiles) {
+        $settings = Get-Content $settingsFile.FullName -Raw | ConvertFrom-Json
+        $section = if ($settings.PSObject.Properties['FirstAdministrator']) { $settings.FirstAdministrator } else { $null }
+        if ($null -ne $section -and $section.PSObject.Properties['Tenant']) {
+            $problems += "$($settingsFile.FullName.Substring($AppRoot.Length)) sets FirstAdministrator:Tenant"
+        }
+    }
+    $problems
+}
+
 Invoke-Step 'Stage' { & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'stage.ps1') -Clean }
 
 Invoke-Step 'Pack' {
@@ -94,10 +199,10 @@ Invoke-Step 'Install' {
     dotnet new install $nupkg.FullName
 }
 
-Invoke-Step "Generate $appName (integration tier, sign-in)" {
+Invoke-Step "Generate $appName (integration tier, sign-in, no tenancy)" {
     Push-Location $WorkPath
     try {
-        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --sign-in --no-restore
+        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --sign-in --no-tenancy --no-restore
     } finally {
         Pop-Location
     }
@@ -107,14 +212,68 @@ $appRoot = Join-Path $WorkPath $appName
 $integrationSlnx = Join-Path $appRoot "$appName.Integration.slnx"
 if (-not (Test-Path $integrationSlnx)) { throw "Generated no $appName.Integration.slnx under $appRoot" }
 
-# dotnet-ef is a global tool, not part of the SDK. Without it add-module.ps1 prints the migration
-# command instead of running it, and the second module would reach the server with no schema: the
-# very thing this run exists to exercise. So its absence stops the run rather than thinning it.
+# The two modules whose first migration the scaffold leaves to the reader, and their projects.
+$firstMigrationProjects = [ordered]@{}
+foreach ($module in $moduleName, 'Identity') {
+    $firstMigrationProjects[$module] = "Source/Hosting/$appName.Migrations.SqlServer.$module"
+}
+
+# Before any migration exists: once dotnet ef has run, the framework's own tables (outbox, inbox and
+# the rest) carry a tenant column in every app, which is provider output and not the scaffold's.
+Invoke-Step "No tenancy in $appName, and no shipped migration" {
+    $problems = @(Find-TenancyResidue -AppRoot $appRoot -Roots @($appRoot))
+    if ($problems.Count -gt 15) { $problems = @($problems | Select-Object -First 15) + "... and more" }
+    $problems += @(Get-FirstAdministratorTenancyProblems -AppRoot $appRoot -AppName $appName)
+    $commands = @(Get-ReadmeMigrationCommands -AppRoot $appRoot)
+    foreach ($module in $firstMigrationProjects.Keys) {
+        $project = $firstMigrationProjects[$module]
+        $shipped = @(Get-ChildItem -Path (Join-Path $appRoot "$project/Migrations") -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+        if ($shipped) { $problems += "$project ships $($shipped.Count) migration file(s) (e.g. $($shipped[0].Name)), which describe a schema with a tenant column" }
+        if (-not @($commands | Where-Object { $_ -match ('--project\s+' + [regex]::Escape($project) + '(\s|$)') })) {
+            $problems += "README.md gives no 'dotnet ef migrations add' command for $project"
+        }
+    }
+    if ($problems) {
+        throw "$appName was generated with --no-tenancy but:`n  $($problems -join "`n  ")"
+    }
+    Write-Host "  no tenancy in any file or path, a first administrator with no tenant, no shipped migration for $($firstMigrationProjects.Keys -join ' or ')"
+}
+
+# dotnet-ef is a global tool, not part of the SDK. Without it the first migrations below cannot be
+# created and add-module.ps1 prints the second module's command instead of running it, so a module
+# would reach the server with no schema: the very thing this run exists to exercise. So its absence
+# stops the run rather than thinning it.
 dotnet ef --version 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    throw "The dotnet-ef tool is not installed. This run needs it for the second module's first migration: dotnet tool install --global dotnet-ef"
+    throw "The dotnet-ef tool is not installed. This run needs it for the first migrations of $moduleName, Identity and the second module: dotnet tool install --global dotnet-ef"
 }
 $global:LASTEXITCODE = 0
+
+# What the README tells the reader to do before the first run, done the way it says. The app was
+# generated with --no-restore and dotnet ef does not restore (NETSDK1004), so the solution is
+# restored first, as a first build would have.
+Invoke-Step "First migrations of $($firstMigrationProjects.Keys -join ' and '), with the README's command" {
+    dotnet restore (Join-Path $appRoot "$appName.slnx")
+    if ($LASTEXITCODE -ne 0) { throw "dotnet restore of $appName.slnx failed with exit code $LASTEXITCODE" }
+    $commands = @(Get-ReadmeMigrationCommands -AppRoot $appRoot)
+    foreach ($module in $firstMigrationProjects.Keys) {
+        $project = $firstMigrationProjects[$module]
+        $command = @($commands | Where-Object { $_ -match ('--project\s+' + [regex]::Escape($project) + '(\s|$)') }) | Select-Object -First 1
+        if (-not $command) { throw "README.md gives no 'dotnet ef migrations add' command for $project." }
+        $words = @($command -split '\s+' | Where-Object { $_ })
+        if ($words[0] -ne 'dotnet') { throw "The README's command for $project does not start with dotnet: $command" }
+        Write-Host "  $command"
+        Push-Location $appRoot
+        try {
+            & dotnet @($words[1..($words.Count - 1)])
+            if ($LASTEXITCODE -ne 0) { throw "The README's command for $project failed with exit code $LASTEXITCODE" }
+        } finally {
+            Pop-Location
+        }
+        $created = @(Get-ChildItem -Path (Join-Path $appRoot "$project/Migrations") -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+        if ($created.Count -eq 0) { throw "The README's command for $project created no migration." }
+    }
+}
 
 Invoke-Step "Add module $secondModule via build/add-module.ps1" {
     Push-Location $appRoot
@@ -124,6 +283,18 @@ Invoke-Step "Add module $secondModule via build/add-module.ps1" {
     } finally {
         Pop-Location
     }
+}
+
+# N5: add-module.ps1 is told nothing about tenancy, and the module it adds follows the solution.
+# Its own two trees only: its migrations project now holds provider output (see above).
+Invoke-Step "$secondModule follows the solution: no tenancy" {
+    $problems = @(Find-TenancyResidue -AppRoot $appRoot -Roots @(
+            (Join-Path $appRoot "Source/Modules/$secondModule"),
+            (Join-Path $appRoot "Tests/Modules/$secondModule")))
+    if ($problems) {
+        throw "$secondModule, added to an app without tenancy, names it:`n  $(($problems | Select-Object -First 15) -join "`n  ")"
+    }
+    Write-Host "  $secondModule names no tenancy in its own trees"
 }
 
 Invoke-Step 'Two modules, two migrations assemblies' {
@@ -138,7 +309,7 @@ Invoke-Step 'Two modules, two migrations assemblies' {
 }
 
 # What makes the signed run meaningful, checked without a server: the Identity database has a schema
-# to migrate (its first migration ships with the scaffold, it is not created here), and the
+# to migrate (its first migration was created above, with the README's command), and the
 # integration project holds the sign-in end-to-end tests, the module's own and the first business
 # module's signed calls, so a run that passed with them missing would prove only the unsigned tier.
 Invoke-Step 'Sign-in: the Identity migrations and the sign-in end-to-end tests' {
@@ -165,6 +336,19 @@ Invoke-Step 'Sign-in: the Identity migrations and the sign-in end-to-end tests' 
 
 Invoke-Step "Build $appName integration tier (two modules)" {
     dotnet build $integrationSlnx -c Release
+}
+
+# No smoke case has this shape (sign-in, no tenancy, two modules), so this is the only run that
+# builds its main solution and runs its headless tests: the Identity module's domain and application
+# tests, the architecture tests and the UI host tests, none of which the integration solution holds.
+# Two steps, so a failed build is reported as the build and not as a test run with nothing to run.
+$mainSlnx = Join-Path $appRoot "$appName.slnx"
+Invoke-Step "Build $appName main solution (sign-in, no tenancy, two modules)" {
+    dotnet build $mainSlnx -c Release
+}
+
+Invoke-Step "Test $appName headless tiers (no database needed)" {
+    dotnet test --solution $mainSlnx -c Release --no-build --minimum-expected-tests 100
 }
 
 if (-not $SqlBase) {

@@ -145,6 +145,19 @@ Invoke-Step 'Install' {
 # the option out and are swept for every trace of it; Nordic.Books passes it on the sqlite shape with
 # no orchestration project, where it is ignored with a printed note. The two other shapes that ignore
 # it (--no-aspire alone, --database postgresql) are generated without a build by the probe step below.
+#
+# Tenancy off (--no-tenancy) is a shape option and rides on Contoso.Support, the case that already
+# takes every removable axis away: its whole tree is swept for every trace of tenancy, its module
+# migrations are not shipped, its deploy recipe has no tenant parameter, and the module it adds
+# through build/add-module.ps1 follows the solution with no flag passed. Zeta.Warehouse, Nordic.Books
+# and Harbor.Freight stay tenant-aware and assert the presence half (Harbor.Freight on its later
+# module too). The shapes no case takes (every other engine, no orchestration project, sign-in) are
+# generated without a build by a probe step below, and canary-integration.ps1 builds and runs the
+# signed one.
+#
+# Zeta.Warehouse asks for the integration tier, so one case still compiles the unsigned, tenant-aware
+# tier (its tenant separation tests included) now that Contoso.Support's tier is the tenant-free one;
+# Harbor.Freight leaves the option out and is the case that proves the tier is absent by default.
 $cases = @(
     @{
         Name = 'Contoso.Support'; Module = 'Billing'; Aggregate = 'Invoice'
@@ -153,6 +166,7 @@ $cases = @(
         Database = ''; NoAspire = $false
         NoWebhooks = $true; NoSpanish = $true; IntegrationTests = $true
         SignIn = $false
+        NoTenancy = $true
         Child = ''; ChildPlural = ''
     },
     @{
@@ -160,8 +174,9 @@ $cases = @(
         Flat = $false; NoStatus = $false; NoOwner = $false; NoDescription = $false
         Title = ''; EventVerb = ''
         Database = ''; NoAspire = $false
-        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
+        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
         SignIn = $false
+        NoTenancy = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -171,6 +186,7 @@ $cases = @(
         Database = 'sqlite'; NoAspire = $true
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
         SignIn = $true
+        NoTenancy = $false
         Child = 'DeliveryAddress'; ChildPlural = 'DeliveryAddresses'
     },
     @{
@@ -180,6 +196,7 @@ $cases = @(
         Database = ''; NoAspire = $false
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
         SignIn = $true
+        NoTenancy = $false
         Child = ''; ChildPlural = ''
     }
 )
@@ -1057,6 +1074,330 @@ function Get-SignInRecipeProblems {
     $problems
 }
 
+# ---- tenancy off (--no-tenancy) ------------------------------------------------------------------
+# The reference app is multi-tenant: its entities carry a tenant (ITenantEntity, TenantId), the API
+# host resolves one (AddMultiTenancy and its Tenancy section), the UI host names it from the address
+# the visitor used (AddTenantFromBrowserHost, BrowserHostTenants), the local stack runs two of them
+# and the deploy recipe has parameters for them. --no-tenancy is a shape option like --flat: it
+# removes all of that and adds nothing, on every shape (every engine, with or without the
+# orchestration project, with or without sign-in), and like every shape option it drops the shipped
+# migrations, which describe a schema with a tenant column. Every check below returns the problems
+# it found (an empty result is a pass), the way the sign-in checks above do.
+
+# The names of tenancy, the word tenant itself among them, matched case-insensitively in EVERY
+# generated file: documents, resources and copy-only files included, as the sign-in absence sweep
+# reads them. A copy-only file ships the same text to both shapes, so it says nothing of tenancy or
+# comes in two whole-file variants. Tenancy with a capital T is matched case-sensitively on top: that
+# is how a settings section or a C# identifier spells it, while prose may still say multi-tenancy.
+$tenancyNames = @(
+    'ITenantEntity', 'TenantId', 'AddMultiTenancy', 'BrowserHostTenants', 'AddTenantFromBrowserHost',
+    'X-Tenant-Id', 'tenant_id', 'acme', 'globex', 'dedicatedTenants', 'generatedAddressTenant',
+    'customDomainTenants', 'firstAdministratorTenant', 'FirstAdministrator__Tenant', 'tenant'
+)
+
+# The one other meaning of the word: the Entra directory the deploy recipe signs in to and creates
+# its Key Vault in. Azure spells that tenant and accepts nothing else (the azure/login input, the
+# vault's tenantId property, the repository variable bootstrap.ps1 prints), so these exact spellings,
+# in the six recipe files only, are taken out of a line before it is read. Longest first.
+$azureDirectorySpellings = @(
+    'tenant-id: ${{ vars.AZURE_TENANT_ID }}'
+    'tenantId: subscription().tenantId'
+    '$($account.tenantId)'
+    'AZURE_TENANT_ID'
+)
+
+# The first line of each file that names tenancy, and every path that does, under the given roots
+# (folders or single files). Build output is skipped.
+function Find-TenancyResidue {
+    param([string] $AppRoot, [string[]] $Roots)
+
+    $named = '(?i)' + (($tenancyNames | ForEach-Object { [regex]::Escape($_) }) -join '|')
+    $recipe = @($deployRecipeFiles | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $AppRoot $_)) })
+    foreach ($root in $Roots) {
+        if (-not (Test-Path $root)) { "no $root to read, so the sweep would pass having read nothing"; continue }
+        $items = if (Test-Path $root -PathType Leaf) {
+            @(Get-Item -Path $root -Force)
+        } else {
+            @(Get-ChildItem -Path $root -Recurse -Force | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)([\\/]|$)' })
+        }
+        foreach ($item in $items) {
+            $relative = $item.FullName.Substring($AppRoot.Length)
+            if ($relative -match '(?i)tenan') { "path $relative names tenancy" }
+            if ($item.PSIsContainer) { continue }
+
+            $isRecipe = $recipe -contains [IO.Path]::GetFullPath($item.FullName)
+            $lines = [IO.File]::ReadAllLines($item.FullName)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $line = $lines[$i]
+                if ($isRecipe) { foreach ($spelling in $azureDirectorySpellings) { $line = $line.Replace($spelling, '') } }
+                $hit = [regex]::Match($line, $named)
+                if (-not $hit.Success) { $hit = [regex]::Match($line, 'Tenancy') }
+                if ($hit.Success) {
+                    "$relative line $($i + 1) names $($hit.Value): $($lines[$i].Trim())"
+                    break
+                }
+            }
+        }
+    }
+}
+
+# N1: the option, as dotnet new describes it: a switch, off unless given.
+function Get-NoTenancyOptionProblems {
+    $help = @(dotnet new mmca-app -h 2>&1 | ForEach-Object { "$_" })
+    $global:LASTEXITCODE = 0
+    $at = -1
+    for ($i = 0; $i -lt $help.Count; $i++) {
+        if ($help[$i] -match '^\s+(-[\w-]+, )?--no-tenancy(\s|$)') { $at = $i; break }
+    }
+    if ($at -lt 0) { return 'dotnet new mmca-app -h lists no --no-tenancy option' }
+
+    $block = @($help[$at])
+    for ($i = $at + 1; $i -lt $help.Count -and $help[$i] -notmatch '^\s+-'; $i++) { $block += $help[$i] }
+    $text = $block -join "`n"
+    if ($text -notmatch 'Type:\s*bool\b') { '--no-tenancy is not a switch (Type: bool)' }
+    if ($text -notmatch 'Default:\s*false\b') { '--no-tenancy is not off unless given (Default: false)' }
+}
+
+# N2: an app generated with --no-tenancy names no tenancy anywhere, in no file and in no path.
+function Get-TenancyAbsenceProblems {
+    param([string] $AppRoot)
+
+    $null = Get-GeneratedTree -AppRoot $AppRoot
+    $hits = @(Find-TenancyResidue -AppRoot $AppRoot -Roots @($AppRoot))
+    if ($hits) {
+        "$($hits.Count) file(s) or path(s) name tenancy, e.g.:`n    $(($hits | Select-Object -First 15) -join "`n    ")"
+    }
+}
+
+# N4 and N5: whether one module is tenant-aware. With tenancy its aggregate implements ITenantEntity
+# and declares TenantId; without it nothing in the module's own two trees names tenancy (its
+# migrations project is left out: once dotnet ef has run there, the framework's own tables carry a
+# tenant column whatever the app's shape, and that is provider output, not template output).
+function Get-ModuleTenancyProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module, [string] $Aggregate, [bool] $Tenancy)
+
+    $aggregateFile = Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.Domain/$Module/$Aggregate.cs"
+    if (-not (Test-Path $aggregateFile)) { return "no aggregate at $aggregateFile" }
+
+    if ($Tenancy) {
+        $text = Get-Content $aggregateFile -Raw
+        if ($text -cnotmatch "(?m)^\s*public\s+(sealed\s+)?class\s+$Aggregate\b[^\r\n{]*\bITenantEntity\b") { "$Aggregate does not implement ITenantEntity in a tenant-aware app" }
+        if ($text -cnotmatch '(?m)^\s*public\s+string\s+TenantId\b') { "$Aggregate declares no TenantId in a tenant-aware app" }
+    } else {
+        $hits = @(Find-TenancyResidue -AppRoot $AppRoot -Roots @(
+                (Join-Path $AppRoot "Source/Modules/$Module"),
+                (Join-Path $AppRoot "Tests/Modules/$Module")))
+        if ($hits) { "module $Module names tenancy in an app without it, e.g.:`n    $(($hits | Select-Object -First 10) -join "`n    ")" }
+    }
+}
+
+# N4: the default still carries tenancy, so a wiring mistake that strips it from every shape fails.
+function Get-TenancyPresenceProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module, [string] $Aggregate)
+
+    @(Get-ModuleTenancyProblems -AppRoot $AppRoot -AppName $AppName -Module $Module -Aggregate $Aggregate -Tenancy $true)
+    $program = Join-Path $AppRoot "Source/Hosts/$AppName.Web/Program.cs"
+    if (-not (Test-Path $program)) {
+        "no API host Program.cs at $program"
+    } elseif ((Get-Content $program -Raw) -cnotmatch '(?m)^[^/\r\n]*\bAddMultiTenancy\(') {
+        'the API host does not call AddMultiTenancy'
+    }
+}
+
+# The `dotnet ef migrations add` commands a generated README gives, one line each.
+function Get-ReadmeMigrationCommands {
+    param([string] $Text)
+
+    $joined = $Text -replace '\\\r?\n\s*', ' '
+    @([regex]::Matches($joined, '(?m)^[ \t]*dotnet ef migrations add [^\r\n]+') | ForEach-Object { $_.Value.Trim() })
+}
+
+# N3: like the other shape options, no module migration ships: each named module's Migrations folder
+# holds its .editorconfig and no migration, and the generated README gives the command that creates
+# the first one for that module's migrations project.
+function Get-UnshippedMigrationProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Engine, [string[]] $Modules)
+
+    $readme = Join-Path $AppRoot 'README.md'
+    $commands = if (Test-Path $readme) { @(Get-ReadmeMigrationCommands -Text (Get-Content $readme -Raw)) } else { @() }
+    if (-not (Test-Path $readme)) { 'no README.md' }
+    foreach ($module in $Modules) {
+        $project = "Source/Hosting/$AppName.Migrations.$Engine.$module"
+        $folder = Join-Path $AppRoot "$project/Migrations"
+        if (-not (Test-Path $folder)) { "no $project/Migrations folder"; continue }
+        $shipped = @(Get-ChildItem -Path $folder -File -Filter '*.cs')
+        if ($shipped) { "$project ships $($shipped.Count) migration file(s) (e.g. $($shipped[0].Name)), which describe a schema this shape does not have" }
+        if (-not (Test-Path (Join-Path $folder '.editorconfig'))) { "$project/Migrations has no .editorconfig, so the first migration fails the build on analyzer errors" }
+        if (-not @($commands | Where-Object { $_ -match ('--project\s+' + [regex]::Escape($project) + '(\s|$)') })) {
+            "README.md gives no 'dotnet ef migrations add' command for $project, so nothing tells the reader to create its first migration"
+        }
+    }
+}
+
+# The text of a compiled template value with the text of every variable it names, transitively.
+function Expand-ArmText {
+    param($Arm, $Value)
+
+    $toText = { param($Item) (ConvertTo-Json -InputObject $Item -Depth 64 -Compress) -replace '\\u0027', "'" }
+    $variableText = @{}
+    if ($Arm.ContainsKey('variables')) {
+        foreach ($key in @($Arm['variables'].Keys)) {
+            if ($key -eq 'copy') {
+                foreach ($loop in @($Arm['variables']['copy'])) { $variableText[$loop['name']] = & $toText $loop }
+            } else {
+                $variableText[$key] = & $toText $Arm['variables'][$key]
+            }
+        }
+    }
+    $seen = @{}
+    $pending = [System.Collections.Generic.Queue[string]]::new()
+    $pending.Enqueue((& $toText $Value))
+    $all = [System.Text.StringBuilder]::new()
+    while ($pending.Count -gt 0) {
+        $next = $pending.Dequeue()
+        [void] $all.AppendLine($next)
+        foreach ($m in [regex]::Matches($next, "variables\('([^']+)'\)")) {
+            $variable = $m.Groups[1].Value
+            if (-not $seen.ContainsKey($variable) -and $variableText.ContainsKey($variable)) {
+                $seen[$variable] = $true
+                $pending.Enqueue($variableText[$variable])
+            }
+        }
+    }
+    $all.ToString()
+}
+
+# N6: the deploy recipe of an app without tenancy. None of the tenant parameters, in the text or in
+# the compiled template; and a custom domain is still offered, as a plain host name: the managed
+# certificate is issued per entry of one array parameter of strings, empty by default, which the UI
+# app's ingress binds too, and a parameter file that names one domain compiles with warnings failing.
+# Under -SkipBicep only the text half runs.
+function Get-TenancyRecipeProblems {
+    param([string] $AppRoot, [switch] $SkipCompile)
+
+    $problems = @()
+    $tenantParameters = @('dedicatedTenants', 'generatedAddressTenant', 'customDomainTenants', 'firstAdministratorTenant')
+    foreach ($file in 'infra/main.bicep', 'infra/main.bicepparam') {
+        $full = Join-Path $AppRoot $file
+        if (-not (Test-Path $full)) { $problems += "no $file"; continue }
+        $text = Get-Content $full -Raw
+        foreach ($name in $tenantParameters) {
+            if ($text -match "(?m)^\s*param\s+$name\b") { $problems += "$file declares or assigns the tenant parameter '$name'" }
+        }
+    }
+    if ($SkipCompile) { return $problems }
+
+    $json = @(& az bicep build --file (Join-Path $AppRoot 'infra/main.bicep') --stdout 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $json) {
+        $problems += "az bicep build produced no template for infra/main.bicep (exit code $LASTEXITCODE)"
+        return $problems
+    }
+    $arm = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+    $parameters = $arm['parameters']
+    $definitions = if ($arm.ContainsKey('definitions')) { $arm['definitions'] } else { @{} }
+    foreach ($name in @($parameters.Keys | Where-Object { $_ -match '(?i)tenant' })) {
+        $problems += "the compiled template declares the parameter '$name'"
+    }
+
+    $resources = if ($arm['resources'] -is [System.Collections.IDictionary]) { @($arm['resources'].Values) } else { @($arm['resources']) }
+    $certificates = @($resources | Where-Object { $_['type'] -eq 'Microsoft.App/managedEnvironments/managedCertificates' })
+    if ($certificates.Count -ne 1) {
+        $problems += "found $($certificates.Count) managed certificate resource(s), expected the one issued per custom domain"
+        return $problems
+    }
+    $certificateText = Expand-ArmText -Arm $arm -Value $certificates[0]
+    $lists = @([regex]::Matches($certificateText, "parameters\('([^']+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
+        Where-Object { $parameters.ContainsKey($_) -and $parameters[$_]['type'] -eq 'array' })
+    if ($lists.Count -ne 1) {
+        $problems += "the managed certificate resource reads $($lists.Count) array parameter(s), expected the one list of custom domains"
+        return $problems
+    }
+    $domains = $lists[0]
+    $declared = $parameters[$domains]
+    if ($declared.ContainsKey('items')) {
+        $items = $declared['items']
+        $itemType = if ($items.ContainsKey('type')) { $items['type'] } elseif ($items.ContainsKey('$ref')) { $definitions[($items['$ref'] -split '/')[-1]]['type'] } else { $null }
+        if ($itemType -ne 'string') { $problems += "parameter '$domains' takes '$itemType' entries, expected plain host names (string)" }
+    }
+    if (-not $declared.ContainsKey('defaultValue') -or @($declared['defaultValue']).Count -ne 0) {
+        $problems += "parameter '$domains' has no empty default, so an app with no custom domain must still name one"
+    }
+
+    $ui = @($resources | Where-Object {
+            $_['type'] -eq 'Microsoft.App/containerApps' -and $_['properties'] -and $_['properties']['template'] -and
+            (Expand-ArmText -Arm $arm -Value $_['properties']['template']['containers']).Contains("parameters('uiImage')")
+        })
+    if ($ui.Count -ne 1) {
+        $problems += "found $($ui.Count) container app(s) running parameters('uiImage'), expected 1"
+    } elseif (-not (Expand-ArmText -Arm $arm -Value $ui[0]['properties']['configuration']).Contains("parameters('$domains')")) {
+        $problems += "the UI app's ingress does not bind the custom domains of parameters('$domains')"
+    }
+
+    # A parameter file that names one custom domain, written beside the real one so its using path
+    # resolves, compiles with warnings failing.
+    $paramText = Get-Content (Join-Path $AppRoot 'infra/main.bicepparam') -Raw
+    $oneDomain = "param $domains = [`r`n  'support.example.com'`r`n]"
+    $assignment = [regex]::Match($paramText, "(?m)^param\s+$domains\s*=\s*\[\s*\]")
+    $filled = if ($assignment.Success) {
+        $paramText.Remove($assignment.Index, $assignment.Length).Insert($assignment.Index, $oneDomain)
+    } else {
+        $paramText.TrimEnd() + "`r`n" + $oneDomain + "`r`n"
+    }
+    $scratch = Join-Path $AppRoot 'infra/main.notenancy.bicepparam'
+    try {
+        Set-Content -Path $scratch -Value $filled -NoNewline
+        try {
+            Invoke-BicepCompile -AppRoot $AppRoot -Relative 'infra/main.notenancy.bicepparam'
+        } catch {
+            $problems += "a parameter file naming one custom domain in '$domains' does not compile: $($_.Exception.Message)"
+        }
+    } finally {
+        Remove-Item -Path $scratch -Force -ErrorAction SilentlyContinue
+    }
+
+    $problems
+}
+
+# N7: with sign-in and without tenancy, the first administrator needs no tenant. No tenant setting
+# for it anywhere (the local stack, every settings file, the recipe), and an account's email is
+# unique on its own rather than within a tenant.
+function Get-FirstAdministratorTenancyProblems {
+    param([string] $AppRoot, [string] $AppName)
+
+    $problems = @()
+    $configuration = Join-Path $AppRoot "Source/Modules/Identity/$AppName.Identity.Infrastructure/Persistence/EntityConfiguration/UserConfiguration.cs"
+    if (-not (Test-Path $configuration)) {
+        $problems += "no UserConfiguration.cs at $configuration to read the account's email index from"
+    } else {
+        $text = Get-Content $configuration -Raw
+        if ($text -notmatch 'HasIndex\(\s*(\w+)\s*=>\s*\1\.Email\s*\)\s*\.IsUnique\(\s*\)') {
+            $problems += 'UserConfiguration.cs does not make the email unique on its own (HasIndex(p => p.Email).IsUnique())'
+        }
+        if ($text -match 'HasIndex\(\s*\w+\s*=>\s*new\s*\{[^}]*\bEmail\b') {
+            $problems += 'UserConfiguration.cs still indexes the email together with another column'
+        }
+    }
+
+    $places = @("Source/Hosting/$AppName.AppHost/Program.cs") + @($deployRecipeFiles)
+    foreach ($relative in $places) {
+        $full = Join-Path $AppRoot $relative
+        if (-not (Test-Path $full)) { $problems += "no $relative"; continue }
+        $hit = Select-String -Path $full -Pattern 'FirstAdministrator__Tenant|firstAdministratorTenant' -List
+        if ($hit) { $problems += "$relative line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+    }
+    $settingsFiles = @(Get-ChildItem -Path (Join-Path $AppRoot 'Source/Hosts') -Recurse -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    if (-not $settingsFiles) { $problems += 'no appsettings*.json under Source/Hosts' }
+    foreach ($settingsFile in $settingsFiles) {
+        $settings = Get-Content $settingsFile.FullName -Raw | ConvertFrom-Json
+        if ($null -ne (Get-JsonMember $settings 'FirstAdministrator', 'Tenant')) {
+            $problems += "$($settingsFile.FullName.Substring($AppRoot.Length)) sets FirstAdministrator:Tenant"
+        }
+    }
+
+    $problems
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -1140,6 +1481,56 @@ Invoke-Step 'Ignored --sign-in prints its note (generation only)' {
     }
 }
 
+# N1 to N3 and N7 on the shapes no case takes: --no-tenancy on its own (the module axes at their
+# defaults, so the dropped migrations are the option's doing and not another shape flag's), beside
+# sign-in, beside each other engine and beside --no-aspire. Generation only (no restore, no build), so
+# five shapes cost seconds; Contoso.Support builds and tests the option and the integration canary
+# runs the signed shape against a server. Every one of them names no tenancy anywhere, ships no
+# module migration and has a README that says how to create each first one.
+Invoke-Step '--no-tenancy on every shape (generation only)' {
+    $problems = @(Get-NoTenancyOptionProblems)
+    if ($problems) { throw "mmca-app --no-tenancy:`n  $($problems -join "`n  ")" }
+    Write-Host "  --no-tenancy is a switch, off unless given"
+
+    $probeApp = 'Solo.Probe'
+    foreach ($probe in @(
+            @{ Label = 'default shape'; Flags = @(); Engine = 'SqlServer'; SignIn = $false }
+            @{ Label = '--sign-in'; Flags = @('--sign-in'); Engine = 'SqlServer'; SignIn = $true }
+            @{ Label = '--database sqlite --no-aspire'; Flags = @('--database', 'sqlite', '--no-aspire'); Engine = 'Sqlite'; SignIn = $false }
+            @{ Label = '--database postgresql'; Flags = @('--database', 'postgresql'); Engine = 'PostgreSQL'; SignIn = $false }
+            @{ Label = '--no-aspire'; Flags = @('--no-aspire'); Engine = 'SqlServer'; SignIn = $false }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --no-tenancy --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) --no-tenancy failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $modules = @('Widgets')
+        if ($probe.SignIn) { $modules += 'Identity' }
+        $problems = @(Get-TenancyAbsenceProblems -AppRoot $probeRoot)
+        $problems += @(Get-UnshippedMigrationProblems -AppRoot $probeRoot -AppName $probeApp -Engine $probe.Engine -Modules $modules)
+        if ($probe.SignIn) {
+            if (-not (Test-Path (Join-Path $probeRoot 'Source/Modules/Identity'))) { $problems += 'the sign-in option was not applied, so the Identity module was never read' }
+            $problems += @(Get-FirstAdministratorTenancyProblems -AppRoot $probeRoot -AppName $probeApp)
+        }
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label) --no-tenancy:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): no tenancy anywhere, no shipped migration for $($modules -join ' or '), the README names each first migration$(if ($probe.SignIn) { ', a first administrator with no tenant' })"
+    }
+}
+
 foreach ($case in $cases) {
     $appName = $case.Name
 
@@ -1153,6 +1544,7 @@ foreach ($case in $cases) {
     if ($case.Database) { $shapeFlags += @('--database', $case.Database) }
     if ($case.NoAspire) { $shapeFlags += '--no-aspire' }
     if ($case.Child) { $shapeFlags += @('--child', $case.Child) }
+    if ($case.NoTenancy) { $shapeFlags += '--no-tenancy' }
     # The option flags change what ships switched on, not the code shape the Shape sweep reads, so
     # they are kept apart from $shapeFlags and checked by the Options step below.
     $optionFlags = @()
@@ -1375,6 +1767,7 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
             # applies one and not the other leaves a solution pointing at two engines at once.
             if ($case.Database -eq 'sqlite') { $shapePatterns += 'SqlServer', 'SQLServer' }
             if ($case.NoAspire) { $shapePatterns += 'AppHost' }
+            if ($case.NoTenancy) { $shapePatterns += 'ITenantEntity', 'TenantId' }
 
             $offenders = @(Find-TokenResidue -Roots @($appRoot) -Patterns $shapePatterns -Base $appRoot)
 
@@ -1513,6 +1906,28 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
+    # N2 to N4 and N6: the tenancy option, both ways round. The case without it holds none of it in
+    # any file or path, ships no module migration and deploys with no tenant parameter; every other
+    # case still carries it, which is what makes the absence non-vacuous.
+    $engine = switch ($case.Database) { 'sqlite' { 'Sqlite' } 'postgresql' { 'PostgreSQL' } default { 'SqlServer' } }
+    Invoke-Step "Tenancy $appName ($(if ($case.NoTenancy) { 'without tenancy' } else { 'tenant-aware' }))" {
+        if ($case.NoTenancy) {
+            $problems = @(Get-TenancyAbsenceProblems -AppRoot $appRoot)
+            $problems += @(Get-UnshippedMigrationProblems -AppRoot $appRoot -AppName $appName -Engine $engine -Modules @($case.Module))
+            if ($shipsDeployRecipe) { $problems += @(Get-TenancyRecipeProblems -AppRoot $appRoot -SkipCompile:$SkipBicep) }
+        } else {
+            $problems = @(Get-TenancyPresenceProblems -AppRoot $appRoot -AppName $appName -Module $case.Module -Aggregate $case.Aggregate)
+        }
+        if ($problems) {
+            throw "Tenancy check failed for ${appName}:`n  $($problems -join "`n  ")"
+        }
+        if ($case.NoTenancy) {
+            Write-Host "  no tenancy in any file or path, no shipped migration, the README names the first one$(if ($shipsDeployRecipe) { ', and a recipe with no tenant parameter that still offers a custom domain' })$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' })"
+        } else {
+            Write-Host "  $($case.Aggregate) implements ITenantEntity and the API host calls AddMultiTenancy"
+        }
+    }
+
     # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
     # BEFORE the case's own build, so its one build and test run covers them too. The script is told
     # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
@@ -1552,6 +1967,15 @@ identical to the shape sweep above. This is the check that tells them apart.
                 throw "A module or page added to the sign-in app $appName does not follow it:`n  $($problems -join "`n  ")"
             }
             Write-Host "  $signedModule behind [Authorize], its list page gated, $($case.Module) still the first module (outbox, data sources, recipe)"
+        }
+
+        # N5 in a tenant-aware app: the later module is tenant-aware too, with no flag passed.
+        Invoke-Step "Later module follows tenancy in $appName ($(if ($case.NoTenancy) { 'without tenancy' } else { 'tenant-aware' }))" {
+            $problems = @(Get-ModuleTenancyProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Aggregate $signedAggregate -Tenancy (-not $case.NoTenancy))
+            if ($problems) {
+                throw "The module added to $appName does not follow its tenancy:`n  $($problems -join "`n  ")"
+            }
+            Write-Host "  $signedAggregate $(if ($case.NoTenancy) { 'names no tenancy' } else { 'implements ITenantEntity and declares TenantId' })"
         }
     }
 
@@ -1993,6 +2417,16 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         }
 
         Write-Host "  no owner / description / Title / Opened tokens, and $newAggregate$newEventVerb* + $newTitle landed"
+    }
+
+    # N5 here: add-module.ps1 is told nothing about tenancy; the module it adds follows the solution.
+    # In an app without tenancy neither of the module's own trees names it.
+    Invoke-Step "Later module follows tenancy in $appName ($(if ($case.NoTenancy) { 'without tenancy' } else { 'tenant-aware' }))" {
+        $problems = @(Get-ModuleTenancyProblems -AppRoot $appRoot -AppName $appName -Module $newModule -Aggregate $newAggregate -Tenancy (-not $case.NoTenancy))
+        if ($problems) {
+            throw "$newModule, added to $appName through build/add-module.ps1, does not follow the solution's tenancy:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $newModule $(if ($case.NoTenancy) { 'names no tenancy in its own trees' } else { 'is tenant-aware' })"
     }
 
     # Every edit the script claims to make, asserted on the FILES rather than on its own output. A
