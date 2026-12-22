@@ -110,6 +110,12 @@ jobs:
             --query "[].[name, properties.latestReadyRevisionName]" -o tsv > previous-revisions.tsv
           cat previous-revisions.tsv
 
+      # Your own secrets (infra/DEPLOYMENT.md, "Your own settings and secrets") reach
+      # infra/main.bicepparam as environment variables of this step. For each one that file reads
+      # under secretValues, give this step an env block with one line per secret of the production
+      # environment:
+      #   env:
+      #     SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
       - name: Deploy main
         run: |
           set -euo pipefail

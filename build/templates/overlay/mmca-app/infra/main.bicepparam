@@ -37,6 +37,17 @@ param monthlyBudgetAmount = 100
 param budgetStartDate = '2027-01-01'
 param alertEmail = ''
 
+// Your own settings and secrets: what the app needs beyond what this recipe sets. A setting is its
+// configuration key in the environment-variable spelling (Smtp__Host for Smtp:Host) and a value,
+// for example { name: 'Smtp__Host', value: 'smtp.example.com' }. A secret setting names the vault
+// secret that holds its value, for example { name: 'Smtp__Password', secretName: 'smtp-password' },
+// and gets one line under secretValues further down. Steps: DEPLOYMENT.md, "Your own settings and
+// secrets".
+param apiSettings = []
+param uiSettings = []
+param apiSecretSettings = []
+param uiSecretSettings = []
+
 // ---- supplied by deploy.yml (repository variables and generated values) -------------------------
 
 param sqlEntraAdminName = readEnvironmentVariable('SQL_ADMIN_NAME', '')
@@ -48,3 +59,9 @@ param apiImage = readEnvironmentVariable('API_IMAGE', '')
 param uiImage = readEnvironmentVariable('UI_IMAGE', '')
 param originSigningKey = readEnvironmentVariable('ORIGIN_SIGNING_KEY', '')
 param trustedCallerSecret = readEnvironmentVariable('TRUSTED_CALLER_SECRET', '')
+
+// Your own secrets: vault secret name to the environment variable deploy.yml fills from a secret of
+// the production environment (its "Deploy main" step), for example
+//   'smtp-password': readEnvironmentVariable('SMTP_PASSWORD', '')
+// A value is never written here, and an empty one leaves the vault's secret as it is.
+param secretValues = {}

@@ -122,6 +122,58 @@ when the vault does not hold it yet (it checks through Azure Resource Manager, s
 plane is closed), so a redeploy never rotates the signing key under rows still waiting to run. To
 rotate one on purpose, add a new version in the vault from inside the network, then deploy.
 
+## Your own settings and secrets
+
+What the application needs beyond what the recipe sets (a mail relay, a payment provider, a feature
+switch) goes through five parameters of `infra/main.bicepparam`, so `main.bicep` itself stays as it
+is. A configuration key is written in its environment-variable spelling: `Smtp:Host` is `Smtp__Host`.
+
+A plain setting is one entry in `apiSettings` (the API host) or `uiSettings` (the UI host). Its value
+is readable in the portal, so never put a secret there:
+
+```bicep
+param apiSettings = [
+  { name: 'Smtp__Host', value: 'smtp.example.com' }
+  { name: 'Smtp__Port', value: '587' }
+]
+```
+
+A secret takes three lines, and its value is never written in a file:
+
+1. In `infra/main.bicepparam`, name the setting and the vault secret that will hold it, and read the
+   value from an environment variable:
+
+   ```bicep
+   param apiSecretSettings = [
+     { name: 'Smtp__Password', secretName: 'smtp-password' }
+   ]
+   param secretValues = {
+     'smtp-password': readEnvironmentVariable('SMTP_PASSWORD', '')
+   }
+   ```
+
+2. Store the value as a secret of the `production` environment, from the clipboard so it never
+   reaches a file or the shell history (PowerShell):
+
+   ```powershell
+   Get-Clipboard | gh secret set SMTP_PASSWORD --env production
+   ```
+
+3. In `.github/workflows/deploy.yml`, hand it to the `Deploy main` step:
+
+   ```yaml
+         - name: Deploy main
+           env:
+             SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+   ```
+
+The deployment writes the value to the vault through Azure Resource Manager and the container app
+reads it as a vault reference. A secret whose value arrives empty is left as the vault holds it, so
+removing the environment secret later does not clear it; the first deployment that names a secret
+must supply it, because a container app that references a vault secret that does not exist is
+refused. Do not repeat a setting the recipe already sets.
+To change a secret, update the environment secret and deploy again.
+
 ## Worth knowing
 
 - The hosts call `AddAzureKeyVaultConfiguration()`, `AddAzureMonitorExporter()` and

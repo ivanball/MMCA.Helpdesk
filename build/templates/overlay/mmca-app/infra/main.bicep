@@ -87,6 +87,35 @@ param originSigningKey string = ''
 @secure()
 param trustedCallerSecret string = ''
 
+// ---- your own settings and secrets ---------------------------------------------------------------
+// What the app needs beyond what this recipe knows about (a mail relay, a payment provider, a
+// feature switch) goes through these five parameters, so no resource below has to be edited.
+
+// One plain setting of a container app: the configuration key in its environment-variable spelling
+// (Smtp__Host for Smtp:Host) and its value. Never a secret: the value is readable in the portal.
+type appSetting = {
+  name: string
+  value: string
+}
+
+// One secret setting of a container app: the configuration key in its environment-variable spelling
+// and the name of the vault secret that holds its value (lower case, digits and hyphens).
+type appSecretSetting = {
+  name: string
+  secretName: string
+}
+
+param apiSettings appSetting[] = []
+param uiSettings appSetting[] = []
+param apiSecretSettings appSecretSetting[] = []
+param uiSecretSettings appSecretSetting[] = []
+
+// Vault secret name to value, for the secrets named above. A secret is written only when its value
+// is not empty, so a run that supplies none leaves the vault as it is. The first full deployment
+// must supply every one: a container app that names a vault secret that does not exist is refused.
+@secure()
+param secretValues object = {}
+
 // ---- names -------------------------------------------------------------------------------------
 
 var prefix = toLower(appName)
@@ -296,6 +325,15 @@ resource trustedCallerVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01'
   properties: { value: trustedCallerSecret }
 }
 
+// Your own secrets (secretValues), each written only when a value came with this run.
+resource ownVaultSecrets 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = [
+  for secret in items(secretValues): if (!empty(secret.value)) {
+    parent: keyVault
+    name: secret.key
+    properties: { value: secret.value }
+  }
+]
+
 // ---- private endpoints -------------------------------------------------------------------------
 
 // One endpoint and one private DNS zone per closed resource. The zone names come from the cloud's own
@@ -495,18 +533,26 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
       }
       registries: [ { server: registry.properties.loginServer, identity: appIdentity.id } ]
       // Key Vault references, resolved by the platform with the app identity at revision start.
-      secrets: [
-        {
-          name: originSigningSecretName
-          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${originSigningSecretName}'
+      secrets: concat(
+        [
+          {
+            name: originSigningSecretName
+            keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${originSigningSecretName}'
+            identity: appIdentity.id
+          }
+          {
+            name: trustedCallerSecretName
+            keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
+            identity: appIdentity.id
+          }
+        ],
+        // Your own secrets (apiSecretSettings), one vault reference per distinct secret.
+        map(union(map(apiSecretSettings, setting => setting.secretName), []), secretName => {
+          name: secretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${secretName}'
           identity: appIdentity.id
-        }
-        {
-          name: trustedCallerSecretName
-          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
-          identity: appIdentity.id
-        }
-      ]
+        })
+      )
     }
     template: {
       containers: [
@@ -535,7 +581,10 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             map(range(0, length(dedicatedTenants)), index => {
               name: 'Tenancy__Tenants__${dedicatedTenants[index]}__DataSources__Default__SQLServerConnectionString'
               value: sqlConnection(sqlServerFqdn, tenantDatabaseNames[index], appIdentity.properties.clientId)
-            })
+            }),
+            // Your own settings and secrets (apiSettings / uiSettings and the secret settings beside them).
+            apiSettings,
+            map(apiSecretSettings, setting => { name: setting.name, secretRef: setting.secretName })
           )
           probes: probes
         }
@@ -549,6 +598,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     databases
     originSigningSecret
     trustedCallerVaultSecret
+    ownVaultSecrets
     privateDnsZoneGroups
     privateDnsZoneLinks
   ]
@@ -601,13 +651,21 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         ]
       }
       registries: [ { server: registry.properties.loginServer, identity: appIdentity.id } ]
-      secrets: [
-        {
-          name: trustedCallerSecretName
-          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
+      secrets: concat(
+        [
+          {
+            name: trustedCallerSecretName
+            keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${trustedCallerSecretName}'
+            identity: appIdentity.id
+          }
+        ],
+        // Your own secrets (uiSecretSettings), one vault reference per distinct secret.
+        map(union(map(uiSecretSettings, setting => setting.secretName), []), secretName => {
+          name: secretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${secretName}'
           identity: appIdentity.id
-        }
-      ]
+        })
+      )
     }
     template: {
       containers: [
@@ -630,7 +688,10 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             flatten(map(range(0, length(browserHostTenants)), index => [
               { name: 'BrowserHostTenants__Hosts__${index}__Host', value: browserHostTenants[index].host }
               { name: 'BrowserHostTenants__Hosts__${index}__Tenant', value: browserHostTenants[index].tenant }
-            ]))
+            ])),
+            // Your own settings and secrets (apiSettings / uiSettings and the secret settings beside them).
+            uiSettings,
+            map(uiSecretSettings, setting => { name: setting.name, secretRef: setting.secretName })
           )
           probes: probes
         }
@@ -640,6 +701,7 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   }
   dependsOn: [
     trustedCallerVaultSecret
+    ownVaultSecrets
     privateDnsZoneGroups
     privateDnsZoneLinks
   ]
