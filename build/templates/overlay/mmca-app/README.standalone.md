@@ -111,6 +111,11 @@ Tests/
   a `Result` failure, not an exception, so the page shows an error rather than crashing).
 - **Every layer assembly must be registered in `HelpdeskArchitectureMap`.** Add a module or a layer
   and forget its `Module(...)` line, and the layering and isolation rules silently stop covering it.
+- **The outbox ships switched off, because the bus is in-process.** An integration event is
+  dispatched in the API process once the transaction commits, with no retry and no survival across
+  a stop. `"MessageBus": { "EnableOutbox": true }` in the API host's settings turns the outbox on
+  for an application that needs either (no migration: the table is part of the model either way). A broker
+  transport turns it on by itself, so never write `false` there: it is refused at startup.
 - **Every `MMCA.Common.*` version moves together.** There is no phased rollout and no per-package
   skew; `FrameworkVersionConsistencyTests` fails the build if a sweep is half finished.
 

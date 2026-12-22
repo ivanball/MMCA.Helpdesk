@@ -83,6 +83,29 @@ through the whole sequence.
   tests' `GlobalEntityTypes` with a reason. Add the marker unless every tenant truly shares the rows.
 - **Integration events are a frozen wire contract.** Version an event deliberately and update
   `ExpectedContract` in `IntegrationEventContractTests` in the same change.
+- **An event that must arrive in order implements `IHasOrderingKey` explicitly**:
+  `string? IHasOrderingKey.OrderingKey => ...`, never a public `OrderingKey` property. A public
+  property is a payload member, so it enters the frozen contract and the serialized event. Keep the
+  key as narrow as the ordering really is (one aggregate's id): rows that share a key are delivered
+  one at a time, and a failing row holds back the later rows of its key until it succeeds or is
+  dead-lettered.
+- **A publish names the entity it belongs with**: `IEventBus.PublishForAsync<Aggregate>(...)`, and
+  `IInternalCommandScheduler.ScheduleForAsync<Aggregate>(...)` for a deferred command. Each module
+  has its own database, and the owner is what puts the row in that database, in the transaction
+  that saves the entity. The owner-less `PublishAsync` and `ScheduleAsync` write to the one source
+  the host configures (`Outbox:DatabaseName`, `InternalCommands:DatabaseName`), which is another
+  module's database for every module but one. `OwnerRoutedMessagingTests` fails an owner-less call
+  in module code.
+- **The outbox is off on the in-process bus and on under a broker.** With no `MessageBus:Provider`
+  an integration event is dispatched in this process once the transaction commits: nothing retries
+  a failed handler, and an event raised just before the process stops is lost. Set
+  `MessageBus:EnableOutbox` to `true` in the API host's settings when an event has to survive
+  either; the table is part of the model either way, so no migration is needed. Never set it to `false`: a broker transport
+  turns the outbox on by itself and refuses an explicit `false` at startup.
+- **Code outside the command pipeline evicts cached reads through `IEntityCacheInvalidator`**
+  (`InvalidateAsync<Aggregate>()`): an integration event consumer, a scheduled job, a background
+  service. Cached reads are keyed per tenant, so `ICacheService.RemoveByPrefixAsync` called from
+  such code builds a key the read was never stored under and misses with no error.
 - **Every `MMCA.Common.*` package version moves together** in `Directory.Packages.props`.
 
 ## Folders and naming

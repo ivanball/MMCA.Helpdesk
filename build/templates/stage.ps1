@@ -15,7 +15,13 @@ Run it before packing, or to refresh a local install:
 
     pwsh build/templates/stage.ps1
     dotnet pack build/templates/MMCA.Templates.csproj -o ./artifacts
-    dotnet new install ./artifacts/MMCA.Templates.*.nupkg --force
+    dotnet new uninstall MMCA.Templates
+    dotnet new install ./artifacts/MMCA.Templates.<version>.nupkg
+
+Uninstall first, and repeat it until dotnet new reports the pack is not installed. Installing over
+an installed pack (with or without --force) can leave it registered twice, and the next
+instantiation then fails with "Sequence contains more than one matching element". smoke.ps1 does
+the same in its Install step.
 
 .PARAMETER OutputPath
 Staging root. Defaults to artifacts/template-staging/ (gitignored).
