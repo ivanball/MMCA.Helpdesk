@@ -1,0 +1,7 @@
+/// soft-delete flag + query filter, audit fields, and concurrency token from the framework base.
+==== next swap ====
+        // One live account per address. The framework's soft-delete convention filters a unique index to
+        // live rows, so a removed account frees its address.
+        builder.HasIndex(p => p.Email)
+            .IsUnique();
+

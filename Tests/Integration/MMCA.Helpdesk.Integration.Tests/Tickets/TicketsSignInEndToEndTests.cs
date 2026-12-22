@@ -19,12 +19,18 @@ public sealed class TicketsSignInEndToEndTests(HelpdeskIntegrationTestFixture fi
     public async Task SignedInMember_ListsTickets_WithTheBearer()
     {
         using var callers = new ApiCallers(Fixture);
+        // template:begin tenancySwap
         var registered = await callers.RegisteredMemberAsync(HelpdeskIntegrationTestFixture.FirstTenant);
+        // template:end tenancySwap
+        // template:begin tenancySwap
         var member = await callers.SignedInAsync(HelpdeskIntegrationTestFixture.FirstTenant, registered.Email!, registered.Password!);
 
+        // template:end tenancySwap
         using var response = await member.SendAsync(HttpMethod.Get, "Tickets");
 
+        // template:begin tenancySwap
         response.StatusCode.Should().Be(HttpStatusCode.OK, "a signed-in member lists the tickets of their tenant");
+        // template:end tenancySwap
     }
 
     [Fact]
@@ -32,8 +38,10 @@ public sealed class TicketsSignInEndToEndTests(HelpdeskIntegrationTestFixture fi
     {
         using var callers = new ApiCallers(Fixture);
 
+        // template:begin tenancySwap
         using var response = await callers.Visitor(HelpdeskIntegrationTestFixture.FirstTenant).SendAsync(HttpMethod.Get, "Tickets");
 
+        // template:end tenancySwap
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "the ticket endpoints require a signed-in caller");
     }
 
@@ -41,8 +49,10 @@ public sealed class TicketsSignInEndToEndTests(HelpdeskIntegrationTestFixture fi
     public async Task Member_ReadingTheChangeHistory_Gets403()
     {
         using var callers = new ApiCallers(Fixture);
+        // template:begin tenancySwap
         var member = await callers.RegisteredMemberAsync(HelpdeskIntegrationTestFixture.FirstTenant);
 
+        // template:end tenancySwap
         using var response = await member.SendAsync(HttpMethod.Get, TicketHistoryPath);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden, "a member holds no audit:view");
@@ -64,8 +74,10 @@ public sealed class TicketsSignInEndToEndTests(HelpdeskIntegrationTestFixture fi
     {
         using var callers = new ApiCallers(Fixture);
 
+        // template:begin tenancySwap
         using var response = await callers.Visitor(HelpdeskIntegrationTestFixture.FirstTenant).SendAsync(HttpMethod.Get, TicketHistoryPath);
 
+        // template:end tenancySwap
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "the change history is no longer anonymous");
     }
 }

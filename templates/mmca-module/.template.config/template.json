@@ -178,6 +178,12 @@
       "type": "computed",
       "value": "(signIn)"
     },
+    "noTenancy": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate the module for a solution without tenancy (dotnet new mmca-app --no-tenancy): its entities carry no tenant (no ITenantEntity, no TenantId), so its rows are shared by everyone who may call it. build/add-module.ps1 in such a solution passes this for you."
+    },
 
     "database": {
       "type": "parameter",

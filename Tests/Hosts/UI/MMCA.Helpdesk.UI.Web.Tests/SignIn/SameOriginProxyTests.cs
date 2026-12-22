@@ -55,6 +55,8 @@ public sealed class SameOriginProxyTests(HelpdeskUiHostApplicationFactory factor
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
+            // template:begin tenancySwap
             BaseAddress = new Uri("https://" + HelpdeskUiHostApplicationFactory.AcmeHost),
+            // template:end tenancySwap
         });
 }

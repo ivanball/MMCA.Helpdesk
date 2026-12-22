@@ -14,7 +14,9 @@ namespace MMCA.Helpdesk.Identity.Application.Users.Authentication;
 /// The framework's sign-in, registration and session flows over the account table. Registering makes
 /// a <see cref="UserRole.Member"/> (an Administrator is only ever seeded); the access token carries the
 /// account's role name, which the permission grants key on, and is minted through the session issuer's
+/// template:begin tenancySwap
 /// token service, the one that adds the tenant claim. Only an active account signs in or refreshes.
+/// template:end tenancySwap
 /// </summary>
 public sealed class IdentityAuthenticationService(
     IUnitOfWork unitOfWork,

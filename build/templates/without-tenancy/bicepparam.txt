@@ -1,0 +1,3 @@
+// The custom domains the UI serves, as bare host names, for example 'support.contoso.com'. Each
+// one is bound to the UI app with a managed certificate: steps in DEPLOYMENT.md, "A custom domain".
+param customDomains = []

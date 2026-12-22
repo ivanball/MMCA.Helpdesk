@@ -10,9 +10,11 @@ using MMCA.Common.Shared.ValueObjects.Contact;
 namespace MMCA.Helpdesk.Identity.Domain.Users;
 
 /// <summary>
+/// template:begin tenancySwap
 /// A person who signs in. Created through the <see cref="Create"/> factory (returns a
 /// <see cref="Result{T}"/>), owned by one tenant (<see cref="ITenantEntity"/>): the same email may
 /// hold one account in each tenant, and an account signs in only under its own.
+/// template:end tenancySwap
 /// <para>
 /// The id is database-generated, and nothing listens for a new account, so <see cref="Create"/>
 /// raises no domain event. The password material is internal: the framework's sign-in service reads
@@ -21,7 +23,9 @@ namespace MMCA.Helpdesk.Identity.Domain.Users;
 /// </summary>
 [IdValueGenerated]
 public sealed class User : AuditableAggregateRootEntity<UserIdentifierType>,
+    // template:begin tenancy
     ITenantEntity,
+    // template:end tenancy
     IPasswordChangeableUser,
     IEmailIdentifiedUser,
     IAnonymizable
@@ -60,6 +64,7 @@ public sealed class User : AuditableAggregateRootEntity<UserIdentifierType>,
     /// <summary>Gets whether the account may sign in.</summary>
     public UserLifecycle Status { get; private set; }
 
+    // template:begin tenancy
     /// <summary>
     /// Gets the owning tenant. Written by the framework's tenant interceptor on insert from the tenant
     /// resolved for the scope (a request's, or the one the first-administrator seeder sets); domain
@@ -67,6 +72,7 @@ public sealed class User : AuditableAggregateRootEntity<UserIdentifierType>,
     /// </summary>
     public string TenantId { get; private set; } = string.Empty;
 
+    // template:end tenancy
     /// <summary>Gets the password hash; empty while no password is set.</summary>
     [Sensitive]
     internal byte[] PasswordHash { get; private set; } = [];
@@ -136,7 +142,7 @@ public sealed class User : AuditableAggregateRootEntity<UserIdentifierType>,
 
     /// <summary>
     /// Removes the personal data in place for an erasure request (ADR-005): the address becomes a
-    /// placeholder unique to this account (so the per-tenant unique index still holds), the name a fixed
+    /// placeholder unique to this account (so the unique email index still holds), the name a fixed
     /// text, and the password goes, so no password signs in to it again. Only [Pii] members and the
     /// password material move (status is not personal data; <see cref="Deactivate"/> is a separate
     /// step). The row stays, so references and the audit history survive. Idempotent.

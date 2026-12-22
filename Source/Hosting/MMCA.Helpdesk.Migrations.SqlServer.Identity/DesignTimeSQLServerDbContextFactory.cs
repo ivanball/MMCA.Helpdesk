@@ -42,7 +42,9 @@ public sealed class DesignTimeSQLServerDbContextFactory : IDesignTimeDbContextFa
 
             // Framework tables that only exist when the host opts in. Keep these in step with the host's
             // AuditTrail:Enabled / Scheduler:Enabled, or the scaffolded model drifts from the running one.
+            // template:begin tenancy
             // Tenancy needs no flag here: the TenantId column follows from ITenantEntity on the account.
+            // template:end tenancy
             // No EnableWebhooks: the webhook subscription table lives in the Default source only.
             options.EnableAuditTrail = true;
             options.EnableScheduler = true;

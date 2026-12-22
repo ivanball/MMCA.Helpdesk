@@ -1,0 +1,45 @@
+/// The one way every integration test makes a caller of the API: a visitor (no token, as the
+/// anonymous sign-in surface needs), a member who registered, or the administrator the host seeds
+/// from the <c>FirstAdministrator</c> settings. A signed-in caller sends its bearer token.
+==== next swap ====
+    /// <summary>A caller with no token.</summary>
+==== next swap ====
+    public ApiCaller Visitor() => new(NewClient(), tokens: null, email: null, password: null);
+==== next swap ====
+    /// <summary>Registers a new member and returns them signed in.</summary>
+==== next swap ====
+    public async Task<ApiCaller> RegisteredMemberAsync(string? email = null)
+==== next swap ====
+        using var response = await RegisterAsync(email, password);
+==== next swap ====
+        response.StatusCode.Should().Be(HttpStatusCode.Created, "a visitor registers: {0}", await response.Content.ReadAsStringAsync());
+==== next swap ====
+        return new ApiCaller(NewClient(), tokens, email, password);
+==== next swap ====
+    /// <summary>Posts a registration as a visitor and returns the raw answer.</summary>
+==== next swap ====
+    public Task<HttpResponseMessage> RegisterAsync(string email, string password) =>
+        Visitor().SendAsync(HttpMethod.Post, "Auth/register", new RegisterRequest(email, password, "Test", "Member"));
+==== next swap ====
+    /// <summary>Signs in as a visitor and returns the raw answer.</summary>
+==== next swap ====
+    public Task<HttpResponseMessage> LoginAsync(string email, string password) =>
+        Visitor().SendAsync(HttpMethod.Post, "Auth/login", new LoginRequest(email, password));
+==== next swap ====
+    public async Task<ApiCaller> SignedInAsync(string email, string password)
+==== next swap ====
+        using var response = await LoginAsync(email, password);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "{0} signs in: {1}", email, await response.Content.ReadAsStringAsync());
+==== next swap ====
+        return new ApiCaller(NewClient(), tokens, email, password);
+==== next swap ====
+/// <summary>One caller of the API: a visitor, or a signed-in account.</summary>
+==== next swap ====
+    internal ApiCaller(HttpClient client, AuthenticationResponse? tokens, string? email, string? password)
+==== next swap ====
+    /// Builds a request as this caller: a signed-in caller sends its bearer token, a visitor none.
+==== next swap ====
+        }
+
+==== next swap ====
+    public ApiCaller WithTokens(AuthenticationResponse tokens) => new(_client, tokens, Email, Password);

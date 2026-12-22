@@ -9,19 +9,25 @@ namespace MMCA.Helpdesk.Tickets.Domain.Tickets;
 
 /// <summary>
 /// A comment on a <see cref="Ticket"/>. Child entity of the Ticket aggregate; created and managed
+/// template:begin tenancySwap
 /// through the aggregate root, never directly. Marked <see cref="ITenantEntity"/> so the child rows
 /// carry the same isolation as the root; <see cref="IAuditedEntity"/> is deliberately NOT applied
+/// template:end tenancySwap
 /// here, because the audit trail records history per aggregate.
 /// </summary>
 [IdValueGenerated]
+// template:begin tenancySwap
 public sealed class TicketComment : AuditableBaseEntity<TicketCommentId>, ITenantEntity
+// template:end tenancySwap
 {
     [Navigation]
     public Ticket? Ticket { get; private set; }
 
+    // template:begin tenancy
     // Owning tenant, stamped by the framework's tenant interceptor on insert (see Ticket.TenantId).
     public string TenantId { get; private set; } = string.Empty;
 
+    // template:end tenancy
     public TicketIdentifierType TicketId { get; init; }
 
     public string Body { get; private set; }

@@ -1,3 +1,5 @@
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
+    // template:begin tenancySwap
     .AddBrowserOriginForwarding()
     .AddTenantFromBrowserHost(builder.Configuration);
+    // template:end tenancySwap

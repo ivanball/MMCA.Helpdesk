@@ -1,0 +1,21 @@
+///   <item>the save: the unique email index holds over live rows.</item>
+==== next swap ====
+internal sealed class InMemoryAccountStore : IUnitOfWork
+==== next swap ====
+    public InMemoryUserRepository Users { get; } = new();
+==== next swap ====
+    /// <summary>Seeds a saved account, with a database id.</summary>
+==== next swap ====
+    public User Seed(User user)
+==== next swap ====
+            .GroupBy(user => user.Email.Value.ToUpperInvariant())
+==== next swap ====
+            throw new InvalidOperationException("Simulated unique index violation: IX_Users_Email.");
+==== next swap ====
+/// <summary>A list-backed user repository with the soft-delete filter of the real one.</summary>
+==== next swap ====
+internal sealed class InMemoryUserRepository : IRepository<User, int>
+==== next swap ====
+    /// <summary>Gets every row, removed ones included.</summary>
+==== next swap ====
+        return _rows.Where(row => !row.IsDeleted);

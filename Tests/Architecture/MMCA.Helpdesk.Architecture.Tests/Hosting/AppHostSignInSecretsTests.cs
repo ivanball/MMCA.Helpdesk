@@ -6,7 +6,9 @@ namespace MMCA.Helpdesk.Architecture.Tests.Hosting;
 /// Pins the sign-in secrets of a local run in the AppHost, read from its source text so no orchestrator
 /// starts: the web host signs access tokens with HS256 from a key that is a generated, persisted secret
 /// parameter, and the first administrator's password is a SECOND generated secret parameter. The
+/// template:begin tenancySwap
 /// administrator's email, name and tenant (<c>acme</c>) are plain values. Neither secret is a literal.
+/// template:end tenancySwap
 /// </summary>
 /// <remarks>
 /// A solution scaffolded without an orchestration project has no AppHost to read, so the facts skip
@@ -77,12 +79,14 @@ public sealed partial class AppHostSignInSecretsTests
         EnvironmentValue(source, key).Should().StartWith("\"", "{0} is not a secret, so it is a plain value", key);
     }
 
+    // template:begin tenancy
     [Fact]
     public void AppHost_CreatesTheFirstAdministrator_InTheAcmeTenant() =>
         AppHostSource().Should().MatchRegex(
             @"WithEnvironment\(\s*""FirstAdministrator__Tenant""\s*,\s*""acme""\s*\)",
             "the seeded administrator belongs to the tenant a local browser on localhost resolves to");
 
+    // template:end tenancy
     [Fact]
     public void AppHost_RoutesTheIdentityDataSource() =>
         AppHostSource().Should().MatchRegex(

@@ -7,8 +7,10 @@ namespace MMCA.Helpdesk.UI.Web.Hosting;
 /// Keeps the framework's same-origin API proxy from forwarding anything. The protected session handoff
 /// this host needs comes only with <c>MapCommonSameOriginApiProxy</c>, which also maps
 /// <c>{PathPrefix}/{**path}</c> (by default <c>/api/**</c>) and forwards it to the API with the caller's
+/// template:begin tenancySwap
 /// headers. The API trusts the <c>X-Tenant-Id</c> header because this host's server-side clients are its
 /// one caller, so on this host's public address the prefix would let anyone name a tenant. Every page
+/// template:end tenancySwap
 /// calls the API server-side, so nothing is served under the prefix: any method, signed in or not,
 /// whatever the headers, is answered 404 and the API is never called.
 /// </summary>

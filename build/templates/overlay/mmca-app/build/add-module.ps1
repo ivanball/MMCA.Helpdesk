@@ -332,8 +332,14 @@ $Manual
 function Get-JsonObjectRange {
     param([hashtable] $Document, [string] $Key, [switch] $Optional)
 
+# template:begin tenancy
     # TOP-LEVEL keys only. A nested object can carry the same name as a root one, and a per-tenant
     # "DataSources" override under the tenancy section is exactly that case. Rewriting the nested
+# template:end tenancy
+# template:begin noTenancy
+    # TOP-LEVEL keys only. A nested object can carry the same name as a root one (a section that
+    # overrides "DataSources" or "ConnectionStrings" for part of the app). Rewriting the nested
+# template:end noTenancy
     # object instead of the root one produces a file that is still valid JSON and silently wrong, so
     # the search tracks brace depth and only accepts a match sitting directly in the root object.
     $openPattern = '^\s*"' + [regex]::Escape($Key) + '"\s*:\s*\{'
@@ -525,8 +531,14 @@ $engineSpellings = @{
     'postgresql' = @{ Name = 'PostgreSQL'; Upper = 'PostgreSQL' }
 }
 
+# template:begin tenancy
 # Read from the top-level ConnectionStrings section rather than from anywhere in the file: a
 # per-tenant override further up carries the same key spelling, and a nested hit would answer for a
+# template:end tenancy
+# template:begin noTenancy
+# Read from the top-level ConnectionStrings section rather than from anywhere in the file: a nested
+# override can carry the same key spelling, and a nested hit would answer for a
+# template:end noTenancy
 # section this script does not route. Ordinal comparison, so the shorter key cannot match inside the
 # longer one.
 $settingsProbe = Get-TextDocument $webSettings
@@ -663,6 +675,9 @@ Write-Host "  existing      $($existingModules -join ', ')"
 Write-Host "  first module  $firstModule (the Default source; the outbox is pinned to it)"
 Write-Host "  $(if ($Resume) { 'resuming     ' } else { 'adding       ' }) $Name (aggregate $Aggregate)"
 Write-Host "  languages     $(if ($englishOnly) { 'English only (no Spanish resource under Source/)' } else { 'English and Spanish' })"
+# template:begin noTenancy
+Write-Host "  tenancy       none: the solution was generated with --no-tenancy, and so is this module"
+# template:end noTenancy
 Write-Host "  sign-in       $(if ($signIn) { 'yes (Source/Modules/Identity): the controller requires a signed-in caller' } else { 'no: the controller is anonymous' })"
 Write-Host "  web host      $webHostName"
 Write-Host "  app host      $(if ($appHostDir) { [IO.Path]::GetFileName($appHostDir) } else { 'none (this solution has no orchestration project)' })"
@@ -695,6 +710,11 @@ if ($NoOwner) { $templateArgs += '--no-owner' }
 if ($NoDescription) { $templateArgs += '--no-description' }
 if ($englishOnly) { $templateArgs += '--no-spanish' }
 if ($signIn) { $templateArgs += '--sign-in' }
+# template:begin noTenancy
+# This solution was generated without tenancy, and this copy of the script exists only in such a
+# solution, so every module it adds is generated the same way: no tenancy marker on its entities.
+$templateArgs += '--no-tenancy'
+# template:end noTenancy
 
 $moduleRoot = Join-Path $modulesRoot $Name
 if ($Resume) {

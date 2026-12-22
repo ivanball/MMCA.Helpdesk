@@ -18,6 +18,7 @@ var sql = builder.AddSqlServer("sql")
 
 var helpdeskDb = sql.AddDatabase("helpdesk", "Helpdesk");
 
+// template:begin tenancy
 // Multi-tenancy demo (MMCA.Common v1.150.0). Two tenants show the two isolation modes the framework
 // supports at once: "acme" is any tenant WITHOUT an override and shares the pooled database above
 // (shared schema, rows separated by the TenantId query filter), while "globex" is routed onto its own
@@ -26,6 +27,7 @@ var helpdeskDb = sql.AddDatabase("helpdesk", "Helpdesk");
 // The web host migrates this database on startup like any other tenant target.
 var globexDb = sql.AddDatabase("helpdesk-globex", "Helpdesk_Globex");
 
+// template:end tenancy
 // template:begin signIn
 // The Identity module owns its own database (the accounts and their refresh sessions); the web host
 // migrates it at startup from its own migrations project.
@@ -41,9 +43,11 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
     .WithSQLServerDataSource(identityDb, "Identity")
     // template:end signIn
     .WithEnvironment("ConnectionStrings__SQLServerConnectionString", helpdeskDb.Resource.ConnectionStringExpression)
+    // template:begin tenancy
     .WithEnvironment(
         "Tenancy__Tenants__globex__DataSources__Default__SQLServerConnectionString",
         globexDb.Resource.ConnectionStringExpression)
+    // template:end tenancy
     .WaitFor(sql)
     // Declares the readiness probe as this resource's health check, which is what makes a downstream
     // WaitFor(web) mean "wait until the API is HEALTHY" instead of "wait until its process started".
@@ -54,10 +58,12 @@ var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.He
     .WithExternalHttpEndpoints();
 
 // template:end sqlserver
+// template:begin tenancySwap
 // Origin signing (MMCA.Common 1.343.0). Every outbox and internal-command row the web host drains
 // carries the user, roles, permissions and tenant of the request that wrote it, and the host restores
 // them before the handler runs. Signing those rows means a row written straight into the table cannot
 // run as a user or tenant it picked. The key is a generated secret parameter (64 letters and digits)
+// template:end tenancySwap
 // persisted to this AppHost's user secrets, so it survives restarts and never sits in source; a
 // deployment brings its own key from its secret store (README, "Before you deploy"). Enforce refuses an
 // unsigned or altered origin from EnforceAfterUtc on: rows written before that instant, by a build
@@ -93,7 +99,7 @@ web.WithEnvironment("RateLimiting__TrustedCallerSecret", trustedCallerSecret);
 // Sign-in (the Identity module). The web host issues its own HS256 access tokens, signed with a
 // generated secret: 64 letters and digits, a multiple of four characters as a base64 key needs,
 // persisted to this AppHost's user secrets so a restart keeps every session valid. The first
-// administrator of the acme tenant is seeded at startup with a second generated secret as their
+// administrator is seeded at startup with a second generated secret as their
 // password; read it from the AppHost's parameters in the dashboard to sign in. A deployment brings
 // both from its secret store (RS256 keys instead of the shared secret), never from this file.
 var jwtSigningKey = builder.AddParameter(
@@ -110,9 +116,13 @@ var firstAdministratorPassword = builder.AddParameter(
 web
     .WithEnvironment("Jwt__SigningAlgorithm", "HS256")
     .WithEnvironment("Jwt__SecretForKey", jwtSigningKey)
+// template:end signIn
+// template:begin signInTenancySwap
     .WithEnvironment("FirstAdministrator__Email", "admin@acme.example")
     .WithEnvironment("FirstAdministrator__Name", "Acme Administrator")
     .WithEnvironment("FirstAdministrator__Tenant", "acme")
+// template:end signInTenancySwap
+// template:begin signIn
     .WithEnvironment("FirstAdministrator__Password", firstAdministratorPassword);
 
 // template:end signIn

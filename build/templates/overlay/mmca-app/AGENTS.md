@@ -36,6 +36,10 @@ module compiles and still misses wiring that the templates get right and the tes
   leaves all of those to you. In a solution generated with sign-in (it has `Source/Modules/Identity`)
   the script passes `--sign-in`, so the new module's endpoints require a signed-in caller; Identity is
   never counted as the first module.
+<!-- template:begin noTenancy -->
+  This solution was generated with `--no-tenancy`, and the script passes it on, so the new module's
+  rows are shared by every caller its endpoints admit, like the first module's.
+<!-- template:end noTenancy -->
 - **A command (write) slice**: from `Source/Modules/<Module>/<App>.<Module>.Application/<Module>/UseCases`,
   `dotnet new mmca-command -n <UseCase> --app <App> --module <Module> --aggregate <Aggregate> --domain-method <Method>`.
   Add `--child-collection <Navigation>` only when the handler must eager-load a child collection.
@@ -82,8 +86,10 @@ through the whole sequence.
 - **Errors are `Result` / `Result<T>`, not exceptions.** Aggregates are created through a static
   `Create(...)` factory returning `Result<T>`, never a public constructor, with invariants composed
   through `Result.Combine`.
+<!-- template:begin tenancy -->
 - **Every module entity is tenant-scoped (`ITenantEntity`) or declared global** in the architecture
   tests' `GlobalEntityTypes` with a reason. Add the marker unless every tenant truly shares the rows.
+<!-- template:end tenancy -->
 - **Integration events are a frozen wire contract.** Version an event deliberately and update
   `ExpectedContract` in `IntegrationEventContractTests` in the same change.
 - **An event that must arrive in order implements `IHasOrderingKey` explicitly**:
@@ -107,8 +113,14 @@ through the whole sequence.
   turns the outbox on by itself and refuses an explicit `false` at startup.
 - **Code outside the command pipeline evicts cached reads through `IEntityCacheInvalidator`**
   (`InvalidateAsync<Aggregate>()`): an integration event consumer, a scheduled job, a background
+<!-- template:begin tenancy -->
   service. Cached reads are keyed per tenant, so `ICacheService.RemoveByPrefixAsync` called from
   such code builds a key the read was never stored under and misses with no error.
+<!-- template:end tenancy -->
+<!-- template:begin noTenancy -->
+  service. The framework builds the keys of cached reads itself, so `ICacheService.RemoveByPrefixAsync`
+  called from such code can build a key the read was never stored under and miss with no error.
+<!-- template:end noTenancy -->
 - **Every `MMCA.Common.*` package version moves together** in `Directory.Packages.props`.
 
 ## Folders and naming

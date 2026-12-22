@@ -13,9 +13,11 @@ namespace MMCA.Helpdesk.Identity.Application.Tests.Users.Authentication;
 
 /// <summary>
 /// The sign-in service over the framework base: registering makes a Member, the access token carries
+/// template:begin tenancySwap
 /// the id, email, role name and display name and is minted through the session issuer's token service
 /// (the one that adds the tenant claim), only an active, not-removed account signs in or refreshes,
 /// accounts are owned by one tenant, and an external provider sign-in is refused.
+/// template:end tenancySwap
 /// </summary>
 public sealed class IdentityAuthenticationServiceTests : IDisposable
 {
@@ -25,8 +27,10 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
     private readonly IdentityApplicationHarness _harness = new();
     private readonly string _password = IdentityApplicationHarness.NewValidPassword();
 
+    // template:begin tenancy
     public IdentityAuthenticationServiceTests() => _harness.Tenant.StartNewScope(IdentityApplicationHarness.FirstTenant);
 
+    // template:end tenancy
     [Fact]
     public void Service_IsTheFrameworkAuthenticationService() =>
         typeof(IdentityAuthenticationService).Should().BeAssignableTo<IAuthenticationService>()
@@ -62,6 +66,7 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         token.FullName.Should().Be(user.Name);
     }
 
+    // template:begin tenancy
     [Fact]
     public async Task Register_MintsThroughTheSessionIssuersTokenService_SoTheTenantClaimIsAdded()
     {
@@ -73,11 +78,16 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         _harness.IssuedTokens.Should().ContainSingle().Which.ScopeTenant.Should().Be(IdentityApplicationHarness.FirstTenant);
     }
 
+    // template:end tenancy
     [Fact]
+    // template:begin tenancySwap
     public async Task Register_WithAnEmailAlreadyUsedInTheSameTenant_IsRefused()
+    // template:end tenancySwap
     {
+        // template:begin tenancySwap
         _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, IdentityApplicationHarness.NewValidPassword());
 
+        // template:end tenancySwap
         var result = await _harness.Authentication().RegisterAsync(Registration(" Robin.Example@Example.TEST "), cancellationToken: Ct);
 
         result.IsFailure.Should().BeTrue();
@@ -86,6 +96,7 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         _harness.IssuedTokens.Should().BeEmpty();
     }
 
+    // template:begin tenancy
     [Fact]
     public async Task Register_WithAnEmailUsedOnlyInAnotherTenant_IsAccepted()
     {
@@ -99,25 +110,32 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
             .Should().BeEquivalentTo(IdentityApplicationHarness.FirstTenant, IdentityApplicationHarness.SecondTenant);
     }
 
+    // template:end tenancy
     [Fact]
     public async Task Login_ActiveAccount_ReturnsTokensCarryingItsClaims()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Administrator, IdentityApplicationHarness.FirstTenant, _password);
 
+        // template:end tenancySwap
         var result = await _harness.Authentication().LoginAsync(new LoginRequest(Email, _password), cancellationToken: Ct);
 
         result.IsSuccess.Should().BeTrue(Codes(result));
         result.Value.AccessToken.Should().NotBeNullOrWhiteSpace();
         var token = _harness.IssuedTokens.Should().ContainSingle().Subject;
+        // template:begin tenancySwap
         token.Should().Be(new IssuedToken(user.Id, Email, UserRoleName.Administrator, user.Name, IdentityApplicationHarness.FirstTenant));
+        // template:end tenancySwap
         _harness.UnstampedIssues.Should().Be(0);
     }
 
     [Fact]
     public async Task Login_WrongPassword_IsRefused()
     {
+        // template:begin tenancySwap
         _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
 
+        // template:end tenancySwap
         var result = await _harness.Authentication().LoginAsync(new LoginRequest(Email, IdentityApplicationHarness.NewValidPassword()), cancellationToken: Ct);
 
         result.IsFailure.Should().BeTrue();
@@ -127,7 +145,9 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
     [Fact]
     public async Task Login_DeactivatedAccount_IsRefusedAsNotActive()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
+        // template:end tenancySwap
         user.Deactivate().IsSuccess.Should().BeTrue();
 
         var result = await _harness.Authentication().LoginAsync(new LoginRequest(Email, _password), cancellationToken: Ct);
@@ -140,7 +160,9 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
     [Fact]
     public async Task Login_RemovedAccount_IsRefused()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
+        // template:end tenancySwap
         user.Delete().IsSuccess.Should().BeTrue();
 
         var result = await _harness.Authentication().LoginAsync(new LoginRequest(Email, _password), cancellationToken: Ct);
@@ -149,6 +171,7 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         _harness.IssuedTokens.Should().BeEmpty();
     }
 
+    // template:begin tenancy
     [Fact]
     public async Task Login_AccountOfAnotherTenant_IsRefused()
     {
@@ -160,10 +183,13 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         _harness.IssuedTokens.Should().BeEmpty();
     }
 
+    // template:end tenancy
     [Fact]
     public async Task Refresh_ActiveAccount_ReturnsAFreshToken()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
+        // template:end tenancySwap
         var presented = "expired-" + Guid.NewGuid().ToString("N");
         _harness.TokenNames(presented, user.Id);
 
@@ -172,13 +198,17 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
         result.IsSuccess.Should().BeTrue(Codes(result));
         result.Value.AccessToken.Should().NotBeNullOrWhiteSpace();
         _harness.IssuedTokens.Should().ContainSingle().Which.UserId.Should().Be(user.Id);
+        // template:begin tenancySwap
         _harness.UnstampedIssues.Should().Be(0, "the refreshed token must carry the tenant claim too");
+        // template:end tenancySwap
     }
 
     [Fact]
     public async Task Refresh_DeactivatedAccount_IsRefusedAsNotActive()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
+        // template:end tenancySwap
         user.Deactivate().IsSuccess.Should().BeTrue();
         var presented = "expired-" + Guid.NewGuid().ToString("N");
         _harness.TokenNames(presented, user.Id);
@@ -197,7 +227,9 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
     [Fact]
     public async Task Refresh_RemovedAccount_IsRefused()
     {
+        // template:begin tenancySwap
         var user = _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
+        // template:end tenancySwap
         user.Delete().IsSuccess.Should().BeTrue();
         var presented = "expired-" + Guid.NewGuid().ToString("N");
         _harness.TokenNames(presented, user.Id);
@@ -229,8 +261,10 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
     [Fact]
     public async Task ExternalLogin_ForAnExistingAccount_IsStillRefused()
     {
+        // template:begin tenancySwap
         _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.FirstTenant, _password);
 
+        // template:end tenancySwap
         var result = await _harness.Authentication().ExternalLoginAsync(
             "SomeProvider",
             Guid.NewGuid().ToString("N"),

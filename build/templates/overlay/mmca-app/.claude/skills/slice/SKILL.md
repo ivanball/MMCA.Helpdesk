@@ -41,7 +41,12 @@ it first.
    `Tests/Modules/<Module>/<App>.<Module>.Domain.Tests/`, beside the existing aggregate tests.
 7. **Verify.** Run `dotnet build <App>.slnx` and `dotnet test --solution <App>.slnx` and show the
    summary lines. Warnings are errors, so a build reporting any warning is a failure. The
+<!-- template:begin tenancy -->
    architecture tests (validator coverage, cache invalidation, folder width, tenant scope) are part
+<!-- template:end tenancy -->
+<!-- template:begin noTenancy -->
+   architecture tests (validator coverage, cache invalidation, folder width) are part
+<!-- template:end noTenancy -->
    of that run; a red one names the rule the slice broke.
 
 ## Constraints

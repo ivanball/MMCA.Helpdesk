@@ -1,0 +1,4 @@
+// Origin signing (MMCA.Common 1.343.0). Every outbox and internal-command row the web host drains
+// carries the user, roles and permissions of the request that wrote it, and the host restores
+// them before the handler runs. Signing those rows means a row written straight into the table cannot
+// run as a user it picked. The key is a generated secret parameter (64 letters and digits)

@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 # The integration tier: Tests/Integration boots the real API host in-process against a throwaway
-# database on a real SQL Server and proves tenant separation by behaviour over HTTP. It lives in its
+# database on a real SQL Server and exercises the app over HTTP, as a caller would. It lives in its
 # own solution (MMCA.Helpdesk.Integration.slnx), so the CI workflow's build-and-test job keeps running
 # with no database. The SQL Server here is a service container; the test fixture reads its address
 # from HELPDESK_TEST_SQL_BASE and creates, migrates and drops its own database on it.
@@ -57,7 +57,7 @@ jobs:
           --report-xunit-xml --report-xunit-xml-filename MMCA.Helpdesk.Integration.Tests.xml
           --results-directory "$RUNNER_TEMP/integration-results"
 
-      # The xUnit report is the one record of what this tier proved (tenant separation) on a machine
+      # The xUnit report is the one record of what this tier proved on a machine
       # with a database, so it is kept whether the run passed or failed.
       - name: Upload the test report
         if: ${{ !cancelled() }}

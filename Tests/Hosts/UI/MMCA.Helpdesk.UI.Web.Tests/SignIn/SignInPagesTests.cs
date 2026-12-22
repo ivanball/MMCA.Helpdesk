@@ -53,7 +53,9 @@ public sealed class SignInPagesTests(HelpdeskUiHostApplicationFactory factory)
 
         pages.Where(type => IsOpen(type) || !type.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any())
             .Select(type => type.FullName)
+            // template:begin tenancySwap
             .Should().BeEmpty("every page of the host shows a tenant's data, so each one declares [Authorize]");
+        // template:end tenancySwap
     }
 
     public static TheoryData<string> ClosedRoutes() =>
@@ -87,7 +89,9 @@ public sealed class SignInPagesTests(HelpdeskUiHostApplicationFactory factory)
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,
+            // template:begin tenancySwap
             BaseAddress = new Uri("https://" + HelpdeskUiHostApplicationFactory.AcmeHost),
+            // template:end tenancySwap
         });
 
     private static IEnumerable<Type> RoutablePages() =>

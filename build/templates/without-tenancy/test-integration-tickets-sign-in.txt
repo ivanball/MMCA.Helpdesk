@@ -1,0 +1,15 @@
+        var registered = await callers.RegisteredMemberAsync();
+==== next swap ====
+        var member = await callers.SignedInAsync(registered.Email!, registered.Password!);
+
+==== next swap ====
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "a signed-in member lists the tickets");
+==== next swap ====
+        using var response = await callers.Visitor().SendAsync(HttpMethod.Get, "Tickets");
+
+==== next swap ====
+        var member = await callers.RegisteredMemberAsync();
+
+==== next swap ====
+        using var response = await callers.Visitor().SendAsync(HttpMethod.Get, TicketHistoryPath);
+

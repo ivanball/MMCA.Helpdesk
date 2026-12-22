@@ -1,6 +1,8 @@
 // Everything the app needs beyond foundation.bicep: a virtual network, the Container Apps environment
+// template:begin tenancySwap
 // inside it, the API and UI container apps, one Azure SQL database per module (and per dedicated
 // tenant) on one server, the Key Vault holding the two runtime secrets, the storage account holding
+// template:end tenancySwap
 // the DataProtection key ring, Application Insights, and a monthly budget.
 //
 // Posture: SQL, storage and the vault are closed to the public network and reached through private
@@ -25,6 +27,7 @@ param location string = resourceGroup().location
 @minLength(1)
 param modules string[]
 
+// template:begin tenancySwap
 // Tenants routed onto a database of their own (Tenancy:Tenants:<id>:DataSources in the API host's
 // appsettings.json), each one named <AppName>_<Tenant>. Tenants without an override share the pool.
 param dedicatedTenants string[] = [ 'globex' ]
@@ -46,6 +49,7 @@ param customDomainTenants hostTenant[] = []
 // leaves that address with no tenant, once every organisation has a custom domain; the UI refuses to
 // start when this is empty and customDomainTenants is too.
 param generatedAddressTenant string = 'acme'
+// template:end tenancySwap
 
 // Who administers the SQL server: an Entra group (its display name and object id) or one user (the
 // sign-in name and object id). bootstrap.ps1 prints all three; whoever runs its database phase must
@@ -96,13 +100,21 @@ param jwtPrivateKeyPem string = ''
 @secure()
 param jwtPublicKeyPem string = ''
 
+// template:end signIn
+// template:begin signInTenancySwap
 // The first administrator, created by the API host at start-up in this tenant when the tenant has no
 // active administrator. The password arrives from the production environment's
+// template:end signInTenancySwap
+// template:begin signIn
 // FIRST_ADMINISTRATOR_PASSWORD secret; once the administrator has signed in, delete that secret, and a
 // run without it neither writes nor reads the password (DEPLOYMENT.md, "Sign-in").
 param firstAdministratorEmail string = ''
 param firstAdministratorName string = ''
+// template:end signIn
+// template:begin signInTenancy
 param firstAdministratorTenant string = ''
+// template:end signInTenancy
+// template:begin signIn
 @secure()
 param firstAdministratorPassword string = ''
 // template:end signIn
@@ -159,6 +171,7 @@ var uiAppName = '${prefix}-ui'
 // the app's own settings name it.
 var uiGeneratedHost = '${uiAppName}.${appsEnvironment.properties.defaultDomain}'
 
+// template:begin tenancy
 // Every address the UI serves and its tenant: the generated address first (unless its tenant is
 // empty), then one entry per custom domain. The UI host reads them as BrowserHostTenants:Hosts.
 var browserHostTenants = concat(
@@ -166,10 +179,15 @@ var browserHostTenants = concat(
   customDomainTenants
 )
 
+// template:end tenancy
+// template:begin tenancySwap
 // One database per module, as the local orchestration declares them, then one per dedicated tenant.
+// template:end tenancySwap
 var moduleDatabaseNames = [for (module, index) in modules: index == 0 ? appName : '${appName}_${module}']
+// template:begin tenancySwap
 var tenantDatabaseNames = [for tenant in dedicatedTenants: '${appName}_${toUpper(take(tenant, 1))}${skip(tenant, 1)}']
 var databaseNames = concat(moduleDatabaseNames, tenantDatabaseNames)
+// template:end tenancySwap
 
 // The two runtime secrets. deploy.yml checks for these exact names before generating a value.
 var originSigningSecretName = 'origin-signing-key'
@@ -557,7 +575,9 @@ var probes = [
 //
 // It receives every setting the local orchestration gives it: the top-level connection string and
 // one data source per module (equal values for the first module, which is what collapses it onto
+// template:begin tenancySwap
 // the Default source), one override per dedicated tenant, the origin-signing key and its mode, and
+// template:end tenancySwap
 // the trusted-caller secret the UI presents.
 resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   name: apiAppName
@@ -645,8 +665,10 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               { name: 'Jwt__RsaPublicKeyPem', secretRef: jwtPublicKeySecretName }
               { name: 'FirstAdministrator__Email', value: firstAdministratorEmail }
               { name: 'FirstAdministrator__Name', value: firstAdministratorName }
-              { name: 'FirstAdministrator__Tenant', value: firstAdministratorTenant }
               // template:end signIn
+              // template:begin signInTenancy
+              { name: 'FirstAdministrator__Tenant', value: firstAdministratorTenant }
+              // template:end signInTenancy
             ],
             // template:begin signIn
             // Read only on a run that gives the password; the seeder leaves an existing administrator alone.
@@ -658,10 +680,12 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               name: 'DataSources__${modules[index]}__SQLServerConnectionString'
               value: sqlConnection(sqlServerFqdn, moduleDatabaseNames[index], appIdentity.properties.clientId)
             }),
+            // template:begin tenancy
             map(range(0, length(dedicatedTenants)), index => {
               name: 'Tenancy__Tenants__${dedicatedTenants[index]}__DataSources__Default__SQLServerConnectionString'
               value: sqlConnection(sqlServerFqdn, tenantDatabaseNames[index], appIdentity.properties.clientId)
             }),
+            // template:end tenancy
             // Your own settings and secrets (apiSettings / uiSettings and the secret settings beside them).
             apiSettings,
             map(apiSecretSettings, setting => { name: setting.name, secretRef: setting.secretName })
@@ -691,15 +715,23 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
 
 // One managed (free, auto-renewed) certificate per custom domain, validated by the domain's CNAME
 // to the generated address. Azure issues one only for a host name already added to the UI app,
+// template:begin tenancySwap
 // which is why DEPLOYMENT.md adds the host name before the entry reaches customDomainTenants.
+// template:end tenancySwap
 resource customDomainCertificates 'Microsoft.App/managedEnvironments/managedCertificates@2024-03-01' = [
+  // template:begin tenancySwap
   for entry in customDomainTenants: if (deployApps) {
+  // template:end tenancySwap
     parent: appsEnvironment
+    // template:begin tenancySwap
     name: '${prefix}-${replace(entry.host, '.', '-')}'
+    // template:end tenancySwap
     location: location
     tags: commonTags
     properties: {
+      // template:begin tenancySwap
       subjectName: entry.host
+      // template:end tenancySwap
       domainControlValidation: 'CNAME'
     }
   }
@@ -728,8 +760,10 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         allowInsecure: false
         stickySessions: { affinity: 'sticky' }
         customDomains: [
+          // template:begin tenancySwap
           for (entry, index) in customDomainTenants: {
             name: entry.host
+          // template:end tenancySwap
             bindingType: 'SniEnabled'
             certificateId: customDomainCertificates[index].id
           }
@@ -768,12 +802,14 @@ resource ui 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               { name: 'Api__BaseAddress', value: 'https://${api!.properties.configuration.ingress.fqdn}' }
               { name: 'GatewayRateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
             ],
+            // template:begin tenancy
             // The organisation of each address the UI serves (AddTenantFromBrowserHost): entry n
             // of the list as BrowserHostTenants__Hosts__<n>__Host and BrowserHostTenants__Hosts__<n>__Tenant.
             flatten(map(range(0, length(browserHostTenants)), index => [
               { name: 'BrowserHostTenants__Hosts__${index}__Host', value: browserHostTenants[index].host }
               { name: 'BrowserHostTenants__Hosts__${index}__Tenant', value: browserHostTenants[index].tenant }
             ])),
+            // template:end tenancy
             // Your own settings and secrets (apiSettings / uiSettings and the secret settings beside them).
             uiSettings,
             map(uiSecretSettings, setting => { name: setting.name, secretRef: setting.secretName })

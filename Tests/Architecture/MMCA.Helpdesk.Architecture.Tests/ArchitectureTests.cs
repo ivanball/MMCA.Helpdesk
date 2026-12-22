@@ -262,6 +262,7 @@ public sealed class FeatureFlagLifecycleTests : FeatureFlagLifecycleTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
+// template:begin tenancy
 
 // Tenant scope (ADR-073): this seed is the framework's tenancy host, so every entity carrying a TenantId
 // must implement ITenantEntity, and every module entity must be tenant-scoped or named in
@@ -273,6 +274,7 @@ public sealed class TenantScopeConventionTests : TenantScopeConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
+// template:end tenancy
 
 // Strongly typed identifiers (ADR-115): every wrapper a mapped assembly declares is a readonly record
 // struct whose only instance state is the wrapped Value, which is the shape the framework's JSON
@@ -309,7 +311,9 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // This seed's Application layer is handlers-only. Subclass it (ceiling 7, matching ADC) as soon as the
 // first Application *Service appears. DataResidency/BrandColorToken/FormsConvention stay N/A for
 // reduced-scope reasons (single-region, no branded CSS, MudForm-less). The other bases this seed does
+// template:begin tenancySwap
 // not subclass, one reason each (the adopted ones live in the Governance, Layering, Security, Tenancy,
+// template:end tenancySwap
 // Tickets and Ui folders, and the UI host's runtime ones in MMCA.Helpdesk.UI.Web.Tests):
 // - CloudVendorIsolationTestsBase: framework-only. ADR-134 scopes it, with EnforceCloudVendorBoundary,
 //   to MMCA.Common's core packages; an app's core layers are already barred from the broker SDKs by
@@ -337,8 +341,10 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - RouteAuthorizationTestsBase and PagePermissionRouteAuthorizationTestsBase: the UI host has no
 //   sign-in and gates no page by role or permission, so the governed set is empty and the floor of 1
 //   would fail. Subclass whichever fits with the first gated page.
+// template:begin tenancySwap
 // - PublicCachedReadScopeTestsBase: no controller carries [PublicCachedReads] (every read is tenant
 //   scoped), so its floor of 1 would fail. Subclass it with the first shared-cache controller.
+// template:end tenancySwap
 // - McpToolAccessDeclarationTestsBase: no MCP tool is declared, so its floor of 1 would fail.
 // - ProtoContractTestsBase: no .proto contract ships; the module talks over HTTP and integration
 //   events, whose wire contract IntegrationEventContractTests above freezes.

@@ -7,8 +7,10 @@ namespace MMCA.Helpdesk.Identity.Infrastructure.Persistence.EntityConfiguration;
 
 /// <summary>
 /// EF Core configuration for the <see cref="User"/> aggregate. <c>base.Configure</c> wires the Id,
+/// template:begin tenancySwap
 /// soft-delete flag + query filter, audit fields, and concurrency token from the framework base; the
 /// tenant column, its index and its query filter follow from <c>ITenantEntity</c>.
+/// template:end tenancySwap
 /// </summary>
 internal sealed class UserConfiguration : EntityTypeConfigurationSQLServer<User, UserIdentifierType>
 {
@@ -24,12 +26,14 @@ internal sealed class UserConfiguration : EntityTypeConfigurationSQLServer<User,
             .HasMaxLength(UserInvariants.EmailMaxLength)
             .IsRequired();
 
+        // template:begin tenancySwap
         // One live account per address WITHIN a tenant: each tenant has its own accounts, so the same
         // address may sign up in two. The framework's soft-delete convention filters a unique index to
         // live rows, so a removed account frees its address.
         builder.HasIndex(p => new { p.Email, p.TenantId })
             .IsUnique();
 
+        // template:end tenancySwap
         builder.Property(p => p.Name)
             .HasMaxLength(UserInvariants.NameMaxLength)
             .IsRequired();

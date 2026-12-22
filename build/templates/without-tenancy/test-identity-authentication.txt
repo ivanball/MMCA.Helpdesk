@@ -1,0 +1,30 @@
+/// the id, email, role name and display name and is minted through the session issuer's token service,
+/// only an active, not-removed account signs in or refreshes, and an external provider sign-in is refused.
+==== next swap ====
+    public async Task Register_WithAnEmailAlreadyUsed_IsRefused()
+==== next swap ====
+        _harness.SeedAccount(Email, UserRole.Member, IdentityApplicationHarness.NewValidPassword());
+
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Administrator, _password);
+
+==== next swap ====
+        token.Should().Be(new IssuedToken(user.Id, Email, UserRoleName.Administrator, user.Name));
+==== next swap ====
+        _harness.SeedAccount(Email, UserRole.Member, _password);
+
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Member, _password);
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Member, _password);
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Member, _password);
+==== next swap ====
+        _harness.UnstampedIssues.Should().Be(0);
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Member, _password);
+==== next swap ====
+        var user = _harness.SeedAccount(Email, UserRole.Member, _password);
+==== next swap ====
+        _harness.SeedAccount(Email, UserRole.Member, _password);
+

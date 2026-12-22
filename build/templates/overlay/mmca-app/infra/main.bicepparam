@@ -15,6 +15,7 @@ param modules = [
   // template:end signIn
 ]
 
+// template:begin tenancySwap
 // Tenants with a database of their own: every tenant the API host's appsettings.json routes with a
 // Tenancy:Tenants:<id>:DataSources override. Empty when every tenant shares the pooled database.
 param dedicatedTenants = [
@@ -27,6 +28,7 @@ param dedicatedTenants = [
 // DEPLOYMENT.md, "Adding an organisation". An address with no entry reaches no tenant.
 param generatedAddressTenant = 'acme'
 param customDomainTenants = []
+// template:end tenancySwap
 
 // Sizing. Both apps keep one replica running at all times, billed by the second at this size.
 param sqlDatabaseSku = 'Basic'
@@ -52,13 +54,19 @@ param apiSecretSettings = []
 param uiSecretSettings = []
 // template:begin signIn
 
+// template:end signIn
+// template:begin signInTenancySwap
 // The first administrator, created at start-up in this tenant when it has none. Fill in the address
+// template:end signInTenancySwap
+// template:begin signIn
 // and the name before the first deployment; the password is the FIRST_ADMINISTRATOR_PASSWORD secret of
 // the production environment (DEPLOYMENT.md, "Sign-in"), never a value in this file.
 param firstAdministratorEmail = ''
 param firstAdministratorName = ''
-param firstAdministratorTenant = 'acme'
 // template:end signIn
+// template:begin signInTenancy
+param firstAdministratorTenant = 'acme'
+// template:end signInTenancy
 
 // ---- supplied by deploy.yml (repository variables and generated values) -------------------------
 

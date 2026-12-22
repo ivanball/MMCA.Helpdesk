@@ -18,18 +18,24 @@ namespace MMCA.Helpdesk.Tickets.Domain.Tickets;
 /// template:begin child
 /// Comments are growable children managed via <see cref="AddComment"/>.
 /// template:end child
+/// template:begin tenancySwap
 /// Marked <see cref="IAuditedEntity"/> (field-level change history) and <see cref="ITenantEntity"/>
 /// (per-tenant row isolation): both are framework markers, opt-in per host through
 /// <c>AddAuditTrail</c> / <c>AddMultiTenancy</c>, and inert when those are not configured.
+/// template:end tenancySwap
 /// </summary>
 [IdValueGenerated]
+// template:begin tenancySwap
 public sealed class Ticket : AuditableAggregateRootEntity<TicketIdentifierType>, IAuditedEntity, ITenantEntity
+// template:end tenancySwap
 {
     public string Title { get; private set; }
+    // template:begin tenancy
 
     // Owning tenant. Written by the framework's tenant interceptor on insert from the tenant resolved
     // for the request (claim, then X-Tenant-Id header); domain code never assigns it.
     public string TenantId { get; private set; } = string.Empty;
+    // template:end tenancy
     // template:begin description
     public string Description { get; private set; }
     // template:end description

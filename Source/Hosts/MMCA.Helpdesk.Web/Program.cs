@@ -128,8 +128,10 @@ services.AddStronglyTypedIds(identifierAssemblies);
 //   AddScheduledJobs   the cron runner over the ScheduledJobs table in the Default source. It is what
 //                      actually RUNS the retention job AddAuditTrail registers, so the two travel
 //                      together here.
+// template:begin tenancy
 //   AddMultiTenancy    binds and validates the Tenancy section. The resolution middleware is already
 //                      part of UseCommonMiddlewarePipeline(), so there is no second call to make.
+// template:end tenancy
 //   AddWebhooks        outbound webhooks (Webhooks section): the subscription table in the Default
 //                      source, the signed delivery client and the dedicated delivery lane. Two more
 //                      pieces complete it: pipeline.AddWebhookDelivery() below registers the decorated
@@ -139,7 +141,9 @@ services.AddStronglyTypedIds(identifierAssemblies);
 //                      must be the same on every replica.
 services.AddAuditTrail(builder.Configuration);
 services.AddScheduledJobs(builder.Configuration);
+// template:begin tenancy
 services.AddMultiTenancy(builder.Configuration);
+// template:end tenancy
 services.AddWebhooks(builder.Configuration);
 
 services.AddAPI(moduleHost.ModulesSettings);

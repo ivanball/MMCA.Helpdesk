@@ -112,6 +112,7 @@ builder.Services.AddTrustedCallerHeader(builder.Configuration);
 builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 
 // template:end signIn
+// template:begin tenancy
 // Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
 // tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this
 // server-side client is its one caller. AddTenantFromBrowserHost sets the header on every call from
@@ -123,20 +124,25 @@ builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 // the list is empty or malformed. The list lives in appsettings.Development.json, so a deployment
 // supplies its own addresses (BrowserHostTenants__Hosts__0__Host, __0__Tenant, and so on) and
 // inherits no local one.
+// template:end tenancy
 // template:begin signInSwap
 // AuthDelegatingHandler (registered by AddUIShared) puts the signed-in person's access token on each
 // call as the bearer, read from the circuit's token store over the session cookie; a visitor's call
 // carries none.
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
     .AddBrowserOriginForwarding()
+    // template:begin tenancy
     .AddTenantFromBrowserHost(builder.Configuration)
+    // template:end tenancy
     .AddHttpMessageHandler<AuthDelegatingHandler>();
 // template:end signInSwap
 
 // The ticket history page renders the framework's AuditHistoryPanel over IAuditHistoryUIService, the
 // framework's client for its audit-history endpoint. AddAuditHistoryUI is deliberately NOT called: the
 // typed client above implements the interface instead, so the history read leaves through the same
+// template:begin tenancySwap
 // handlers as every other call (tenant header, visitor forwarding, bearer). (AddAuditHistoryUI keeps a
+// template:end tenancySwap
 // registration made before it, so adding it later changes nothing.)
 builder.Services.AddTransient<IAuditHistoryUIService>(services => services.GetRequiredService<HelpdeskApiClient>());
 

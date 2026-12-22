@@ -11,6 +11,6 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.AddComment;
 /// <see cref="ICacheInvalidating{TEntity}"/> over <see cref="Ticket"/> so cached ticket reads are
 /// evicted after a successful add.
 /// </summary>
-[AuthorizationNotRequired("No permission beyond the tenant: every caller the endpoint admits (a signed-in one wherever the app has sign-in) may run this, and the tenant filter scopes the rows it reaches. Implement IRequiresPermission to narrow it to a role.")]
+[AuthorizationNotRequired("No permission of its own: every caller the endpoint admits (a signed-in one wherever the app has sign-in) may run this, and the app's query filters scope the rows it reaches. Implement IRequiresPermission to narrow it to a role.")]
 public sealed record AddCommentCommand(TicketIdentifierType TicketId, string Body, int AuthorUserId)
     : ICommand<Result<TicketCommentDTO>>, ICacheInvalidating<Ticket>;

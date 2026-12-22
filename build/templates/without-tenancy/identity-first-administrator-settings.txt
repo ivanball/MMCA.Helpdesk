@@ -1,0 +1,2 @@
+/// The first administrator a new deployment creates (section <c>FirstAdministrator</c>). The email
+/// and name are plain settings; the password is a secret and never ships in a settings file:

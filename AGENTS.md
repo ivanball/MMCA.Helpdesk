@@ -68,7 +68,7 @@ The one module, `Tickets`, spans five projects under `Source/Modules/Tickets/` (
 
 ## Multi-tenancy demo (and the other opt-ins)
 
-This seed is the framework's runnable reference for multi-tenancy, so unlike ADC and Store it turns the feature on. `Ticket` and `TicketComment` implement `ITenantEntity`, which is the whole domain-side change: the framework adds a required `varchar(64)` `TenantId` column plus an index and composes a named `Tenant` query filter with the existing `SoftDelete` one. `Ticket` also implements `IAuditedEntity`; `TicketComment` deliberately does not, because the trail records history per aggregate.
+This seed is the framework's runnable reference for multi-tenancy, so unlike ADC and Store it turns the feature on. It is also the tenant-aware shape of the template: `dotnet new mmca-app --no-tenancy` removes every tenancy piece described here (MAINTAINING.md, "The tenancy option"). `Ticket` and `TicketComment` implement `ITenantEntity`, which is the whole domain-side change: the framework adds a required `varchar(64)` `TenantId` column plus an index and composes a named `Tenant` query filter with the existing `SoftDelete` one. `Ticket` also implements `IAuditedEntity`; `TicketComment` deliberately does not, because the trail records history per aggregate.
 
 **Two tenants, because there are two isolation modes**: `acme` has no data-source override, so it shares the pooled database and is separated only by the query filter; `globex` overrides the connection string and lands in its own `Helpdesk_Globex` database. The host migrates it at startup in the per-tenant pass, and the outbox drains per `(source, tenant)` pair.
 

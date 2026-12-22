@@ -1,0 +1,2 @@
+/// orchestrator starts: the web host drains outbox and internal-command rows whose restored user is
+/// only trustworthy when signed, so a local run hands it a key, the id of that key and the

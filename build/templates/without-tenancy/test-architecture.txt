@@ -1,0 +1,4 @@
+// not subclass, one reason each (the adopted ones live in the Governance, Layering, Security,
+==== next swap ====
+// - PublicCachedReadScopeTestsBase: no controller carries [PublicCachedReads], so its floor of 1
+//   would fail. Subclass it with the first shared-cache controller.

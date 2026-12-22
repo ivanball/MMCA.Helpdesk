@@ -28,7 +28,7 @@ Change one and change the other.
 ### Before the first run: your own first migration
 
 Look inside `Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/`. If the only
-file there is `.editorconfig`, this solution was scaffolded with a shape flag or with `--database
+file there is `.editorconfig`, this solution was scaffolded with a shape flag, with `--no-tenancy` or with `--database
 sqlite`, and the sample migrations were deliberately dropped: they describe a schema you did not
 ask for. Create your own **before** the first run:
 
@@ -216,13 +216,16 @@ dotnet new mmca-module -n Shipping --app MMCA.Helpdesk --aggregate Shipment --fl
 
 ### Shaping the solution
 
-Two more `mmca-app` options decide the shape of the solution rather than of the module, and they
+Three more `mmca-app` options decide the shape of the solution rather than of the module, and they
 compose with each other and with everything above. This solution was generated with `--no-aspire`.
 
 | Option | Effect |
 |---|---|
+<!-- template:begin tenancySwap -->
 | `--database sqlserver\|sqlite\|postgresql` | The relational engine. `sqlite` gives you one file and no server: entity configurations inherit `EntityTypeConfigurationSqlite`, the migrations project is `<App>.Migrations.Sqlite.<Module>` against `Microsoft.EntityFrameworkCore.Sqlite`, the API host requires a database rather than SQL Server specifically, and the app is single-tenant (database per tenant needs a second server-backed database). `postgresql` is the other server engine (ADR-113): entity configurations inherit `EntityTypeConfigurationPostgreSQL`, the migrations project is `<App>.Migrations.PostgreSQL.<Module>` against `Npgsql.EntityFrameworkCore.PostgreSQL`. Default `sqlserver`. |
+<!-- template:end tenancySwap -->
 | `--no-aspire` | No orchestration project: no AppHost, no `Aspire.Hosting.*` pins, and the UI host reaches the API at a fixed `https://localhost:60801` instead of through service discovery. Both hosts keep `AddServiceDefaults()` (OpenTelemetry, `/health` + `/alive`, resilience), so adding an AppHost later is additive rather than a rewrite. |
+| `--no-tenancy` | An app without multi-tenancy: every caller the endpoints admit shares one set of rows. The API host leaves the multi-tenancy opt-in off, the aggregates and the Identity accounts carry no tenancy marker or column, the UI host forwards no tenancy header, and with `--sign-in` an email is unique across the whole app. No module migration ships, Identity's included: run the `dotnet ef migrations add` commands under Before the first run. `build/add-module.ps1` passes the option to every later module. Composes with every `--database`, with `--no-aspire` and with `--sign-in`. |
 
 ```bash
 dotnet new mmca-app -n Contoso.Notes --module Notes --aggregate Note --database sqlite --no-aspire --flat
@@ -244,7 +247,9 @@ module's shape, and they compose with everything above.
 |---|---|
 | `--no-webhooks` | Outbound webhooks ship switched off: `Webhooks:Enabled` is `false` in every API host settings file, and the settings test pins it off instead of on. The wiring stays (`AddWebhooks`, the delivery step in the pipeline, the per-event registrations, the subscription controller, which answers 404 while the feature is off, and the subscription table the migrations create), so switching webhooks on later is a settings change in every environment at once, not a rebuild or a migration. |
 | `--no-spanish` | An English-only app: no `*.es.resx` resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, no culture endpoint, and no language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Everything stays localizable: the English resources and every `IStringLocalizer` use remain, so a second language is resource files plus that wiring. `build/add-module.ps1` sees that no Spanish resource is left and keeps every later module English-only too. |
+<!-- template:begin tenancySwap -->
 | `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs it beside a SQL Server service container, and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
+<!-- template:end tenancySwap -->
 | `--sign-in` | People sign in: the Identity module, the API host as its own token issuer, and signed-in endpoints and pages. It builds on SQL Server with the orchestration project only, and this shape has no AppHost, so here the option is ignored and `dotnet new` prints a note saying so. |
 
 ```bash

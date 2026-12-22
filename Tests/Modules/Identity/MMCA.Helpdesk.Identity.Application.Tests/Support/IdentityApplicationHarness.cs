@@ -9,7 +9,9 @@ using Microsoft.Extensions.Options;
 using MMCA.Common.Application.Auth;
 using MMCA.Common.Application.Auth.Sessions;
 using MMCA.Common.Application.Auth.Validation;
+// template:begin tenancy
 using MMCA.Common.Application.Interfaces;
+// template:end tenancy
 using MMCA.Common.Application.Interfaces.Infrastructure.Auth;
 using MMCA.Common.Application.Interfaces.Infrastructure.Persistence;
 using MMCA.Common.Shared.Abstractions;
@@ -29,22 +31,28 @@ namespace MMCA.Helpdesk.Identity.Application.Tests.Support;
 /// hasher (deterministic), the session issuer and its token service (recording every token minted).
 /// <para>
 /// The container also holds a SECOND token service, <see cref="UnstampedTokens"/>, registered as
+/// template:begin tenancySwap
 /// <see cref="ITokenService"/>. The host's session issuer wraps the token service in the one that adds
 /// the tenant claim, so an access token minted through any other token service carries no tenant. A
 /// test that finds a token minted there has caught exactly that mistake.
+/// template:end tenancySwap
 /// </para>
 /// </summary>
 internal sealed class IdentityApplicationHarness : IDisposable
 {
+    // template:begin tenancy
     public const string FirstTenant = "acme";
     public const string SecondTenant = "globex";
 
+    // template:end tenancy
     private ServiceProvider? _provider;
 
     public IdentityApplicationHarness()
     {
+        // template:begin tenancySwap
         Database = new InMemoryAccountStore(Tenant);
 
+        // template:end tenancySwap
         Protection.Setup(p => p.CheckLockoutAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success());
         Protection.Setup(p => p.CheckRegistrationRateLimitAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success());
 
@@ -52,7 +60,9 @@ internal sealed class IdentityApplicationHarness : IDisposable
             .Setup(t => t.GenerateAccessToken(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IEnumerable<Claim>?>()))
             .Returns((int userId, string email, string role, string fullName, IEnumerable<Claim>? _) =>
             {
+                // template:begin tenancySwap
                 IssuedTokens.Add(new IssuedToken(userId, email, role, fullName, Tenant.TenantId));
+                // template:end tenancySwap
                 return "access-" + userId.ToString(CultureInfo.InvariantCulture);
             });
         UnstampedTokens
@@ -80,17 +90,23 @@ internal sealed class IdentityApplicationHarness : IDisposable
             .Returns((Guid _, string? _, DateTimeOffset? _, Func<string> mint) => mint());
     }
 
+    /// template:begin tenancy
     /// <summary>Gets the request scope's tenant; starts with none resolved.</summary>
     public SwitchableTenantContext Tenant { get; } = new();
 
+    // template:end tenancy
     public InMemoryAccountStore Database { get; }
 
     public Mock<ILoginProtectionService> Protection { get; } = new();
 
+    /// template:begin tenancySwap
     /// <summary>Gets the token service the session issuer hands out (the tenant-stamping one in the host).</summary>
+    /// template:end tenancySwap
     public Mock<ITokenService> Tokens { get; } = new();
 
+    /// template:begin tenancySwap
     /// <summary>Gets a token service registered directly in the container, which in the host stamps no tenant.</summary>
+    /// template:end tenancySwap
     public Mock<ITokenService> UnstampedTokens { get; } = new();
 
     public int UnstampedIssues { get; private set; }
@@ -112,13 +128,19 @@ internal sealed class IdentityApplicationHarness : IDisposable
     public static string NewValidPassword() =>
         "Aa1!" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
 
+    /// template:begin tenancySwap
     /// <summary>Seeds a saved account with a password, in a tenant.</summary>
+    /// template:end tenancySwap
     /// <param name="email">The email.</param>
     /// <param name="role">The role.</param>
+    /// template:begin tenancy
     /// <param name="tenantId">The owning tenant.</param>
+    /// template:end tenancy
     /// <param name="password">The password, or null for none.</param>
     /// <returns>The saved account.</returns>
+    // template:begin tenancySwap
     public User SeedAccount(string email, UserRole role, string tenantId, string? password = null)
+    // template:end tenancySwap
     {
         var created = User.Create(id: null, email, "Seeded Person", role);
         created.IsSuccess.Should().BeTrue("the harness seeds a valid account");
@@ -129,7 +151,9 @@ internal sealed class IdentityApplicationHarness : IDisposable
             user.ChangePassword(hash, salt).IsSuccess.Should().BeTrue();
         }
 
+        // template:begin tenancySwap
         return Database.Seed(user, tenantId);
+        // template:end tenancySwap
     }
 
     /// <summary>The module's authentication service, as the host's container would build it.</summary>
@@ -173,7 +197,9 @@ internal sealed class IdentityApplicationHarness : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(Logs));
+        // template:begin tenancy
         services.AddSingleton<ITenantContext>(Tenant);
+        // template:end tenancy
         services.AddSingleton<IUnitOfWork>(Database);
         services.AddSingleton(Protection.Object);
         services.AddSingleton(UnstampedTokens.Object);
@@ -194,8 +220,12 @@ internal sealed class IdentityApplicationHarness : IDisposable
     }
 }
 
+/// template:begin tenancySwap
 /// <summary>One access token as it was minted, with the tenant the scope had resolved at the time.</summary>
+/// template:end tenancySwap
+// template:begin tenancySwap
 internal sealed record IssuedToken(int UserId, string Email, string Role, string FullName, string? ScopeTenant);
+// template:end tenancySwap
 
 /// <summary>A deterministic password hasher: the hash is the password's bytes behind a marker.</summary>
 internal sealed class FakePasswordHasher : IPasswordHasher

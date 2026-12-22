@@ -16,8 +16,10 @@ namespace MMCA.Helpdesk.Architecture.Tests;
 /// Pins the CSV export decision on <see cref="TicketsController"/>. The framework's export is
 /// fail-closed (a null read specification answers 403 <c>Export.RowScopeRequired</c>), and this
 /// controller opts in to the whole-table export deliberately: the tickets are the shared queue every
+/// template:begin tenancySwap
 /// caller of the controller already lists, and tenancy is applied by the EF query filter rather than
 /// by a specification. Losing the opt-in would turn the export into a 403 for every caller.
+/// template:end tenancySwap
 /// </summary>
 public sealed class TicketsExportScopeTests
 {

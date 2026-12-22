@@ -175,6 +175,12 @@
     "includeSignIn": {
       "type": "computed",
       "value": "(signIn)"
+    },
+    "noTenancy": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate the page for a solution without tenancy (dotnet new mmca-app --no-tenancy). A page carries no tenancy of its own, so the switch changes nothing it writes today; it is accepted so that the same flags generate every template of one solution."
     }
   },
 

@@ -12,25 +12,31 @@ namespace MMCA.Helpdesk.Integration.Tests.Infrastructure;
 /// server named by <c>HELPDESK_TEST_SQL_BASE</c> when it is set (CI points it at a SQL Server service
 /// container); the host's <c>DatabaseInitStrategy=Migrate</c> applies the migrations on first start,
 /// the data is reset before each test and the database is dropped on disposal.
+/// template:begin tenancy
 /// <para>
 /// The host's settings give the second sample tenant a database of its own. Here that override is
 /// pointed at the SAME throwaway database as everything else, so both tenants share one set of tables
 /// and the only thing separating their rows is the framework's tenant filter and save interceptor.
 /// That is the point: a test over two databases would pass with the filter switched off.
 /// </para>
+/// template:end tenancy
 /// </summary>
 public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFixtureBase<Program>
 {
+    // template:begin tenancy
     /// <summary>The first sample tenant, which shares the pooled database in the host's settings.</summary>
     public const string FirstTenant = "acme";
 
     /// <summary>The second sample tenant, whose database-per-tenant override is re-pointed here.</summary>
     public const string SecondTenant = "globex";
 
-    // template:begin signIn
+    // template:end tenancy
+    // template:begin signInTenancy
     /// <summary>The tenant the host seeds its first administrator in (FirstAdministrator:Tenant).</summary>
     public const string AdministratorTenant = FirstTenant;
 
+    // template:end signInTenancy
+    // template:begin signIn
     /// <summary>Gets the first administrator's email, handed to the host as a setting.</summary>
     public string AdministratorEmail { get; } = "first-admin-" + Guid.NewGuid().ToString("N") + "@example.test";
 
@@ -55,16 +61,19 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
 
     /// <inheritdoc />
     protected override WebApplicationFactory<Program> CreateFactory() => new();
+    // template:begin signInOrTenancy
 
     /// <inheritdoc />
     protected override void ConfigureTestEnvironment(Action<string, string?> setEnvironmentVariable)
     {
         ArgumentNullException.ThrowIfNull(setEnvironmentVariable);
 
+        // template:begin tenancy
         setEnvironmentVariable(
             $"Tenancy__Tenants__{SecondTenant}__DataSources__Default__SQLServerConnectionString",
             ConnectionString);
 
+        // template:end tenancy
         // template:begin signIn
         // Sign-in: the host signs its tokens with HS256 from a key generated for this run, and seeds
         // its first administrator from settings whose password is generated for this run too.
@@ -73,7 +82,10 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
         setEnvironmentVariable("FirstAdministrator__Email", AdministratorEmail);
         setEnvironmentVariable("FirstAdministrator__Name", "First Administrator");
         setEnvironmentVariable("FirstAdministrator__Password", AdministratorPassword);
+        // template:begin tenancy
         setEnvironmentVariable("FirstAdministrator__Tenant", AdministratorTenant);
+        // template:end tenancy
         // template:end signIn
     }
+    // template:end signInOrTenancy
 }

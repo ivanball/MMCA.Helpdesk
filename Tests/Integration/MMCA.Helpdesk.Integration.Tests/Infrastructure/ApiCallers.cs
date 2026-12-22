@@ -12,18 +12,22 @@ using MMCA.Common.Shared.Auth.Responses;
 namespace MMCA.Helpdesk.Integration.Tests.Infrastructure;
 
 /// <summary>
+/// template:begin tenancySwap
 /// The one way every integration test makes a caller of the API: a visitor of a tenant (no token,
 /// the tenant named in <c>X-Tenant-Id</c>, as the anonymous sign-in surface needs), a member who
 /// registered in a tenant, or the administrator the host seeds from the <c>FirstAdministrator</c>
 /// settings. A signed-in caller sends only its bearer token: the tenant comes from the token's tenant
 /// claim, which is how the host resolves it for a signed call.
+/// template:end tenancySwap
 /// </summary>
 /// <param name="fixture">The booted host and its throwaway databases.</param>
 internal sealed class ApiCallers(HelpdeskIntegrationTestFixture fixture) : IDisposable
 {
+    /// template:begin tenancy
     /// <summary>The header an anonymous caller names its tenant in (Tenancy:HeaderName).</summary>
     public const string TenantHeader = "X-Tenant-Id";
 
+    // template:end tenancy
     private readonly List<HttpClient> _clients = [];
 
     /// <summary>A synthetic password that meets the framework's rules, new on every call.</summary>
@@ -34,53 +38,91 @@ internal sealed class ApiCallers(HelpdeskIntegrationTestFixture fixture) : IDisp
     /// <returns>The address.</returns>
     public static string NewEmail() => "member-" + Guid.NewGuid().ToString("N") + "@example.test";
 
+    /// template:begin tenancySwap
     /// <summary>A caller with no token, in a tenant.</summary>
+    /// template:end tenancySwap
+    /// template:begin tenancy
     /// <param name="tenant">The tenant the caller names.</param>
+    /// template:end tenancy
     /// <returns>The caller.</returns>
+    // template:begin tenancySwap
     public ApiCaller Visitor(string tenant) => new(NewClient(), tenant, tokens: null, email: null, password: null);
+    // template:end tenancySwap
 
+    /// template:begin tenancySwap
     /// <summary>Registers a new member in a tenant and returns them signed in.</summary>
+    /// template:end tenancySwap
+    /// template:begin tenancy
     /// <param name="tenant">The tenant.</param>
+    /// template:end tenancy
     /// <param name="email">The email, or a new synthetic one.</param>
     /// <returns>The signed-in member.</returns>
+    // template:begin tenancySwap
     public async Task<ApiCaller> RegisteredMemberAsync(string tenant, string? email = null)
+    // template:end tenancySwap
     {
         email ??= NewEmail();
         var password = NewPassword();
+        // template:begin tenancySwap
         using var response = await RegisterAsync(tenant, email, password);
+        // template:end tenancySwap
+        // template:begin tenancySwap
         response.StatusCode.Should().Be(HttpStatusCode.Created, "a visitor registers in tenant {0}: {1}", tenant, await response.Content.ReadAsStringAsync());
+        // template:end tenancySwap
         var tokens = await response.Content.ReadFromJsonAsync<AuthenticationResponse>();
         tokens.AccessToken.Should().NotBeNullOrWhiteSpace();
+        // template:begin tenancySwap
         return new ApiCaller(NewClient(), tenant, tokens, email, password);
+        // template:end tenancySwap
     }
 
+    /// template:begin tenancySwap
     /// <summary>Posts a registration as a visitor of a tenant and returns the raw answer.</summary>
+    /// template:end tenancySwap
+    /// template:begin tenancy
     /// <param name="tenant">The tenant.</param>
+    /// template:end tenancy
     /// <param name="email">The email.</param>
     /// <param name="password">The password.</param>
     /// <returns>The response.</returns>
+    // template:begin tenancySwap
     public Task<HttpResponseMessage> RegisterAsync(string tenant, string email, string password) =>
         Visitor(tenant).SendAsync(HttpMethod.Post, "Auth/register", new RegisterRequest(email, password, "Test", "Member"));
+    // template:end tenancySwap
 
+    /// template:begin tenancySwap
     /// <summary>Signs in as a visitor of a tenant and returns the raw answer.</summary>
+    /// template:end tenancySwap
+    /// template:begin tenancy
     /// <param name="tenant">The tenant.</param>
+    /// template:end tenancy
     /// <param name="email">The email.</param>
     /// <param name="password">The password.</param>
     /// <returns>The response.</returns>
+    // template:begin tenancySwap
     public Task<HttpResponseMessage> LoginAsync(string tenant, string email, string password) =>
         Visitor(tenant).SendAsync(HttpMethod.Post, "Auth/login", new LoginRequest(email, password));
+    // template:end tenancySwap
 
     /// <summary>Signs an existing account in and returns it as a caller.</summary>
+    /// template:begin tenancy
     /// <param name="tenant">The tenant.</param>
+    /// template:end tenancy
     /// <param name="email">The email.</param>
     /// <param name="password">The password.</param>
     /// <returns>The signed-in caller.</returns>
+    // template:begin tenancySwap
     public async Task<ApiCaller> SignedInAsync(string tenant, string email, string password)
+    // template:end tenancySwap
     {
+        // template:begin tenancySwap
         using var response = await LoginAsync(tenant, email, password);
         response.StatusCode.Should().Be(HttpStatusCode.OK, "{0} signs in under {1}: {2}", email, tenant, await response.Content.ReadAsStringAsync());
+        // template:end tenancySwap
         var tokens = await response.Content.ReadFromJsonAsync<AuthenticationResponse>();
+        // template:begin tenancySwap
         return new ApiCaller(NewClient(), tenant, tokens, email, password);
+        // template:end tenancySwap
     }
 
     /// <summary>
@@ -102,7 +144,9 @@ internal sealed class ApiCallers(HelpdeskIntegrationTestFixture fixture) : IDisp
         await seeders[0].SeedAsync(fixture.Services, TestContext.Current.CancellationToken);
 
         return await SignedInAsync(
+            // template:begin tenancy
             HelpdeskIntegrationTestFixture.AdministratorTenant,
+            // template:end tenancy
             fixture.AdministratorEmail,
             fixture.AdministratorPassword);
     }
@@ -123,23 +167,31 @@ internal sealed class ApiCallers(HelpdeskIntegrationTestFixture fixture) : IDisp
     }
 }
 
+/// template:begin tenancySwap
 /// <summary>One caller of the API: a visitor of a tenant, or a signed-in account.</summary>
+/// template:end tenancySwap
 internal sealed class ApiCaller
 {
     private readonly HttpClient _client;
 
+    // template:begin tenancySwap
     internal ApiCaller(HttpClient client, string tenant, AuthenticationResponse? tokens, string? email, string? password)
+    // template:end tenancySwap
     {
         _client = client;
+        // template:begin tenancy
         Tenant = tenant;
+        // template:end tenancy
         Tokens = tokens;
         Email = email;
         Password = password;
     }
 
+    /// template:begin tenancy
     /// <summary>Gets the tenant the caller belongs to.</summary>
     public string Tenant { get; }
 
+    /// template:end tenancy
     /// <summary>Gets the tokens of a signed-in caller; null for a visitor.</summary>
     public AuthenticationResponse? Tokens { get; }
 
@@ -164,8 +216,10 @@ internal sealed class ApiCaller
     }
 
     /// <summary>
+    /// template:begin tenancySwap
     /// Builds a request as this caller: a visitor names its tenant in the header; a signed-in caller
     /// sends its bearer token and nothing else, so the tenant comes from the token.
+    /// template:end tenancySwap
     /// </summary>
     /// <param name="method">The method.</param>
     /// <param name="path">The path, relative to the host.</param>
@@ -176,12 +230,14 @@ internal sealed class ApiCaller
         if (Tokens is { } tokens)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            // template:begin tenancySwap
         }
         else
         {
             request.Headers.Add(ApiCallers.TenantHeader, Tenant);
         }
 
+        // template:end tenancySwap
         return request;
     }
 
@@ -209,5 +265,7 @@ internal sealed class ApiCaller
     /// <summary>A copy of this caller with other tokens (after a refresh).</summary>
     /// <param name="tokens">The new tokens.</param>
     /// <returns>The caller.</returns>
+    // template:begin tenancySwap
     public ApiCaller WithTokens(AuthenticationResponse tokens) => new(_client, Tenant, tokens, Email, Password);
+    // template:end tenancySwap
 }

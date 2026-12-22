@@ -1,0 +1,22 @@
+/// <see cref="ITokenService"/>. The host's session issuer wraps the token service, so an access token
+/// minted through any other token service bypasses it. A test that finds a token minted there has
+/// caught exactly that mistake.
+==== next swap ====
+        Database = new InMemoryAccountStore();
+
+==== next swap ====
+                IssuedTokens.Add(new IssuedToken(userId, email, role, fullName));
+==== next swap ====
+    /// <summary>Gets the token service the session issuer hands out.</summary>
+==== next swap ====
+    /// <summary>Gets a token service registered directly in the container.</summary>
+==== next swap ====
+    /// <summary>Seeds a saved account with a password.</summary>
+==== next swap ====
+    public User SeedAccount(string email, UserRole role, string? password = null)
+==== next swap ====
+        return Database.Seed(user);
+==== next swap ====
+/// <summary>One access token as it was minted.</summary>
+==== next swap ====
+internal sealed record IssuedToken(int UserId, string Email, string Role, string FullName);

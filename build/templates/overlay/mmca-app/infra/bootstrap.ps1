@@ -22,8 +22,8 @@ in to the Azure CLI (az login) with those rights, in two phases. infra/DEPLOYMEN
                     your own address only, runs the T-SQL, and always closes it again.
 
 Both phases are safe to rerun: each step checks for its own result first. Rerun the database phase
-after adding a module or a dedicated tenant, once the infrastructure-only run has created its
-database.
+after adding a module or anything else that gets a database of its own, once the infrastructure-only
+run has created its database.
 
 Needs the Azure CLI, and for the database phase the Go sqlcmd (winget install sqlcmd, or
 https://aka.ms/go-sqlcmd), which signs in with your az login. The identity phase also needs the
@@ -51,7 +51,7 @@ written for the wrong one is refused at sign-in with AADSTS700213.
 Who administers the SQL server (identity phase). Group, the default, creates an Entra group and
 makes you a member: the right choice for a team, and it needs the right to create groups in the
 directory. Me names you alone: for a directory where you cannot create a group (a guest account, or
-a tenant that reserves that to its administrators). Changing it later is one more identity phase and
+a directory that reserves that to its administrators). Changing it later is one more identity phase and
 one more deployment.
 
 .PARAMETER OperatorIpAddress

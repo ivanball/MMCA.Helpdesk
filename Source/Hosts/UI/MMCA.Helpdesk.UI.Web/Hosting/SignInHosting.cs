@@ -36,11 +36,13 @@ internal static class SignInHosting
     ///   and the token refresher registered before it, so it comes after both. Its <c>/api/**</c>
     ///   forwarding is refused (<see cref="ApiPrefixRefusal"/>).</item>
     /// </list>
+    /// template:begin tenancySwap
     /// The API resolves the tenant from the <c>X-Tenant-Id</c> header this host sets, on sign-in and on
     /// every refresh too, so the framework's two clients carry it like the typed API client, and the
     /// visitor's address (<c>AddBrowserOriginForwarding</c>) so the API meters each visitor on its own.
     /// The framework binds <c>BrowserHostTenants</c> on the first of these calls only, so chaining the
     /// handler onto several clients lists each host once.
+    /// template:end tenancySwap
     /// </summary>
     /// <param name="services">The host's services.</param>
     /// <param name="configuration">The host's configuration.</param>
@@ -50,14 +52,18 @@ internal static class SignInHosting
     {
         services.AddUIShared(configuration);
         services.AddHttpClient("APIClient")
+            // template:begin tenancySwap
             .AddBrowserOriginForwarding()
             .AddTenantFromBrowserHost(configuration);
+        // template:end tenancySwap
         services.AddServerAuthSessionCookie(apiBaseAddress);
 
         // The refresh client's name is the framework's CookieSessionRefresher.RefreshClientName, which is internal.
         services.AddHttpClient("SessionCookieRefreshClient")
+            // template:begin tenancySwap
             .AddBrowserOriginForwarding()
             .AddTenantFromBrowserHost(configuration);
+        // template:end tenancySwap
         services.AddClientAuthSessionCookieSync();
         services.AddAuthentication(SessionCookieAuthenticationHandler.SchemeName)
             .AddSessionCookieAuthentication();

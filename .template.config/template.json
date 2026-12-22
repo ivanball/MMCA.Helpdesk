@@ -5,7 +5,7 @@
   "identity": "MMCA.Templates.App",
   "name": "MMCA modular monolith (DDD + CQRS + Aspire)",
   "shortName": "mmca-app",
-  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Decide what ships switched on with --no-webhooks (outbound webhooks wired but off), --no-spanish (English resources only) and --integration-tests (a SQL Server integration tier in its own solution). Build the monolith now, extract a module into its own service later.",
+  "description": "A complete modular-monolith solution on the MMCA.Common framework: one business module across all five layers, a REST API host, a Blazor Server + MudBlazor UI host, an Aspire AppHost, a per-database migrations project, and domain + application + architecture-fitness test projects. Shape the sample module with --flat (no child collection), --no-status (no status axis), --no-description (no description property), --no-owner (no requester/owner property), and --child (rename the child entity); name its vocabulary with --title (the aggregate's main text property) and --event-verb (the creation integration event's verb). Pick the shape of the solution itself with --database sqlserver|sqlite|postgresql and --no-aspire, which compose: --database sqlite --no-aspire is a two-host app with a single database file and no container anywhere. Decide what ships switched on with --no-webhooks (outbound webhooks wired but off), --no-spanish (English resources only) and --integration-tests (a SQL Server integration tier in its own solution). Generate a single-organisation app with --no-tenancy. Build the monolith now, extract a module into its own service later.",
   "tags": {
     "language": "C#",
     "type": "solution"
@@ -334,6 +334,12 @@
       "type": "computed",
       "value": "(signIn && database == \"sqlserver\" && !noAspire)"
     },
+    "noTenancy": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate a single-organisation app: no tenant on any entity, no tenant resolution in the API host and no Tenancy section in its settings, no organisation picked from the browser's address in the UI host, no second sample organisation in the local stack, and no tenant parameters in the deploy recipe, whose custom domain becomes a plain list of host names. With sign-in, the first administrator needs no tenant and an account's email is unique on its own. Applies to every shape (every database engine, with or without the AppHost, with or without sign-in). Like the shape flags it drops the sample migrations, so create the first migration of each module with the command the generated README gives before the first run."
+    },
 
     "frameworkVersion": {
       "type": "parameter",
@@ -397,14 +403,16 @@
         },
         {
           "comment": "The wire-up script, copied verbatim for a third reason. It is a script ABOUT this scaffold: it shells out to dotnet new mmca-module and passes the flags through by name, so replacement would rewrite --title / --event-verb / --child into the adopter's own values and produce a script calling dotnet new with arguments no template declares. Shipping it unprocessed is the only working form. The price is that it can rely on no seed name being fixed up either, which is why it discovers the solution file, the app namespace, the existing module, and the host and test project paths at run time; build/templates/stage.ps1 asserts it names none of them and that this declaration still exists.",
-          "copyOnly": [ "build/add-module.ps1" ]
+          "copyOnly": [ "build/add-module.ps1", "build/add-module.notenancy.ps1" ]
         },
         {
           "comment": "The adopter's agent guidance (AGENTS.md, the CLAUDE.md that imports it, and the slice skill driving mmca-command, mmca-query and mmca-module), copied verbatim for the add-module.ps1 reason: it is prose about this scaffold that names the flags and words the rename tokens replace, so replacement would rewrite the instructions themselves. It speaks in <App> / <Module> / <Aggregate> placeholders instead of seed names; build/templates/stage.ps1 asserts it names none of them and that this declaration still exists.",
           "copyOnly": [
             "AGENTS.md",
+            "AGENTS.notenancy.md",
             "CLAUDE.md",
-            ".claude/skills/slice/SKILL.md"
+            ".claude/skills/slice/SKILL.md",
+            ".claude/skills/slice/SKILL.notenancy.md"
           ]
         },
         {
@@ -449,7 +457,7 @@
         },
         {
           "comment": "The seed's migrations describe the FULL sample schema (child table, status column, description column, requester column and its index) against SQL Server. Any shape flag makes them wrong on arrival, and a non-default engine makes them wrong for a second reason (they are SQL Server DDL, and their model snapshot names SQLServerDbContext), so they are dropped and the adopter runs 'dotnet ef migrations add InitialCreate' against the shape they asked for. Migrations/.editorconfig still ships: dotnet ef never recreates it. WebhookMigrationTests goes with them: it reads the model snapshot those migrations leave behind, and with none shipped there is no snapshot until the adopter scaffolds one.",
-          "condition": "(flat || noStatus || noOwner || noDescription || useSqlite || usePostgreSQL)",
+          "condition": "(flat || noStatus || noOwner || noDescription || useSqlite || usePostgreSQL || noTenancy)",
           "exclude": [
             "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/*.cs",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/WebhookMigrationTests.cs"
@@ -554,6 +562,33 @@
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/**",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs"
+          ]
+        },
+        {
+          "comment": "--no-tenancy: the files that exist only for tenancy (the tenant resolution and browser-host settings tests, the UI host's test of the address-to-organisation lookup, the tenant separation integration test, and the UI host's Development settings, whose one entry is that lookup's local list), and the Identity module's shipped migrations, which give the account table a tenant column and an email index that includes it. The lines of shared files that exist only for tenancy are marker regions in the seed (label tenancy), and build/templates/stage.ps1 injects the text without tenancy beside every swap point. The three copy-only files that read differently without tenancy (the agent guidance, the slice skill and the wire-up script) are derived by stage.ps1 from one source each into a .notenancy variant, renamed into place here. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(noTenancy)",
+          "exclude": [
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tenancy/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/BrowserHostTenantTests.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.Development.json",
+            "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/Migrations/*.cs",
+            "AGENTS.md",
+            ".claude/skills/slice/SKILL.md",
+            "build/add-module.ps1"
+          ],
+          "rename": {
+            "AGENTS.notenancy.md": "AGENTS.md",
+            ".claude/skills/slice/SKILL.notenancy.md": ".claude/skills/slice/SKILL.md",
+            "build/add-module.notenancy.ps1": "build/add-module.ps1"
+          }
+        },
+        {
+          "condition": "(!noTenancy)",
+          "exclude": [
+            "AGENTS.notenancy.md",
+            ".claude/skills/slice/SKILL.notenancy.md",
+            "build/add-module.notenancy.ps1"
           ]
         },
         {

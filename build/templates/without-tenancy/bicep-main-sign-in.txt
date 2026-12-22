@@ -1,0 +1,2 @@
+// The first administrator, created by the API host at start-up when the app has no active
+// administrator. The password arrives from the production environment's

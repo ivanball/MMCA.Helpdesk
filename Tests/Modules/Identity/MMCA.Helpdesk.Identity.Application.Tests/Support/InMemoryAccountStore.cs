@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using System.Reflection;
+// template:begin tenancy
 using MMCA.Common.Application.Interfaces;
+// template:end tenancy
 using MMCA.Common.Application.Interfaces.Infrastructure.Persistence;
 using MMCA.Common.Domain.Entities;
 using MMCA.Common.Domain.Interfaces;
@@ -16,33 +18,49 @@ namespace MMCA.Helpdesk.Identity.Application.Tests.Support;
 /// the three database behaviours the sign-in rules lean on:
 /// <list type="bullet">
 ///   <item>the soft-delete filter: a removed row is invisible unless a read lifts the filters;</item>
+/// template:begin tenancy
 ///   <item>the tenant filter: a read sees only the rows of the scope's tenant, and a scope with no
 ///   tenant sees none (unless it was declared all-tenants); lifting the filters lifts BOTH, as EF
 ///   Core's IgnoreQueryFilters does, so code that lifts them to find removed rows also crosses
 ///   tenants;</item>
+/// template:end tenancy
+/// template:begin tenancySwap
 ///   <item>the save: a new row is stamped with the scope's tenant (the framework's tenant save
 ///   interceptor), a new row in a scope with no tenant is refused, and the unique email index holds
 ///   per tenant over live rows.</item>
+/// template:end tenancySwap
 /// </list>
 /// </summary>
+// template:begin tenancySwap
 internal sealed class InMemoryAccountStore(SwitchableTenantContext tenant) : IUnitOfWork
+// template:end tenancySwap
 {
     private int _nextId = 100;
 
+    // template:begin tenancySwap
     public InMemoryUserRepository Users { get; } = new(tenant);
+    // template:end tenancySwap
 
     /// <summary>Gets how many saves succeeded.</summary>
     public int Saves { get; private set; }
 
+    /// template:begin tenancySwap
     /// <summary>Seeds a saved account in a tenant, with a database id.</summary>
+    /// template:end tenancySwap
     /// <param name="user">The account.</param>
+    /// template:begin tenancy
     /// <param name="tenantId">The tenant that owns it.</param>
+    /// template:end tenancy
     /// <returns>The same account.</returns>
+    // template:begin tenancySwap
     public User Seed(User user, string tenantId)
+    // template:end tenancySwap
     {
         ArgumentNullException.ThrowIfNull(user);
         AssignId(user, _nextId++);
+        // template:begin tenancy
         TenantStamp.Write(user, tenantId);
+        // template:end tenancy
         Users.Seed(user);
         user.ClearDomainEvents();
         return user;
@@ -65,6 +83,7 @@ internal sealed class InMemoryAccountStore(SwitchableTenantContext tenant) : IUn
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var pending = Users.PendingInserts().ToList();
+        // template:begin tenancy
         foreach (var user in pending)
         {
             if (string.IsNullOrEmpty(user.TenantId))
@@ -80,12 +99,17 @@ internal sealed class InMemoryAccountStore(SwitchableTenantContext tenant) : IUn
             }
         }
 
+        // template:end tenancy
         if (Users.AllRows.Where(user => !user.IsDeleted)
+            // template:begin tenancySwap
             .GroupBy(user => (user.TenantId, Email: user.Email.Value.ToUpperInvariant()))
+            // template:end tenancySwap
             .Any(group => group.Skip(1).Any()))
         {
             Users.DiscardPendingInserts();
+            // template:begin tenancySwap
             throw new InvalidOperationException("Simulated unique index violation: IX_Users_TenantId_Email.");
+            // template:end tenancySwap
         }
 
         foreach (var user in pending)
@@ -123,6 +147,7 @@ internal sealed class InMemoryAccountStore(SwitchableTenantContext tenant) : IUn
     private static NotSupportedException NoTable(Type entityType) =>
         new($"The Identity database holds no {entityType.Name} table.");
 }
+// template:begin tenancy
 
 /// <summary>Writes the read-only tenant column the way EF Core does: through the property's private setter or its backing field.</summary>
 internal static class TenantStamp
@@ -196,14 +221,21 @@ internal sealed class SwitchableTenantContext : ITenantContext
         IsAllTenants = false;
     }
 }
+// template:end tenancy
 
+/// template:begin tenancySwap
 /// <summary>A list-backed user repository with the soft-delete and tenant filters of the real one.</summary>
+/// template:end tenancySwap
+// template:begin tenancySwap
 internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : IRepository<User, int>
+// template:end tenancySwap
 {
     private readonly List<User> _rows = [];
     private readonly HashSet<User> _added = new(ReferenceEqualityComparer.Instance);
 
+    /// template:begin tenancySwap
     /// <summary>Gets every row of every tenant, removed ones included.</summary>
+    /// template:end tenancySwap
     public IReadOnlyList<User> AllRows => _rows;
 
     public IQueryable<User> Table => Visible(false).AsQueryable();
@@ -344,7 +376,9 @@ internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : I
         bool asTracking = false,
         CancellationToken cancellationToken = default)
     {
+        // template:begin tenancy
         // Lifting the soft-delete filter here lifts the tenant filter too, as in EF Core.
+        // template:end tenancy
         var matching = Visible(true).Where(where.Compile()).ToList();
         IReadOnlyCollection<User> live = [.. matching.Where(row => !row.IsDeleted)];
         IReadOnlyCollection<User> removed = [.. matching.Where(row => row.IsDeleted)];
@@ -401,6 +435,7 @@ internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : I
             return _rows;
         }
 
+        // template:begin tenancy
         if (tenant.IsAllTenants)
         {
             return _rows.Where(row => !row.IsDeleted);
@@ -411,6 +446,9 @@ internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : I
             return [];
         }
 
+        // template:end tenancy
+        // template:begin tenancySwap
         return _rows.Where(row => !row.IsDeleted && string.Equals(row.TenantId, tenant.TenantId, StringComparison.Ordinal));
+        // template:end tenancySwap
     }
 }
