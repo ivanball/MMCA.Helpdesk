@@ -19,6 +19,11 @@ Two modules is where the single-module run cannot reach:
   3. The settings build/add-module.ps1 wrote (one data source per module, the outbox pin) are read by
      a real host rather than parsed by an assertion.
 
+The app is generated WITH sign-in (--sign-in), so the tier that runs is the signed one: the Identity
+module's database migrated beside the two business modules', the sign-in round trip, an unsigned
+call refused and a signed one served. smoke.ps1 compiles the unsigned tier (Contoso.Support) and
+never runs either.
+
 What it does NOT prove: a second fixture class. add-module.ps1 adds no integration test for the
 module it wires, so the run holds the one fixture the scaffold ships.
 
@@ -89,10 +94,10 @@ Invoke-Step 'Install' {
     dotnet new install $nupkg.FullName
 }
 
-Invoke-Step "Generate $appName (integration tier)" {
+Invoke-Step "Generate $appName (integration tier, sign-in)" {
     Push-Location $WorkPath
     try {
-        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --no-restore
+        dotnet new mmca-app -n $appName --module $moduleName --aggregate $aggregateName --integration-tests --sign-in --no-restore
     } finally {
         Pop-Location
     }
@@ -130,6 +135,32 @@ Invoke-Step 'Two modules, two migrations assemblies' {
         }
         Write-Host "  $module : $($files.Count) migration file(s)"
     }
+}
+
+# What makes the signed run meaningful, checked without a server: the Identity database has a schema
+# to migrate (its first migration ships with the scaffold, it is not created here), and the
+# integration project holds the sign-in end-to-end tests, the module's own and the first business
+# module's signed calls, so a run that passed with them missing would prove only the unsigned tier.
+Invoke-Step 'Sign-in: the Identity migrations and the sign-in end-to-end tests' {
+    $identityMigrations = Join-Path $appRoot "Source/Hosting/$appName.Migrations.SqlServer.Identity/Migrations"
+    $files = @(Get-ChildItem -Path $identityMigrations -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+    if ($files.Count -eq 0) {
+        throw "No migration under $identityMigrations. The host migrates the Identity database at startup, so every sign-in would reach a server with no accounts table."
+    }
+    Write-Host "  Identity : $($files.Count) migration file(s)"
+
+    $integrationProject = Join-Path $appRoot "Tests/Integration/$appName.Integration.Tests"
+    $signInTests = @(Get-ChildItem -Path $integrationProject -Recurse -File -Filter '*SignInEndToEndTests.cs' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and (Get-Content $_.FullName -Raw) -match '\[(Fact|Theory)\b' })
+    $identityTests = @($signInTests | Where-Object { $_.Name -eq 'SignInEndToEndTests.cs' -and $_.Directory.Name -eq 'Identity' })
+    if ($identityTests.Count -ne 1) {
+        throw "No Identity/SignInEndToEndTests.cs with a test in it under $integrationProject. The signed tier would run without its sign-in round trip."
+    }
+    $moduleTests = @($signInTests | Where-Object { $_.Directory.Name -ne 'Identity' })
+    if ($moduleTests.Count -eq 0) {
+        throw "No sign-in end-to-end test of the first module under $integrationProject (a $moduleName folder file named *SignInEndToEndTests.cs). The signed tier would never call a business endpoint signed in."
+    }
+    Write-Host "  sign-in end-to-end tests: $(($signInTests | ForEach-Object { "$($_.Directory.Name)/$($_.Name)" }) -join ', ')"
 }
 
 Invoke-Step "Build $appName integration tier (two modules)" {

@@ -133,6 +133,18 @@ Invoke-Step 'Install' {
 # three at their defaults, so the presence half of each check is proved there. Nordic.Books asks for
 # the integration tier on a sqlite scaffold, where the option is ignored with a printed note: the
 # case asserts both the note and the absence.
+#
+# Sign-in (--sign-in) is the one option that earns a FOURTH case, Harbor.Freight: it adds a whole
+# module plus the wiring of both hosts and the deploy recipe, and that only proves itself by building
+# and testing, which no option riding on another case's run can do without changing what that case
+# proves (Contoso.Support's integration tier stays the UNSIGNED one). Harbor.Freight keeps every
+# other axis at its default, adds one module through build/add-module.ps1 and one page through
+# mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
+# module name sorts after Identity, so a script that took the first folder under Source/Modules for
+# the app's first module would pick Identity there and fail. Contoso.Support and Zeta.Warehouse leave
+# the option out and are swept for every trace of it; Nordic.Books passes it on the sqlite shape with
+# no orchestration project, where it is ignored with a printed note. The two other shapes that ignore
+# it (--no-aspire alone, --database postgresql) are generated without a build by the probe step below.
 $cases = @(
     @{
         Name = 'Contoso.Support'; Module = 'Billing'; Aggregate = 'Invoice'
@@ -140,6 +152,7 @@ $cases = @(
         Title = 'Name'; EventVerb = ''
         Database = ''; NoAspire = $false
         NoWebhooks = $true; NoSpanish = $true; IntegrationTests = $true
+        SignIn = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -148,6 +161,7 @@ $cases = @(
         Title = ''; EventVerb = ''
         Database = ''; NoAspire = $false
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
+        SignIn = $false
         Child = ''; ChildPlural = ''
     },
     @{
@@ -156,7 +170,17 @@ $cases = @(
         Title = ''; EventVerb = ''
         Database = 'sqlite'; NoAspire = $true
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
+        SignIn = $true
         Child = 'DeliveryAddress'; ChildPlural = 'DeliveryAddresses'
+    },
+    @{
+        Name = 'Harbor.Freight'; Module = 'Parcels'; Aggregate = 'Parcel'
+        Flat = $false; NoStatus = $false; NoOwner = $false; NoDescription = $false
+        Title = ''; EventVerb = ''
+        Database = ''; NoAspire = $false
+        NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
+        SignIn = $true
+        Child = ''; ChildPlural = ''
     }
 )
 
@@ -509,6 +533,530 @@ function Get-RecipePassThroughProblems {
     $problems
 }
 
+# ---- sign-in (--sign-in) -------------------------------------------------------------------------
+# The option adds an Identity module (five projects, a migrations project with its first migration
+# shipped, two test projects), the sign-in wiring of both hosts, two generated secrets in the
+# orchestration project, and the deploy recipe's key pair and first administrator. It applies to the
+# SQL Server shape with the orchestration project; on any other shape it is ignored and generation
+# prints a note, the treatment --integration-tests gets off SQL Server. Every check below returns the
+# problems it found (an empty result is a pass), so a step can collect them all before it fails.
+
+# The text of the note that says the option was ignored.
+$signInNotePattern = 'sign-in option'
+
+# None of these may appear in ANY generated file of an app without sign-in, documents, resources and
+# copy-only files included: the API host's issuer and its role grants, the first administrator, the
+# local stack's two generated secrets, the UI host's sign-in wiring, its account helper, its router
+# and its bearer handler, and the token settings in both spellings.
+$signInOnlyNames = @(
+    'AddCommonAuthentication', 'IdentityPermissions', 'FirstAdministrator', 'jwt-signing-key',
+    'first-administrator-password', 'SignInHosting', 'SignedInAccount', 'AuthorizeRouteView',
+    'AuthDelegatingHandler', 'Jwt__', '"Jwt"'
+)
+
+# The deploy recipe's names for sign-in. A recipe without sign-in carries none of them in any of its
+# six files.
+$signInRecipeNames = @(
+    'jwtPrivateKeyPem', 'jwtPublicKeyPem', 'jwt-private-key', 'jwt-public-key', 'Jwt__SigningAlgorithm',
+    'Jwt__RsaPrivateKeyPem', 'Jwt__RsaPublicKeyPem', 'DataSources__Identity__', 'firstAdministratorEmail',
+    'firstAdministratorName', 'firstAdministratorTenant', 'firstAdministratorPassword', 'FirstAdministrator__',
+    'first-administrator-password', 'FIRST_ADMINISTRATOR_PASSWORD'
+)
+
+# Every file and folder of a generated app outside build output.
+function Get-GeneratedTree {
+    param([string] $AppRoot)
+
+    if (-not (Test-Path $AppRoot)) { throw "No generated app at $AppRoot, so a sweep would pass having read nothing." }
+    @(Get-ChildItem -Path $AppRoot -Recurse -Force | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)([\\/]|$)' })
+}
+
+# A member of parsed JSON by path, or $null when any step of the path is missing (strict mode throws
+# on a missing property otherwise).
+function Get-JsonMember {
+    param($Object, [string[]] $Path)
+
+    foreach ($name in $Path) {
+        if ($null -eq $Object -or -not $Object.PSObject.Properties[$name]) { return $null }
+        $Object = $Object.$name
+    }
+    $Object
+}
+
+# The entries of the multi-line `param modules = [` array of infra/main.bicepparam, in order.
+function Get-RecipeModules {
+    param([string] $AppRoot)
+
+    $paramFile = Join-Path $AppRoot 'infra/main.bicepparam'
+    if (-not (Test-Path $paramFile)) { return @() }
+    $block = [regex]::Match((Get-Content $paramFile -Raw), '(?ms)^param\s+modules\s*=\s*\[(.*?)^\s*\]')
+    @([regex]::Matches($block.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+}
+
+# A controller's own authorization, read from its attribute lines only: a comment that names an
+# attribute (the prose about when to switch one) is not the attribute.
+function Get-ControllerAuthorizationProblems {
+    param([string] $Path, [bool] $SignedIn)
+
+    if (-not (Test-Path $Path)) { return "no controller at $Path" }
+    $text = Get-Content $Path -Raw
+    $leaf = Split-Path $Path -Leaf
+    $authorize = $text -match '(?m)^\s*\[Authorize\b'
+    $anonymous = $text -match '(?m)^\s*\[AllowAnonymous\]'
+    if ($SignedIn) {
+        if (-not $authorize) { "$leaf carries no [Authorize] in an app with sign-in" }
+        if ($anonymous) { "$leaf carries [AllowAnonymous] in an app with sign-in" }
+    } else {
+        if ($authorize) { "$leaf carries [Authorize] in an app without sign-in, where nothing issues a token, so every call is refused" }
+        if (-not $anonymous) { "$leaf carries no [AllowAnonymous] in an app without sign-in" }
+    }
+}
+
+# Whether a page requires a signed-in visitor: an [Authorize] attribute on the page, on its
+# code-behind, or on an _Imports.razor in its folder or any folder above it up to the UI host's root.
+function Test-PageAuthorized {
+    param([string] $PagePath, [string] $UiRoot)
+
+    $attribute = '(?m)^\s*@attribute\s+\[Authorize\b'
+    $page = [IO.Path]::GetFullPath($PagePath)
+    if ((Get-Content $page -Raw) -match $attribute) { return $true }
+    if ((Test-Path "$page.cs") -and (Get-Content "$page.cs" -Raw) -match '(?m)^\s*\[Authorize\b') { return $true }
+
+    $stop = [IO.Path]::GetFullPath($UiRoot).TrimEnd('\', '/')
+    $folder = [IO.Path]::GetDirectoryName($page)
+    while ($folder -and $folder.Length -ge $stop.Length) {
+        $imports = Join-Path $folder '_Imports.razor'
+        if ((Test-Path $imports) -and (Get-Content $imports -Raw) -match $attribute) { return $true }
+        if ($folder.TrimEnd('\', '/') -eq $stop) { break }
+        $folder = [IO.Path]::GetDirectoryName($folder)
+    }
+    return $false
+}
+
+function Get-PageAuthorizationProblems {
+    param([string] $UiRoot, [string[]] $Pages, [bool] $SignedIn)
+
+    foreach ($page in $Pages) {
+        $path = Join-Path $UiRoot "Components/Pages/$page.razor"
+        if (-not (Test-Path $path)) { "no page $page.razor under $UiRoot"; continue }
+        $authorized = Test-PageAuthorized -PagePath $path -UiRoot $UiRoot
+        if ($SignedIn -and -not $authorized) { "$page.razor carries no [Authorize] (on the page, its code-behind or an _Imports.razor above it) in an app with sign-in" }
+        if (-not $SignedIn -and $authorized) { "$page.razor carries [Authorize] in an app without sign-in" }
+    }
+}
+
+# C3: an app without sign-in holds nothing of it. No path names Identity, no file names a piece of
+# sign-in, the first module's controller stays anonymous and no UI component requires a signed-in
+# visitor. Asserted on every case that leaves the option out or has it ignored.
+function Get-SignInAbsenceProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module)
+
+    $problems = @()
+    $tree = Get-GeneratedTree -AppRoot $AppRoot
+
+    $named = @($tree | ForEach-Object { $_.FullName.Substring($AppRoot.Length) } | Where-Object { $_ -cmatch 'Identity' })
+    if ($named) {
+        $problems += "$($named.Count) path(s) name Identity, e.g.:`n    $(($named | Select-Object -First 5) -join "`n    ")"
+    }
+
+    $regex = ($signInOnlyNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $hits = @($tree | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
+            $hit = Select-String -Path $_.FullName -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$($_.FullName.Substring($AppRoot.Length)) line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+    if ($hits) {
+        $problems += "$($hits.Count) file(s) name a piece of sign-in, e.g.:`n    $(($hits | Select-Object -First 10) -join "`n    ")"
+    }
+
+    $problems += @(Get-ControllerAuthorizationProblems -SignedIn $false `
+            -Path (Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.API/Controllers/${Module}Controller.cs"))
+
+    $components = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web/Components"
+    if (-not (Test-Path $components)) {
+        $problems += "no UI host components folder at $components"
+    } else {
+        $gated = @(Get-ChildItem -Path $components -Recurse -File -Include '*.razor', '*.razor.cs' |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+            Where-Object {
+                $text = Get-Content $_.FullName -Raw
+                $text -match '(?m)^\s*@attribute\s+\[Authorize\b' -or $text -match '(?m)^\s*\[Authorize\b'
+            } | ForEach-Object { $_.Name })
+        if ($gated) { $problems += "$($gated.Count) UI component file(s) carry [Authorize]: $($gated -join ', ')" }
+    }
+
+    $problems
+}
+
+# C2: an app with sign-in holds all of it. The module's eight projects on disk and in the solution, a
+# shipped first migration, both hosts and the orchestration project wired, the module registered with
+# the identifier alias and the architecture map, the first module behind [Authorize], and no template
+# marker left anywhere.
+function Get-SignInPresenceProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module)
+
+    $problems = @()
+    $read = {
+        param([string] $Relative)
+        $full = Join-Path $AppRoot $Relative
+        if (Test-Path $full) { Get-Content $full -Raw } else { $script:missingFiles += $Relative; '' }
+    }
+    $script:missingFiles = @()
+
+    $solution = & $read "$AppName.slnx"
+    $projects = @(
+        foreach ($layer in 'Shared', 'Domain', 'Application', 'Infrastructure', 'API') {
+            "Source/Modules/Identity/$AppName.Identity.$layer/$AppName.Identity.$layer.csproj"
+        }
+        "Source/Hosting/$AppName.Migrations.SqlServer.Identity/$AppName.Migrations.SqlServer.Identity.csproj"
+        foreach ($tested in 'Domain', 'Application') {
+            "Tests/Modules/Identity/$AppName.Identity.$tested.Tests/$AppName.Identity.$tested.Tests.csproj"
+        }
+    )
+    foreach ($project in $projects) {
+        if (-not (Test-Path (Join-Path $AppRoot $project))) { $problems += "no $project" }
+        if (-not $solution.Contains("Path=`"$project`"")) { $problems += "$AppName.slnx does not list $project" }
+    }
+
+    # The host migrates the Identity database at startup, so its first migration ships.
+    $migrations = @(Get-ChildItem -Path (Join-Path $AppRoot "Source/Hosting/$AppName.Migrations.SqlServer.Identity/Migrations") -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+    if (-not @($migrations | Where-Object { $_.Name -match '^\d{14}_\w+\.cs$' })) { $problems += 'the Identity migrations project ships no migration' }
+    if (-not @($migrations | Where-Object { $_.Name -like '*ModelSnapshot.cs' })) { $problems += 'the Identity migrations project ships no model snapshot' }
+
+    # The API host: the module loaded, its two projects referenced, its own token issuer, its settings.
+    $webProgram = & $read "Source/Hosts/$AppName.Web/Program.cs"
+    if ($webProgram -notmatch 'AddCommonAuthentication\(') { $problems += 'the API host does not call AddCommonAuthentication' }
+    if ($webProgram -notmatch 'typeof\(IdentityModule\)\.Assembly') { $problems += 'the API host does not load the Identity module (typeof(IdentityModule).Assembly)' }
+    $webProject = & $read "Source/Hosts/$AppName.Web/$AppName.Web.csproj"
+    foreach ($reference in "$AppName.Identity.API.csproj", "$AppName.Migrations.SqlServer.Identity.csproj") {
+        if (-not $webProject.Contains($reference)) { $problems += "the API host does not reference $reference" }
+    }
+    $settingsText = & $read "Source/Hosts/$AppName.Web/appsettings.json"
+    if ($settingsText) {
+        $settings = $settingsText | ConvertFrom-Json
+        if ((Get-JsonMember $settings 'Modules', 'Identity', 'Enabled') -ne $true) { $problems += 'appsettings.json does not enable Modules:Identity' }
+        $assembly = Get-JsonMember $settings 'DataSources', 'Identity', 'SQLServerMigrationsAssembly'
+        if ($assembly -ne "$AppName.Migrations.SqlServer.Identity") { $problems += "DataSources:Identity pins '$assembly', expected $AppName.Migrations.SqlServer.Identity" }
+        foreach ($section in 'Jwt', 'FirstAdministrator') {
+            if ($null -eq (Get-JsonMember $settings $section)) { $problems += "appsettings.json has no $section section" }
+        }
+    }
+
+    # The UI host: the bearer on its typed client, the authorizing router, the first module's pages.
+    $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
+    if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Program.cs") -notmatch 'AuthDelegatingHandler') { $problems += 'the UI host puts no AuthDelegatingHandler on its typed client' }
+    if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Components/Routes.razor") -notmatch 'AuthorizeRouteView') { $problems += 'the UI router is not an AuthorizeRouteView' }
+    $problems += @(Get-PageAuthorizationProblems -UiRoot $uiRoot -Pages @($Module) -SignedIn $true)
+
+    # The orchestration project: the module's database and the two generated secrets.
+    $appHost = & $read "Source/Hosting/$AppName.AppHost/Program.cs"
+    if ($appHost -notmatch 'WithSQLServerDataSource\(\s*\w+\s*,\s*"Identity"\s*\)') { $problems += 'the AppHost routes no database to the Identity data source' }
+    foreach ($parameter in 'jwt-signing-key', 'first-administrator-password') {
+        if (-not $appHost.Contains("`"$parameter`"")) { $problems += "the AppHost declares no $parameter parameter" }
+    }
+
+    # Registered like every module: the identifier alias linked solution-wide, five lines in the map.
+    if (-not (& $read 'Directory.Build.props').Contains("$AppName.Identity.GlobalUsings.IdentifierType.cs")) { $problems += 'Directory.Build.props does not link the Identity identifier alias' }
+    $map = @(Get-ChildItem -Path (Join-Path $AppRoot "Tests/Architecture/$AppName.Architecture.Tests") -File -Filter '*ArchitectureMap.cs' -ErrorAction SilentlyContinue)
+    $mapLines = if ($map.Count -eq 1) { ([regex]::Matches((Get-Content $map[0].FullName -Raw), [regex]::Escape('Module("Identity",'))).Count } else { 0 }
+    if ($mapLines -ne 5) { $problems += "the architecture map names the Identity module on $mapLines line(s), expected 5 (one per layer)" }
+
+    $problems += @(Get-ControllerAuthorizationProblems -SignedIn $true `
+            -Path (Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.API/Controllers/${Module}Controller.cs"))
+
+    # No template marker survives anywhere: an unconverted region ships disabled code or a stray line.
+    $markers = 'template:(begin|end)\b|//#(if|else|elif|endif)\b|<!--#(if|else|elif|endif)\b|@\*#(if|else|elif|endif)\b'
+    $marked = @(Get-GeneratedTree -AppRoot $AppRoot | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
+            $hit = Select-String -Path $_.FullName -Pattern $markers -List
+            if ($hit) { "$($_.FullName.Substring($AppRoot.Length)) line $($hit.LineNumber): $($hit.Line.Trim())" }
+        })
+    if ($marked) { $problems += "$($marked.Count) file(s) still carry a template marker:`n    $(($marked | Select-Object -First 10) -join "`n    ")" }
+
+    foreach ($missing in @($script:missingFiles | Sort-Object -Unique)) { $problems += "no $missing" }
+    $problems
+}
+
+# C4: what build/add-module.ps1 does in a sign-in app. Identity is a module folder like any other, so
+# a script that takes the first folder under Source/Modules for the app's first module would hand
+# Identity the outbox pin and the Default source. The first module stays the one the app was
+# generated with: the outbox, every module's own DataSources entry (Identity's untouched), and the
+# head of the recipe's modules array.
+function Get-FirstModuleProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $FirstModule, [string] $NewModule)
+
+    $problems = @()
+    $settings = Get-Content (Join-Path $AppRoot "Source/Hosts/$AppName.Web/appsettings.json") -Raw | ConvertFrom-Json
+    $outbox = Get-JsonMember $settings 'Outbox', 'DatabaseName'
+    if ($outbox -ne $FirstModule) {
+        $problems += "Outbox:DatabaseName is '$outbox', expected the first module $FirstModule"
+    }
+    foreach ($module in $FirstModule, $NewModule, 'Identity') {
+        $assembly = Get-JsonMember $settings 'DataSources', $module, 'SQLServerMigrationsAssembly'
+        if ($assembly -ne "$AppName.Migrations.SqlServer.$module") {
+            $problems += "DataSources:$module pins '$assembly', expected $AppName.Migrations.SqlServer.$module"
+        }
+    }
+    if ($null -eq (Get-JsonMember $settings 'ConnectionStrings', 'SQLServerConnectionString')) {
+        $problems += 'the top-level SQLServerConnectionString (the Default fallback) was removed'
+    }
+
+    if (Test-Path (Join-Path $AppRoot 'infra/main.bicepparam')) {
+        $modules = @(Get-RecipeModules -AppRoot $AppRoot)
+        $head = if ($modules) { $modules[0] } else { '' }
+        if ($head -ne $FirstModule) {
+            $problems += "the modules array of infra/main.bicepparam starts with '$head', expected $FirstModule (its first entry is the Default source)"
+        }
+        $listed = @($modules | Where-Object { $_ -eq $NewModule }).Count
+        if ($listed -ne 1) { $problems += "the modules array of infra/main.bicepparam lists $NewModule $listed time(s), expected 1" }
+    }
+
+    $problems
+}
+
+# C4, the other half: a module and pages added later follow the solution. With sign-in the module's
+# controller carries [Authorize] and no [AllowAnonymous] and each page requires a signed-in visitor;
+# without it both are anonymous as before.
+function Get-LaterModuleAuthorizationProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $Module, [string[]] $Pages, [bool] $SignedIn)
+
+    @(Get-ControllerAuthorizationProblems -SignedIn $SignedIn `
+            -Path (Join-Path $AppRoot "Source/Modules/$Module/$AppName.$Module.API/Controllers/${Module}Controller.cs"))
+    @(Get-PageAuthorizationProblems -UiRoot (Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web") -Pages $Pages -SignedIn $SignedIn)
+}
+
+# C5, absent: a recipe without sign-in names none of its pieces, and gives no Identity module a
+# database.
+function Get-SignInRecipeAbsenceProblems {
+    param([string] $AppRoot)
+
+    $regex = ($signInRecipeNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $problems = @(foreach ($file in $deployRecipeFiles) {
+            $full = Join-Path $AppRoot $file
+            if (-not (Test-Path $full)) { "no $file"; continue }
+            $hit = Select-String -Path $full -Pattern $regex -CaseSensitive -List
+            if ($hit) { "$file line $($hit.LineNumber) names $($hit.Matches[0].Value)" }
+        })
+    if (@(Get-RecipeModules -AppRoot $AppRoot) -contains 'Identity') { $problems += 'the modules array of infra/main.bicepparam lists Identity' }
+    $problems
+}
+
+# C5, present: the deploy recipe of a sign-in app. The parameter file, the workflow and the guide are
+# read as text; main.bicep is read COMPILED (as the pass-through check above reads it), so the recipe
+# stays free to shape its expressions, and a filled-in parameter file is compiled with warnings
+# failing. Under -SkipBicep only the text half runs.
+function Get-SignInRecipeProblems {
+    param([string] $AppRoot, [switch] $SkipCompile)
+
+    $problems = @()
+    $read = {
+        param([string] $Relative)
+        $full = Join-Path $AppRoot $Relative
+        if (Test-Path $full) { Get-Content $full -Raw } else { '' }
+    }
+    $mainBicep = & $read 'infra/main.bicep'
+    $paramText = & $read 'infra/main.bicepparam'
+    $workflow = & $read '.github/workflows/deploy.yml'
+    $guide = & $read 'infra/DEPLOYMENT.md'
+
+    # 1. main.bicepparam assigns every parameter; the two keys and the password come from the
+    # environment with an empty default, never from a literal.
+    $variables = @{}
+    foreach ($name in 'jwtPrivateKeyPem', 'jwtPublicKeyPem', 'firstAdministratorPassword') {
+        $m = [regex]::Match($paramText, "(?m)^param\s+$name\s*=\s*readEnvironmentVariable\(\s*'([A-Za-z_][A-Za-z0-9_]*)'\s*,\s*''\s*\)[ \t]*\r?$")
+        if ($m.Success) { $variables[$name] = $m.Groups[1].Value } else { $problems += "infra/main.bicepparam does not read '$name' from readEnvironmentVariable('<VARIABLE>', '')" }
+    }
+    foreach ($name in 'firstAdministratorEmail', 'firstAdministratorName', 'firstAdministratorTenant') {
+        if ($paramText -notmatch "(?m)^param\s+$name\s*=\s*\S") { $problems += "infra/main.bicepparam does not assign '$name'" }
+    }
+
+    # 2. deploy.yml: the key pair generated once (both halves held: left; none: generated; one: an
+    # error), and the password handed over from the environment secret of the same name.
+    foreach ($name in 'jwtPrivateKeyPem', 'jwtPublicKeyPem') {
+        if ($variables.ContainsKey($name) -and -not $workflow.Contains($variables[$name])) {
+            $problems += ".github/workflows/deploy.yml never sets $($variables[$name]), which main.bicepparam reads for '$name'"
+        }
+    }
+    foreach ($secret in 'jwt-private-key', 'jwt-public-key') {
+        if (-not $workflow.Contains($secret)) { $problems += ".github/workflows/deploy.yml never checks the vault for $secret" }
+    }
+    if ($workflow -notmatch 'openssl\s+(genpkey|genrsa)\b') { $problems += '.github/workflows/deploy.yml generates no key pair (openssl genpkey)' }
+    $lines = @($workflow -split "\r?\n")
+    $errorAt = @(for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '::error::' -and $lines[$i] -match 'jwt-(private|public)-key') { $i }
+        })
+    if (-not $errorAt) {
+        $problems += '.github/workflows/deploy.yml reports no ::error:: naming the key pair, for a vault that holds only one half'
+    } elseif (-not @($errorAt | Where-Object { ($lines[$_..([Math]::Min($_ + 2, $lines.Count - 1))] -join "`n") -match '\bexit\s+1\b' })) {
+        $problems += '.github/workflows/deploy.yml reports a half-held key pair but does not exit 1 on it'
+    }
+    if ($variables.ContainsKey('firstAdministratorPassword')) {
+        $handOver = '(?m)^\s*' + [regex]::Escape($variables['firstAdministratorPassword']) + '\s*:\s*\$\{\{\s*secrets\.FIRST_ADMINISTRATOR_PASSWORD\s*\}\}'
+        if ($workflow -notmatch $handOver) {
+            $problems += ".github/workflows/deploy.yml does not set $($variables['firstAdministratorPassword']) from the FIRST_ADMINISTRATOR_PASSWORD environment secret"
+        }
+    }
+
+    # 3. DEPLOYMENT.md: a section on sign-in that sets the password from the clipboard and says to
+    # delete it after the first sign-in.
+    $section = @([regex]::Split($guide, '(?m)^(?=#{2,3} )') | Where-Object { $_ -match '^#{2,3} [^\r\n]*(?i:sign[- ]?in)' }) | Select-Object -First 1
+    if (-not $section) {
+        $problems += 'infra/DEPLOYMENT.md has no section on sign-in'
+    } else {
+        if ($section -notmatch 'Get-Clipboard\s*\|\s*gh secret set FIRST_ADMINISTRATOR_PASSWORD\b[^\r\n]*--env production') {
+            $problems += 'the sign-in section of infra/DEPLOYMENT.md does not set FIRST_ADMINISTRATOR_PASSWORD from the clipboard (Get-Clipboard | gh secret set FIRST_ADMINISTRATOR_PASSWORD --env production)'
+        }
+        if ($section -notmatch '(?i)\bdelete') { $problems += 'the sign-in section of infra/DEPLOYMENT.md does not say to delete FIRST_ADMINISTRATOR_PASSWORD after the first sign-in' }
+    }
+
+    # 4. The Identity module's database, on the one SQL server the recipe declares: either as an entry
+    # of the modules array (never the first, which is the Default source) or declared in main.bicep.
+    $servers = ([regex]::Matches($mainBicep, "(?m)^resource\s+\w+\s+'Microsoft\.Sql/servers@")).Count
+    if ($servers -ne 1) { $problems += "infra/main.bicep declares $servers SQL server(s), expected the one every module's database sits on" }
+    $modules = @(Get-RecipeModules -AppRoot $AppRoot)
+    if ($modules -contains 'Identity') {
+        if ($modules[0] -eq 'Identity') { $problems += 'Identity heads the modules array of infra/main.bicepparam, which makes it the Default source' }
+    } else {
+        if ($mainBicep -notmatch 'DataSources__Identity__SQLServerConnectionString') {
+            $problems += 'infra/main.bicep gives the API app no DataSources__Identity__SQLServerConnectionString'
+        }
+        $identityDatabase = @([regex]::Split($mainBicep, '(?m)^(?=resource\s)') | Where-Object {
+                $_ -match "^resource\s+\w+\s+'Microsoft\.Sql/servers/databases@" -and $_ -cmatch 'Identity'
+            })
+        if (-not $identityDatabase) { $problems += 'infra/main.bicep creates no database for the Identity module' }
+    }
+
+    if ($SkipCompile) { return $problems }
+
+    # 5. The compiled template: the parameters and their types, the vault secrets written only when
+    # given, and what the API app reads.
+    $json = @(& az bicep build --file (Join-Path $AppRoot 'infra/main.bicep') --stdout 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $json) {
+        $problems += "az bicep build produced no template for infra/main.bicep (exit code $LASTEXITCODE)"
+        return $problems
+    }
+    $arm = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+    $definitions = if ($arm.ContainsKey('definitions')) { $arm['definitions'] } else { @{} }
+    $wantedTypes = [ordered]@{
+        jwtPrivateKeyPem = 'securestring'; jwtPublicKeyPem = 'securestring'; firstAdministratorPassword = 'securestring'
+        firstAdministratorEmail = 'string'; firstAdministratorName = 'string'; firstAdministratorTenant = 'string'
+    }
+    foreach ($name in $wantedTypes.Keys) {
+        if (-not $arm['parameters'].ContainsKey($name)) { $problems += "infra/main.bicep declares no '$name' parameter"; continue }
+        $declared = $arm['parameters'][$name]
+        $type = if ($declared.ContainsKey('type')) { $declared['type'] } else { $null }
+        if (-not $type -and $declared.ContainsKey('$ref')) { $type = $definitions[($declared['$ref'] -split '/')[-1]]['type'] }
+        if ($type -ne $wantedTypes[$name]) { $problems += "parameter '$name' is of type '$type', expected '$($wantedTypes[$name])'" }
+    }
+
+    $toText = { param($Value) (ConvertTo-Json -InputObject $Value -Depth 64 -Compress) -replace '\\u0027', "'" }
+    $variableText = @{}
+    if ($arm.ContainsKey('variables')) {
+        foreach ($key in @($arm['variables'].Keys)) {
+            if ($key -eq 'copy') {
+                foreach ($loop in @($arm['variables']['copy'])) { $variableText[$loop['name']] = & $toText $loop }
+            } else {
+                $variableText[$key] = & $toText $arm['variables'][$key]
+            }
+        }
+    }
+    $expand = {
+        param([string] $Text)
+        $seen = @{}
+        $pending = [System.Collections.Generic.Queue[string]]::new()
+        $pending.Enqueue($Text)
+        $all = [System.Text.StringBuilder]::new()
+        while ($pending.Count -gt 0) {
+            $next = $pending.Dequeue()
+            [void] $all.AppendLine($next)
+            foreach ($m in [regex]::Matches($next, "variables\('([^']+)'\)")) {
+                $variable = $m.Groups[1].Value
+                if (-not $seen.ContainsKey($variable) -and $variableText.ContainsKey($variable)) {
+                    $seen[$variable] = $true
+                    $pending.Enqueue($variableText[$variable])
+                }
+            }
+        }
+        $all.ToString()
+    }
+
+    $resources = if ($arm['resources'] -is [System.Collections.IDictionary]) { @($arm['resources'].Values) } else { @($arm['resources']) }
+    $vaultSecrets = @($resources | Where-Object { $_['type'] -eq 'Microsoft.KeyVault/vaults/secrets' })
+    foreach ($pair in @(
+            @('jwtPrivateKeyPem', 'jwt-private-key'), @('jwtPublicKeyPem', 'jwt-public-key'),
+            @('firstAdministratorPassword', 'first-administrator-password'))) {
+        $parameter = $pair[0]
+        $secretName = $pair[1]
+        $writers = @($vaultSecrets | Where-Object { $_.ContainsKey('properties') -and (& $expand (& $toText $_['properties'])).Contains("parameters('$parameter')") })
+        if ($writers.Count -ne 1) { $problems += "found $($writers.Count) vault secret resource(s) written from parameters('$parameter'), expected 1"; continue }
+        if (-not (& $expand (& $toText $writers[0]['name'])).Contains($secretName)) {
+            $problems += "the vault secret written from parameters('$parameter') is not named $secretName"
+        }
+        $condition = if ($writers[0].ContainsKey('condition')) { & $expand (& $toText $writers[0]['condition']) } else { '' }
+        if (-not $condition.Contains("empty(parameters('$parameter'))")) {
+            $problems += "the vault secret $secretName is written even when parameters('$parameter') is empty, so a run that does not supply it would overwrite the stored value"
+        }
+    }
+
+    $api = @($resources | Where-Object {
+            $_['type'] -eq 'Microsoft.App/containerApps' -and $_['properties'] -and $_['properties']['template'] -and
+            (& $toText $_['properties']['template']['containers']).Contains("parameters('apiImage')")
+        })
+    if ($api.Count -ne 1) {
+        $problems += "found $($api.Count) container app(s) running parameters('apiImage'), expected 1"
+    } else {
+        $environment = & $expand (& $toText $api[0]['properties']['template']['containers'])
+        $secrets = & $expand (& $toText $api[0]['properties']['configuration'])
+        # Matched in both spellings the compiler emits: a JSON object and a createObject() call.
+        $entries = [ordered]@{
+            'Jwt__SigningAlgorithm = RS256'                                      = 'Jwt__SigningAlgorithm["'']\s*,\s*["'']value["'']\s*[,:]\s*["'']RS256["'']'
+            'Jwt__RsaPrivateKeyPem as a secret reference'                        = 'Jwt__RsaPrivateKeyPem["'']\s*,\s*["'']secretRef["'']'
+            'Jwt__RsaPublicKeyPem as a secret reference'                         = 'Jwt__RsaPublicKeyPem["'']\s*,\s*["'']secretRef["'']'
+            'FirstAdministrator__Email from parameters(firstAdministratorEmail)'   = 'FirstAdministrator__Email["'']\s*,\s*["'']value["'']\s*[,:]\s*"?\[?parameters\(''firstAdministratorEmail''\)'
+            'FirstAdministrator__Name from parameters(firstAdministratorName)'     = 'FirstAdministrator__Name["'']\s*,\s*["'']value["'']\s*[,:]\s*"?\[?parameters\(''firstAdministratorName''\)'
+            'FirstAdministrator__Tenant from parameters(firstAdministratorTenant)' = 'FirstAdministrator__Tenant["'']\s*,\s*["'']value["'']\s*[,:]\s*"?\[?parameters\(''firstAdministratorTenant''\)'
+            'FirstAdministrator__Password as a secret reference'                 = 'FirstAdministrator__Password["'']\s*,\s*["'']secretRef["'']'
+        }
+        foreach ($what in $entries.Keys) {
+            if ($environment -notmatch $entries[$what]) { $problems += "the API app's environment has no $what" }
+        }
+        if (-not $environment.Contains("empty(parameters('firstAdministratorPassword'))")) {
+            $problems += "the API app reads FirstAdministrator__Password whether or not parameters('firstAdministratorPassword') is empty, so removing the secret after the first sign-in breaks the next deployment"
+        }
+        foreach ($secret in 'jwt-private-key', 'jwt-public-key', 'first-administrator-password') {
+            if (-not $secrets.Contains($secret)) { $problems += "the API app's secrets do not reference the vault secret $secret" }
+        }
+        if (-not $secrets.Contains("empty(parameters('firstAdministratorPassword'))")) {
+            $problems += "the API app references the vault secret first-administrator-password whether or not parameters('firstAdministratorPassword') is empty"
+        }
+    }
+
+    # 6. A filled-in parameter file compiles, written beside the real one so its using path resolves;
+    # the three secrets come from placeholder environment variables, as deploy.yml supplies them.
+    $literals = @{ firstAdministratorEmail = 'admin@example.com'; firstAdministratorName = 'First Administrator'; firstAdministratorTenant = 'acme' }
+    $filled = $paramText
+    foreach ($name in $literals.Keys) {
+        $filled = [regex]::Replace($filled, "(?m)^param\s+$name\s*=[^\r\n]*", "param $name = '$($literals[$name])'")
+    }
+    $scratch = Join-Path $AppRoot 'infra/main.signin.bicepparam'
+    $saved = @{}
+    try {
+        Set-Content -Path $scratch -Value $filled -NoNewline
+        foreach ($variable in @($variables.Values)) {
+            $saved[$variable] = [Environment]::GetEnvironmentVariable($variable)
+            [Environment]::SetEnvironmentVariable($variable, 'placeholder')
+        }
+        try {
+            Invoke-BicepCompile -AppRoot $AppRoot -Relative 'infra/main.signin.bicepparam'
+        } catch {
+            $problems += "a filled-in copy of main.bicepparam does not compile: $($_.Exception.Message)"
+        }
+    } finally {
+        Remove-Item -Path $scratch -Force -ErrorAction SilentlyContinue
+        foreach ($variable in @($saved.Keys)) { [Environment]::SetEnvironmentVariable($variable, $saved[$variable]) }
+    }
+
+    $problems
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -558,6 +1106,40 @@ Invoke-Step 'Explicit --framework-version is honored' {
     Remove-Item -Recurse -Force $probeRoot
 }
 
+# C1 on the two shapes no case below takes: --sign-in beside --no-aspire alone, and beside --database
+# postgresql. Each is ignored with the printed note and leaves nothing of sign-in behind. Generation
+# only (no restore, no build), so the two shapes cost seconds rather than a case each; Nordic.Books
+# proves the third ignored shape through a full run.
+Invoke-Step 'Ignored --sign-in prints its note (generation only)' {
+    $probeApp = 'Acme.Gate'
+    foreach ($probe in @(
+            @{ Label = '--no-aspire'; Flags = @('--no-aspire') }
+            @{ Label = '--database postgresql'; Flags = @('--database', 'postgresql') }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --sign-in --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
+        if ($exit -ne 0) {
+            throw "dotnet new mmca-app $($probe.Label) --sign-in failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $probeRoot = Join-Path $WorkPath $probeApp
+        $problems = @()
+        if (($lines -join "`n") -notmatch $signInNotePattern) { $problems += 'the sign-in option was ignored without the printed note' }
+        $problems += @(Get-SignInAbsenceProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets')
+        Remove-Item -Recurse -Force $probeRoot
+        if ($problems) {
+            throw "mmca-app $($probe.Label) --sign-in:`n  $($problems -join "`n  ")"
+        }
+        Write-Host "  $($probe.Label): ignored with the note, nothing of sign-in generated"
+    }
+}
+
 foreach ($case in $cases) {
     $appName = $case.Name
 
@@ -577,7 +1159,10 @@ foreach ($case in $cases) {
     if ($case.NoWebhooks) { $optionFlags += '--no-webhooks' }
     if ($case.NoSpanish) { $optionFlags += '--no-spanish' }
     if ($case.IntegrationTests) { $optionFlags += '--integration-tests' }
+    if ($case.SignIn) { $optionFlags += '--sign-in' }
     $includesIntegration = $case.IntegrationTests -and -not $case.Database
+    # Sign-in applies to the SQL Server shape with the orchestration project, and to nothing else.
+    $includesSignIn = $case.SignIn -and -not $case.Database -and -not $case.NoAspire
     $shape = if ($shapeFlags -or $optionFlags) { ($shapeFlags + $optionFlags) -join ' ' } else { 'default shape' }
 
     # Generate straight into WorkPath: preferNameDirectory already creates the <AppName> folder, so
@@ -752,6 +1337,24 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
 
             Write-Host "  module entry, network posture, no identifier literal, manual OIDC workflow"
         }
+
+        # C5: the recipe of a sign-in app carries the key pair, the Identity database and the first
+        # administrator; the recipe of any other app carries none of their names.
+        Invoke-Step "Sign-in deploy recipe of $appName ($(if ($includesSignIn) { 'with sign-in' } else { 'without sign-in' }))" {
+            $problems = if ($includesSignIn) {
+                @(Get-SignInRecipeProblems -AppRoot $appRoot -SkipCompile:$SkipBicep)
+            } else {
+                @(Get-SignInRecipeAbsenceProblems -AppRoot $appRoot)
+            }
+            if ($problems) {
+                throw "The deploy recipe of $appName does not match its sign-in option ($($problems.Count) problem(s)):`n  $($problems -join "`n  ")"
+            }
+            if ($includesSignIn) {
+                Write-Host "  key pair, Identity database and first administrator in all four files$(if ($SkipBicep) { ' (compiled half skipped: -SkipBicep)' } else { ', and a filled-in parameter file compiles' })"
+            } else {
+                Write-Host "  none of the $($signInRecipeNames.Count) sign-in names in the $($deployRecipeFiles.Count) recipe files"
+            }
+        }
     }
 
     # The shape flags remove code rather than disable it, and the vocabulary flags rename it rather
@@ -885,6 +1488,73 @@ identical to the shape sweep above. This is the check that tells them apart.
         Write-Host "  webhooks, languages and the integration tier all match the flags"
     }
 
+    # C1 to C3: the sign-in option, both ways round. The case that gets it gets all of it; every other
+    # case gets none of it, and a case that asked for it on a shape it does not apply to gets the note.
+    Invoke-Step "Sign-in $appName ($(if ($includesSignIn) { 'with sign-in' } elseif ($case.SignIn) { 'asked for, ignored on this shape' } else { 'without sign-in' }))" {
+        $problems = @()
+        $noteShown = $generateOutput -match $signInNotePattern
+        $ignored = $case.SignIn -and -not $includesSignIn
+        if ($ignored -and -not $noteShown) { $problems += 'the sign-in option was ignored without the printed note' }
+        if ($noteShown -and -not $ignored) { $problems += 'the ignored-sign-in note printed for a case it does not apply to' }
+
+        if ($includesSignIn) {
+            $problems += @(Get-SignInPresenceProblems -AppRoot $appRoot -AppName $appName -Module $case.Module)
+        } else {
+            $problems += @(Get-SignInAbsenceProblems -AppRoot $appRoot -AppName $appName -Module $case.Module)
+        }
+
+        if ($problems) {
+            throw "Sign-in check failed for ${appName}:`n  $($problems -join "`n  ")"
+        }
+        if ($includesSignIn) {
+            Write-Host "  the Identity module's eight projects listed, its first migration shipped, both hosts and the AppHost wired, no marker left"
+        } else {
+            Write-Host "  no Identity path, none of the $($signInOnlyNames.Count) sign-in names, an anonymous first module and no gated page$(if ($ignored) { ', and the note' })"
+        }
+    }
+
+    # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
+    # BEFORE the case's own build, so its one build and test run covers them too. The script is told
+    # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
+    # the tree, so it is given --sign-in the way it is given --no-spanish.
+    if ($includesSignIn) {
+        $signedModule = 'Vessels'
+        $signedAggregate = 'Vessel'
+
+        Invoke-Step "Add module $signedModule to $appName via build/add-module.ps1 (sign-in detected, not passed)" {
+            $signedAddModule = Join-Path $appRoot 'build/add-module.ps1'
+            if (-not (Test-Path $signedAddModule)) { throw "The generated app ships no build/add-module.ps1." }
+            Push-Location $appRoot
+            try {
+                pwsh -NoProfile -File $signedAddModule -Name $signedModule -Aggregate $signedAggregate
+                if ($LASTEXITCODE -ne 0) { throw "build/add-module.ps1 failed with exit code $LASTEXITCODE" }
+            } finally {
+                Pop-Location
+            }
+        }
+
+        Invoke-Step "Generate the list page into $signedModule (--sign-in) and apply what it prints" {
+            $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'list' -TemplateArgs @('--app', $appName, '--module', $signedModule, '--aggregate', $signedAggregate, '--sign-in')
+            Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+        }
+
+        Invoke-Step "Later module and page follow sign-in in $appName" {
+            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Pages @($signedModule) -SignedIn $true)
+            $problems += @(Get-FirstModuleProblems -AppRoot $appRoot -AppName $appName -FirstModule $case.Module -NewModule $signedModule)
+            if (-not $SkipBicep) {
+                try {
+                    Invoke-BicepCompile -AppRoot $appRoot -Relative 'infra/main.bicepparam'
+                } catch {
+                    $problems += "infra/main.bicepparam no longer compiles after add-module.ps1: $($_.Exception.Message)"
+                }
+            }
+            if ($problems) {
+                throw "A module or page added to the sign-in app $appName does not follow it:`n  $($problems -join "`n  ")"
+            }
+            Write-Host "  $signedModule behind [Authorize], its list page gated, $($case.Module) still the first module (outbox, data sources, recipe)"
+        }
+    }
+
     Invoke-Step "Framework pin $appName" {
         $pins = @(Get-MmcaPins (Join-Path $appRoot 'Directory.Packages.props'))
         $wrong = @($pins | Where-Object { $_ -ne $seedVersion } | Sort-Object -Unique)
@@ -892,6 +1562,33 @@ identical to the shape sweep above. This is the check that tells them apart.
             throw "Generated app pins MMCA.Common.* at $($wrong -join ', '), expected the seed's $seedVersion."
         }
         Write-Host "  $($pins.Count) MMCA.Common.* packages pinned at $seedVersion"
+    }
+
+    # A conditional region the template engine mishandles leaves its directive line in the generated
+    # file (seen with a false block whose end directive was the last line of a file). In a razor file
+    # that is rendered text, in a settings file a stray note, and none of the per-option checks looks
+    # for it, so every generated file of every case is read for a directive line of any marker style,
+    # after the later module and page of the case exist.
+    Invoke-Step "No template directive survives in $appName" {
+        $directive = '^\s*//#(if|else|elif|endif)\b|<!--#(if|else|elif|endif)\b|@\*#(if|else|elif|endif)\b|##(else|elif|endif)\*@'
+        $lineDirective = '^\s*#(if|else|elif|endif)\b'
+        $read = 0
+        $leftovers = @(Get-ChildItem -Path $appRoot -Recurse -File -Force |
+            Where-Object { $_.FullName -notmatch '[\\/](bin|obj|\.git)[\\/]' } |
+            ForEach-Object {
+                $read++
+                $pattern = if (@('.yml', '.yaml', '.ps1', '.sh') -contains $_.Extension) { "$directive|$lineDirective" } else { $directive }
+                $hit = Select-String -Path $_.FullName -Pattern $pattern -CaseSensitive -List
+                if ($hit) { "$($_.FullName.Substring($appRoot.Length)) line $($hit.LineNumber): $($hit.Line.Trim())" }
+            })
+
+        if ($read -lt 50) {
+            throw "The directive sweep read only $read file(s) under $appRoot, so it would pass having compared almost nothing."
+        }
+        if ($leftovers) {
+            throw "A template directive survived generation in $($leftovers.Count) file(s):`n  $($leftovers -join "`n  ")"
+        }
+        Write-Host "  no directive line in $read generated file(s)"
     }
 
     Invoke-Step "Build $appName (package mode)" {
@@ -1583,6 +2280,18 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         }
 
         Write-Host "  $($generated.Count) file(s) for 5 patterns, no seed token, no dropped axis, no root route"
+    }
+
+    # C4 in an app without sign-in: the module added above and its five pages stay anonymous, as they
+    # were before sign-in existed. Harbor.Freight asserts the other half.
+    if (-not $includesSignIn) {
+        Invoke-Step "Later module and pages follow no sign-in in $appName" {
+            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $newModule -Pages @($pageNames.Values) -SignedIn $false)
+            if ($problems) {
+                throw "A module or page added to $appName, which has no sign-in, requires a signed-in caller:`n  $($problems -join "`n  ")"
+            }
+            Write-Host "  ${newModule}Controller is [AllowAnonymous] with no [Authorize], and none of its $($pageNames.Count) pages is gated"
+        }
     }
 
     # Two refusals, neither of which may write anything. The task pattern is the status change, so a
