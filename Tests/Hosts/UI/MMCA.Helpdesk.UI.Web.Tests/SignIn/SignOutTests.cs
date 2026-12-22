@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using MMCA.Common.Testing.UI;
+using MMCA.Common.UI.Components.Notifications;
 using MMCA.Common.UI.Globalization;
 using MMCA.Common.UI.Resources;
 using MMCA.Common.UI.Services.Auth;
@@ -37,6 +38,10 @@ public sealed class SignOutTests : BunitComponentTestBase
         ComponentFactories.AddStub<MmcaThemeProviders>();
         ComponentFactories.AddStub<ThemeToggle>();
         ComponentFactories.AddStub<CultureSwitcher>();
+
+        // The layout's notification listener injects the hub client, which this test does not register;
+        // what the listener does is NotificationListenerLayoutTests' subject, not this one's.
+        ComponentFactories.AddStub<NotificationListener>();
 
         // After every Services.Add call: SetRendererInfo freezes the service provider.
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));
