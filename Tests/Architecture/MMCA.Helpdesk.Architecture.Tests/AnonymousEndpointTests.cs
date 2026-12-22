@@ -6,12 +6,11 @@ namespace MMCA.Helpdesk.Architecture.Tests;
 /// authorization gate unnoticed. The rule bodies live once in MMCA.Common.Testing.Architecture; this
 /// subclass supplies only the assemblies, the allow-list, and the non-vacuity floor.
 /// <para>
-/// The scan covers this app's own API assembly, not the framework's: MMCA.Common gates its own
+/// The scan covers this app's own API assemblies, not the framework's: MMCA.Common gates its own
 /// anonymous surface (the credential-exchange actions) in its own subclass, and the base reads
 /// attributes DeclaredOnly, so an inherited framework action is never re-reported here. The Blazor
 /// host under Source/Hosts/UI is out of scope because this test project references the module layers
-/// only, matching every other fitness function here; its pages carry no attribute-based
-/// authorization in this seed.
+/// only, matching every other fitness function here; the UI host's own tests check its pages.
 /// </para>
 /// </summary>
 public sealed class AnonymousEndpointTests : AnonymousEndpointTestsBase
@@ -19,33 +18,31 @@ public sealed class AnonymousEndpointTests : AnonymousEndpointTestsBase
     protected override IReadOnlyCollection<Assembly> TargetAssemblies =>
     [
         typeof(MMCA.Helpdesk.Tickets.API.Controllers.TicketsController).Assembly,
+        typeof(MMCA.Helpdesk.Identity.API.Controllers.AuthController).Assembly,
     ];
 
     protected override IReadOnlyCollection<string> AllowedAnonymousEndpoints =>
     [
-        // The whole controller is anonymous on purpose: this monolith seed ships WITHOUT an Identity
-        // issuer, so there is no token to require (README.md and CLAUDE.md call out the issuer-less
-        // default). Adding the Identity module (GETTING-STARTED.md Phase 8) means flipping the type
-        // to [Authorize] and deleting this entry.
-        "MMCA.Helpdesk.Tickets.API.Controllers.TicketsController",
-
-        // The audit-history reader (item 12) is anonymous for the same issuer-less reason and goes
-        // the same way: flip it to the inherited audit:view gate and delete this entry once an issuer
-        // exists. The webhook subscription admin is NOT listed: it re-declares webhooks:manage, so it
-        // denies every caller until then.
-        "MMCA.Helpdesk.Tickets.API.Controllers.AuditHistoryController",
+        // The sign-in surface and nothing else: a visitor with no token registers, signs in, or
+        // trades an expired access token plus its refresh token for a new pair. The Identity
+        // controller is [Authorize] as a type and re-declares these three actions as anonymous
+        // overrides, so each is a reviewed entry here. Every Tickets controller requires a
+        // signed-in caller now that the app has an issuer.
+        "MMCA.Helpdesk.Identity.API.Controllers.AuthController.RegisterAsync",
+        "MMCA.Helpdesk.Identity.API.Controllers.AuthController.LoginAsync",
+        "MMCA.Helpdesk.Identity.API.Controllers.AuthController.RefreshAsync",
     ];
 
-    // The exact count: three controller types (tickets, audit history, webhook subscriptions) and no
-    // routable components in the API assembly. A renamed or missing assembly would make the
-    // allow-list check vacuous, so the floor fails first.
-    protected override int MinimumScannedTypes => 3;
+    // The exact count: three Tickets controller types (tickets, audit history, webhook subscriptions)
+    // and the Identity Auth controller, and no routable components in either API assembly. A renamed
+    // or missing assembly would make the allow-list check vacuous, so the floor fails first.
+    protected override int MinimumScannedTypes => 4;
 
-    // The stricter half of the gate (SEC-ADC-03), opted into here because this seed passes it: the
+    // The stricter half of the gate (SEC-ADC-03), opted into here because this app passes it: the
     // allow-list above can only see an endpoint that CARRIES [AllowAnonymous], so an endpoint
     // carrying no authorization attribute at all (exactly the shape a forgotten [Authorize]
     // produces) is invisible to it. With this on, every controller and routable page in the scanned
-    // assembly must declare a decision or be listed in EndpointsWithoutAuthorizationAttribute, which
+    // assemblies must declare a decision or be listed in EndpointsWithoutAuthorizationAttribute, which
     // is deliberately left empty here. On controllers the host's fallback authorization policy
     // (Web/Program.cs) closes the same hole at run time; for a routable page, gated by
     // AuthorizeRouteView, which ignores the fallback policy, this test IS the control.

@@ -113,13 +113,24 @@ public sealed class MicroserviceExtractionTests : MicroserviceExtractionTestsBas
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
-// The marking fact (a string property named like an email, phone, address or person's name carries
-// [Pii]) finds 0 members on the measured seed: no module string property is named like personal data
-// (people are referenced by int user ids). MinimumPersonalDataMembers therefore stays at the base
-// default of 0, which is the measured count; raise it with the first personal-data member a module adds.
+// The Identity module's account is the one entity that holds personal data (its email and display
+// name carry [Pii]), so it is the one anonymizable entity and the one sample: the behavioral fact
+// builds it, anonymizes it and checks that only [Pii] members changed. The sample is built in code
+// from an obviously synthetic address. Every other module refers to people by int user ids.
 public sealed class PiiConventionTests : PiiConventionTestsBase
 {
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+
+    protected override IReadOnlyDictionary<Type, Func<object>> AnonymizableSamples { get; } =
+        new Dictionary<Type, Func<object>>
+        {
+            [typeof(MMCA.Helpdesk.Identity.Domain.Users.User)] = static () =>
+                MMCA.Helpdesk.Identity.Domain.Users.User.Create(
+                    1,
+                    "sample.person@example.test",
+                    "Sample Person",
+                    MMCA.Helpdesk.Identity.Domain.Users.UserRole.Member).Value!,
+        };
 }
 
 // Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
@@ -331,7 +342,8 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 //   events, whose wire contract IntegrationEventContractTests above freezes.
 // - ProcessTimeoutConventionTestsBase: no IProcessTimeoutCommand exists, so its floor of 1 would fail.
 // - PiiInventoryTestsBase: it reconciles [Pii] members against a PRIVACY.md inventory, and this seed
-//   marks no member [Pii] (PiiConventionTests above measures 0) and ships no PRIVACY.md.
+//   ships no PRIVACY.md (its only [Pii] members are the account's email and display name, which
+//   PiiConventionTests above covers). Subclass it with the first PRIVACY.md.
 // - ManualCaseTraitTestsBase and PageE2ECoverageTestsBase: both resolve against tiers this seed does
 //   not have (a manual test suite under Docs/, an E2E test project). Subclass each with that tier.
 // - SortableColumnConventionTestsBase: no MudDataGrid; the ticket list is a MudTable with no sortable
