@@ -1,5 +1,7 @@
 @page "/tickets/{Id:int}"
+@* template:begin signIn *@
 @attribute [Authorize]
+@* template:end signIn *@
 @inject HelpdeskApiClient Api
 @inject IToastService Toast
 @inject NavigationManager Nav

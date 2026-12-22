@@ -113,6 +113,7 @@ public sealed class MicroserviceExtractionTests : MicroserviceExtractionTestsBas
     protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
 }
 
+// template:begin signInSwap
 // The Identity module's account is the one entity that holds personal data (its email and display
 // name carry [Pii]), so it is the one anonymizable entity and the one sample: the behavioral fact
 // builds it, anonymizes it and checks that only [Pii] members changed. The sample is built in code
@@ -132,6 +133,7 @@ public sealed class PiiConventionTests : PiiConventionTestsBase
                     MMCA.Helpdesk.Identity.Domain.Users.UserRole.Member).Value!,
         };
 }
+// template:end signInSwap
 
 // Audit-trail secrets: on every IAuditedEntity, a string or byte[] property named like a secret (Hash,
 // Secret, Token, Salt, Password) carries [Sensitive] or [Pii], so the trail records the redaction
@@ -341,9 +343,11 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // - ProtoContractTestsBase: no .proto contract ships; the module talks over HTTP and integration
 //   events, whose wire contract IntegrationEventContractTests above freezes.
 // - ProcessTimeoutConventionTestsBase: no IProcessTimeoutCommand exists, so its floor of 1 would fail.
+// template:begin signInSwapAlso
 // - PiiInventoryTestsBase: it reconciles [Pii] members against a PRIVACY.md inventory, and this seed
 //   ships no PRIVACY.md (its only [Pii] members are the account's email and display name, which
 //   PiiConventionTests above covers). Subclass it with the first PRIVACY.md.
+// template:end signInSwapAlso
 // - ManualCaseTraitTestsBase and PageE2ECoverageTestsBase: both resolve against tiers this seed does
 //   not have (a manual test suite under Docs/, an E2E test project). Subclass each with that tier.
 // - SortableColumnConventionTestsBase: no MudDataGrid; the ticket list is a MudTable with no sortable

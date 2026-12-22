@@ -6,15 +6,18 @@ namespace MMCA.Helpdesk.Architecture.Tests;
 /// authorization gate unnoticed. The rule bodies live once in MMCA.Common.Testing.Architecture; this
 /// subclass supplies only the assemblies, the allow-list, and the non-vacuity floor.
 /// <para>
+/// template:begin signInSwapAlso
 /// The scan covers this app's own API assemblies, not the framework's: MMCA.Common gates its own
 /// anonymous surface (the credential-exchange actions) in its own subclass, and the base reads
 /// attributes DeclaredOnly, so an inherited framework action is never re-reported here. The Blazor
 /// host under Source/Hosts/UI is out of scope because this test project references the module layers
 /// only, matching every other fitness function here; the UI host's own tests check its pages.
+/// template:end signInSwapAlso
 /// </para>
 /// </summary>
 public sealed class AnonymousEndpointTests : AnonymousEndpointTestsBase
 {
+    // template:begin signInSwap
     protected override IReadOnlyCollection<Assembly> TargetAssemblies =>
     [
         typeof(MMCA.Helpdesk.Tickets.API.Controllers.TicketsController).Assembly,
@@ -47,4 +50,5 @@ public sealed class AnonymousEndpointTests : AnonymousEndpointTestsBase
     // (Web/Program.cs) closes the same hole at run time; for a routable page, gated by
     // AuthorizeRouteView, which ignores the fallback policy, this test IS the control.
     protected override bool RequireExplicitAuthorizationDecision => true;
+    // template:end signInSwap
 }

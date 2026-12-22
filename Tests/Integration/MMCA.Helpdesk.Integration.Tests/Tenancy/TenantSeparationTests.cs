@@ -16,15 +16,18 @@ namespace MMCA.Helpdesk.Integration.Tests.Tenancy;
 /// interceptor stands between their rows. Each tenant creates a row; each lists only its own; reading,
 /// updating or deleting the other tenant's row answers not found; and the owner reads its row back
 /// unchanged. With the tenant filter switched off, the listing alone already fails.
+/// template:begin signIn
 /// <para>
 /// Each tenant is a member signed in to it (<see cref="ApiCallers"/>), whose calls carry only the
 /// bearer token: the host resolves the tenant from the token's tenant claim.
 /// </para>
+/// template:end signIn
 /// </summary>
 /// <param name="fixture">The booted host and its throwaway database, shared by the class.</param>
 public sealed class TenantSeparationTests(HelpdeskIntegrationTestFixture fixture)
     : IntegrationTestBase<HelpdeskIntegrationTestFixture>(fixture), IClassFixture<HelpdeskIntegrationTestFixture>
 {
+    // template:begin signInSwap
     private const string FirstTenant = HelpdeskIntegrationTestFixture.FirstTenant;
 
     private const string SecondTenant = HelpdeskIntegrationTestFixture.SecondTenant;
@@ -113,4 +116,5 @@ public sealed class TenantSeparationTests(HelpdeskIntegrationTestFixture fixture
         page.Should().NotBeNull();
         return [.. page.Items.Select(row => row.Id)];
     }
+    // template:end signInSwap
 }

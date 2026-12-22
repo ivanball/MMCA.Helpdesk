@@ -1,6 +1,8 @@
 @page "/"
 @page "/tickets"
+@* template:begin signIn *@
 @attribute [Authorize]
+@* template:end signIn *@
 @inject HelpdeskApiClient Api
 @inject IToastService Toast
 @inject NavigationManager Nav
@@ -121,9 +123,11 @@
     // One page of the list per request; "load more" appends the next one.
     private const int PageSize = 20;
 
+    @* template:begin signInOwner *@
     // The signed-in person, cascaded by the router: the requester of a ticket opened here.
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
+    @* template:end signInOwner *@
     private readonly List<TicketDTO> _tickets = [];
     private string? _nextCursor;
     private string _title = string.Empty;
@@ -251,8 +255,10 @@
         _busy = true;
         try
         {
+            @* template:begin signInSwap *@
             // The requester is the person who is signed in.
             var result = await Api.CreateTicketAsync(_title, _description, requesterUserId: await SignedInAccount.IdAsync(AuthenticationState));
+            @* template:end signInSwap *@
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.Opened"]);

@@ -1,0 +1,3 @@
+builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
+    .AddBrowserOriginForwarding()
+    .AddTenantFromBrowserHost(builder.Configuration);

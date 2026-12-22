@@ -15,7 +15,9 @@ public sealed class PageHeadingTests : PageHeadingTestsBase
     // The list page and the detail page: both routable pages the seed ships.
     protected override int MinimumRoutablePages => 2;
 
+    // template:begin signIn
     // The sign-in and register routes are thin wrappers over the framework's own pages, and those
     // components render the h1 themselves, so a wrapper must carry none of its own.
     protected override IReadOnlyCollection<string> HeadingComponents => [.. FrameworkHeadingComponents, "Login", "Register"];
+    // template:end signIn
 }

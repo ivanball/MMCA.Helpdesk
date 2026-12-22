@@ -1,0 +1,8 @@
+// The marking fact (a string property named like an email, phone, address or person's name carries
+// [Pii]) finds 0 members on the measured seed: no module string property is named like personal data
+// (people are referenced by int user ids). MinimumPersonalDataMembers therefore stays at the base
+// default of 0, which is the measured count; raise it with the first personal-data member a module adds.
+public sealed class PiiConventionTests : PiiConventionTestsBase
+{
+    protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
+}

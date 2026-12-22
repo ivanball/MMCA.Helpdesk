@@ -86,6 +86,26 @@ param uiImage string = ''
 param originSigningKey string = ''
 @secure()
 param trustedCallerSecret string = ''
+// template:begin signIn
+
+// Sign-in: the API host's token signing key pair (RS256, PEM). Written only when given, under the same
+// rule: deploy.yml generates a pair only while the vault holds neither half, so a redeploy never signs
+// every person out.
+@secure()
+param jwtPrivateKeyPem string = ''
+@secure()
+param jwtPublicKeyPem string = ''
+
+// The first administrator, created by the API host at start-up in this tenant when the tenant has no
+// active administrator. The password arrives from the production environment's
+// FIRST_ADMINISTRATOR_PASSWORD secret; once the administrator has signed in, delete that secret, and a
+// run without it neither writes nor reads the password (DEPLOYMENT.md, "Sign-in").
+param firstAdministratorEmail string = ''
+param firstAdministratorName string = ''
+param firstAdministratorTenant string = ''
+@secure()
+param firstAdministratorPassword string = ''
+// template:end signIn
 
 // ---- your own settings and secrets ---------------------------------------------------------------
 // What the app needs beyond what this recipe knows about (a mail relay, a payment provider, a
@@ -154,6 +174,13 @@ var databaseNames = concat(moduleDatabaseNames, tenantDatabaseNames)
 // The two runtime secrets. deploy.yml checks for these exact names before generating a value.
 var originSigningSecretName = 'origin-signing-key'
 var trustedCallerSecretName = 'trusted-caller-secret'
+// template:begin signIn
+// The token signing pair (deploy.yml checks for both names the same way) and the first
+// administrator's password, written from the production environment's secret when a run gives one.
+var jwtPrivateKeySecretName = 'jwt-private-key'
+var jwtPublicKeySecretName = 'jwt-public-key'
+var firstAdministratorPasswordSecretName = 'first-administrator-password'
+// template:end signIn
 
 // Origin signing (MMCA.Common): the key id this deployment signs with, and the instant from which an
 // unsigned or altered origin is refused. A fixed literal, never the deploy time, which would restart
@@ -324,6 +351,26 @@ resource trustedCallerVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01'
   name: trustedCallerSecretName
   properties: { value: trustedCallerSecret }
 }
+// template:begin signIn
+
+resource jwtPrivateKeyVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(jwtPrivateKeyPem)) {
+  parent: keyVault
+  name: jwtPrivateKeySecretName
+  properties: { value: jwtPrivateKeyPem }
+}
+
+resource jwtPublicKeyVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(jwtPublicKeyPem)) {
+  parent: keyVault
+  name: jwtPublicKeySecretName
+  properties: { value: jwtPublicKeyPem }
+}
+
+resource firstAdministratorPasswordVaultSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(firstAdministratorPassword)) {
+  parent: keyVault
+  name: firstAdministratorPasswordSecretName
+  properties: { value: firstAdministratorPassword }
+}
+// template:end signIn
 
 // Your own secrets (secretValues), each written only when a value came with this run.
 resource ownVaultSecrets 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = [
@@ -546,6 +593,22 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             identity: appIdentity.id
           }
         ],
+        // template:begin signIn
+        // The token signing pair, and the first administrator's password only on a run that gives
+        // one: a reference to a vault secret that does not exist refuses the revision.
+        map([ jwtPrivateKeySecretName, jwtPublicKeySecretName ], secretName => {
+          name: secretName
+          keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${secretName}'
+          identity: appIdentity.id
+        }),
+        empty(firstAdministratorPassword) ? [] : [
+          {
+            name: firstAdministratorPasswordSecretName
+            keyVaultUrl: '${keyVault.properties.vaultUri}secrets/${firstAdministratorPasswordSecretName}'
+            identity: appIdentity.id
+          }
+        ],
+        // template:end signIn
         // Your own secrets (apiSecretSettings), one vault reference per distinct secret.
         map(union(map(apiSecretSettings, setting => setting.secretName), []), secretName => {
           name: secretName
@@ -573,7 +636,24 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
               { name: 'MessageBus__OriginSigning__Mode', value: 'Enforce' }
               { name: 'MessageBus__OriginSigning__EnforceAfterUtc', value: originSigningEnforceAfterUtc }
               { name: 'RateLimiting__TrustedCallerSecret', secretRef: trustedCallerSecretName }
+              // template:begin signIn
+              // Sign-in. A deployment signs its tokens with the RS256 pair from the vault; the local
+              // stack signs with a generated HS256 secret instead (the AppHost's Jwt__SecretForKey),
+              // which is never set here.
+              { name: 'Jwt__SigningAlgorithm', value: 'RS256' }
+              { name: 'Jwt__RsaPrivateKeyPem', secretRef: jwtPrivateKeySecretName }
+              { name: 'Jwt__RsaPublicKeyPem', secretRef: jwtPublicKeySecretName }
+              { name: 'FirstAdministrator__Email', value: firstAdministratorEmail }
+              { name: 'FirstAdministrator__Name', value: firstAdministratorName }
+              { name: 'FirstAdministrator__Tenant', value: firstAdministratorTenant }
+              // template:end signIn
             ],
+            // template:begin signIn
+            // Read only on a run that gives the password; the seeder leaves an existing administrator alone.
+            empty(firstAdministratorPassword) ? [] : [
+              { name: 'FirstAdministrator__Password', secretRef: firstAdministratorPasswordSecretName }
+            ],
+            // template:end signIn
             map(range(0, length(modules)), index => {
               name: 'DataSources__${modules[index]}__SQLServerConnectionString'
               value: sqlConnection(sqlServerFqdn, moduleDatabaseNames[index], appIdentity.properties.clientId)
@@ -598,6 +678,11 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     databases
     originSigningSecret
     trustedCallerVaultSecret
+    // template:begin signIn
+    jwtPrivateKeyVaultSecret
+    jwtPublicKeyVaultSecret
+    firstAdministratorPasswordVaultSecret
+    // template:end signIn
     ownVaultSecrets
     privateDnsZoneGroups
     privateDnsZoneLinks

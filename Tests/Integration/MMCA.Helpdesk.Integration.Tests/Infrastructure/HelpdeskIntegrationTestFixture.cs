@@ -1,4 +1,6 @@
+// template:begin signIn
 using System.Security.Cryptography;
+// template:end signIn
 using Microsoft.AspNetCore.Mvc.Testing;
 using MMCA.Common.Testing.Fixtures;
 
@@ -25,6 +27,7 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
     /// <summary>The second sample tenant, whose database-per-tenant override is re-pointed here.</summary>
     public const string SecondTenant = "globex";
 
+    // template:begin signIn
     /// <summary>The tenant the host seeds its first administrator in (FirstAdministrator:Tenant).</summary>
     public const string AdministratorTenant = FirstTenant;
 
@@ -34,6 +37,7 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
     /// <summary>Gets the first administrator's password: generated for this run, never a literal.</summary>
     public string AdministratorPassword { get; } = "Aa1!" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12));
 
+    // template:end signIn
     /// <inheritdoc />
     protected override string SqlBaseEnvironmentVariable => "HELPDESK_TEST_SQL_BASE";
 
@@ -41,9 +45,11 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
     protected override string DatabaseNamePrefix => "Helpdesk_IntegrationTest";
 
     /// <summary>
+    /// template:begin signInSwap
     /// Each <c>DataSources</c> entry the host declares gets a throwaway database of its own: the
     /// Identity module's accounts live in a database of their own here, as they do when deployed, and
     /// an application scaffolded from this repository gains one entry per further module.
+    /// template:end signInSwap
     /// </summary>
     protected override bool UseDatabasePerDataSource => true;
 
@@ -59,6 +65,7 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
             $"Tenancy__Tenants__{SecondTenant}__DataSources__Default__SQLServerConnectionString",
             ConnectionString);
 
+        // template:begin signIn
         // Sign-in: the host signs its tokens with HS256 from a key generated for this run, and seeds
         // its first administrator from settings whose password is generated for this run too.
         setEnvironmentVariable("Jwt__SigningAlgorithm", "HS256");
@@ -67,5 +74,6 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
         setEnvironmentVariable("FirstAdministrator__Name", "First Administrator");
         setEnvironmentVariable("FirstAdministrator__Password", AdministratorPassword);
         setEnvironmentVariable("FirstAdministrator__Tenant", AdministratorTenant);
+        // template:end signIn
     }
 }

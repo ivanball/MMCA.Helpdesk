@@ -93,16 +93,20 @@ dotnet run --project Source/Hosting/MMCA.Helpdesk.AppHost
 
 When running, the Aspire dashboard lists three resources: `sql`, `web` (the API), and `ui` (the Blazor
 front end). Open the **`ui`** endpoint to browse tickets and open new ones in the browser; the UI is a
-**Blazor Server + MudBlazor** app that calls the API server-side via Aspire service discovery (no CORS,
-no token needed). The `web` API itself exposes `GET/POST /Tickets`, `/health`, and `/alive` (there is
+**Blazor Server + MudBlazor** app that calls the API server-side via Aspire service discovery (no CORS),
+sending the signed-in person's access token as the bearer. The `web` API itself exposes `GET/POST /Tickets`, `/health`, and `/alive` (there is
 no page at `/` on the API host, so opening the API root returns 404 by design).
 
-This seed ships **without an Identity issuer**, so it runs issuer-less: the API host registers a bare
-auth scheme and `TicketsController` is `[AllowAnonymous]`, so the endpoints are reachable with no token.
-To add real RS256/JWKS auth, add the Identity module (see
-[Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html), Phase 8),
-set both `Authentication:JwtBearer:Authority` and `Jwt:Audience` (the audience has no default, so a host
-with an authority and no audience refuses to start), and switch the controller back to `[Authorize]`.
+The API host is its own **token issuer**: the Identity module (`Source/Modules/Identity/`, in an
+`Identity` database of its own) signs people in, `TicketsController` is `[Authorize]`, and every page
+of the UI requires a signed-in visitor. The AppHost seeds a first administrator of the `acme` tenant,
+`admin@acme.example`, whose generated password is the `first-administrator-password` parameter in the
+dashboard; the local token signing key is generated the same way and kept in the AppHost's user
+secrets. To validate an extracted issuer's RS256 tokens over JWKS instead (see
+[Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html), Phase 8), set both
+`Authentication:JwtBearer:Authority` and `Jwt:Audience` (the audience has no default, so a host with an
+authority and no audience refuses to start). This is the `--sign-in` shape of `dotnet new mmca-app`;
+without that option the generated app ships the anonymous shape instead.
 
 ## Multi-tenancy demo
 
@@ -177,7 +181,7 @@ Build-verified here:
   the `TenantId` columns plus the framework's `AuditTrailEntries` and `ScheduledJobs` tables.
 
 End-to-end run (POST/GET against SQL, and the Phase 8 extraction into a Tickets service behind a
-gateway) needs a reachable SQL Server and an Identity issuer, and is described step by step in
+gateway) needs a reachable SQL Server, and is described step by step in
 [Building by Hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html). The
 monolith-to-service change is **host-only**:
 the Tickets Domain/Application/Shared/Infrastructure/API code does not change.

@@ -33,7 +33,9 @@ module compiles and still misses wiring that the templates get right and the tes
   references, the identifier-alias link, the architecture-map lines, error resources, the strongly
   typed identifier registration, the module's database and data-source routing, and the first EF
   migration. `dotnet new mmca-module` on its own
-  leaves all of those to you.
+  leaves all of those to you. In a solution generated with sign-in (it has `Source/Modules/Identity`)
+  the script passes `--sign-in`, so the new module's endpoints require a signed-in caller; Identity is
+  never counted as the first module.
 - **A command (write) slice**: from `Source/Modules/<Module>/<App>.<Module>.Application/<Module>/UseCases`,
   `dotnet new mmca-command -n <UseCase> --app <App> --module <Module> --aggregate <Aggregate> --domain-method <Method>`.
   Add `--child-collection <Navigation>` only when the handler must eager-load a child collection.
@@ -42,7 +44,8 @@ module compiles and still misses wiring that the templates get right and the tes
 - **A Blazor page**: from the solution root,
   `dotnet new create mmca-page --pattern <list|detail|edit|report|task> --app <App> --module <Module> --aggregate <Aggregate>`,
   plus the shape flags the module was generated with (`--child`, `--flat`, `--no-status`,
-  `--no-owner`, `--no-spanish` and the rest; `dotnet new mmca-page -h` lists them). It writes the
+  `--no-owner`, `--no-spanish` and the rest; `dotnet new mmca-page -h` lists them), plus `--sign-in`
+  when the solution has `Source/Modules/Identity`, so the page requires a signed-in visitor. It writes the
   page, its resources and its component test, never an existing file: the API client methods the
   page calls, the UI host's reference to a later module and the links into the page are printed
   for you to apply. Keep the `create` verb: without it `dotnet new` reads `list` as its own command.

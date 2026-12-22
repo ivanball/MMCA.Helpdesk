@@ -4,7 +4,9 @@ using MMCA.Common.Aspire.Security;
 using MMCA.Common.Azure;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Auditing;
+// template:begin signIn
 using MMCA.Common.UI.Services.Auth;
+// template:end signIn
 using MMCA.Common.UI.Services.Capabilities;
 // template:begin spanish
 using MMCA.Common.UI.Services.Culture;
@@ -15,7 +17,9 @@ using MMCA.Common.UI.Web.Hardening;
 using MMCA.Common.UI.Web.Hosting;
 using MMCA.Common.UI.Web.Pwa;
 using MMCA.Helpdesk.UI.Web.Components;
+// template:begin signIn
 using MMCA.Helpdesk.UI.Web.Hosting;
+// template:end signIn
 using MMCA.Helpdesk.UI.Web.Services;
 using MudBlazor.Services;
 
@@ -102,10 +106,12 @@ var apiBaseAddress = builder.Configuration["Api:BaseAddress"]
 builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>("Api:ApiEndpoint", apiBaseAddress)]);
 builder.Services.AddTrustedCallerHeader(builder.Configuration);
 
+// template:begin signIn
 // Sign-in (the API's Identity module): the framework's cookie session, its same-origin handoff and the
 // authentication state the pages read. Hosting/SignInHosting.cs says what each piece does.
 builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 
+// template:end signIn
 // Multi-tenancy demo: the organisation comes from the address the visitor used. The API resolves the
 // tenant from a claim first, then the X-Tenant-Id header, and trusts that header only because this
 // server-side client is its one caller. AddTenantFromBrowserHost sets the header on every call from
@@ -117,6 +123,7 @@ builder.Services.AddSignIn(builder.Configuration, apiBaseAddress);
 // the list is empty or malformed. The list lives in appsettings.Development.json, so a deployment
 // supplies its own addresses (BrowserHostTenants__Hosts__0__Host, __0__Tenant, and so on) and
 // inherits no local one.
+// template:begin signInSwap
 // AuthDelegatingHandler (registered by AddUIShared) puts the signed-in person's access token on each
 // call as the bearer, read from the circuit's token store over the session cookie; a visitor's call
 // carries none.
@@ -124,6 +131,7 @@ builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress =
     .AddBrowserOriginForwarding()
     .AddTenantFromBrowserHost(builder.Configuration)
     .AddHttpMessageHandler<AuthDelegatingHandler>();
+// template:end signInSwap
 
 // The ticket history page renders the framework's AuditHistoryPanel over IAuditHistoryUIService, the
 // framework's client for its audit-history endpoint. AddAuditHistoryUI is deliberately NOT called: the
@@ -143,10 +151,12 @@ app.UseCommonSecurityHeaders();
 // Ahead of the exception handler, so a throttled request answers 429 without rendering a page.
 app.UseUiRateLimiting();
 
+// template:begin signIn
 // Nothing under the same-origin proxy's path prefix (/api) is served, ahead of the session refresh and
 // the proxy's route, so no such request reaches the API (Hosting/ApiPrefixRefusal.cs).
 app.UseApiPrefixRefusal();
 
+// template:end signIn
 // HSTS comes from the security headers above (outside Development), so there is no UseHsts here.
 if (!app.Environment.IsDevelopment())
 {
@@ -161,11 +171,15 @@ app.UseCommonRequestLocalization();
 
 // template:end requestCulture
 app.UseHttpsRedirection();
+// template:begin signIn
 app.UseSignIn();
+// template:end signIn
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapDefaultEndpoints();
+// template:begin signIn
 app.MapSignIn();
+// template:end signIn
 
 // /service-worker.js at the site root: the installable web app's offline page (MMCA.Common ADR-136).
 app.MapCommonServiceWorker();

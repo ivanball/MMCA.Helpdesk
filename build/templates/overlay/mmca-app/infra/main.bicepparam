@@ -10,6 +10,9 @@ param appName = 'Helpdesk'
 // One entry per module, first module first. build/add-module.ps1 appends each module it adds.
 param modules = [
   'Tickets'
+  // template:begin signIn
+  'Identity'
+  // template:end signIn
 ]
 
 // Tenants with a database of their own: every tenant the API host's appsettings.json routes with a
@@ -47,6 +50,15 @@ param apiSettings = []
 param uiSettings = []
 param apiSecretSettings = []
 param uiSecretSettings = []
+// template:begin signIn
+
+// The first administrator, created at start-up in this tenant when it has none. Fill in the address
+// and the name before the first deployment; the password is the FIRST_ADMINISTRATOR_PASSWORD secret of
+// the production environment (DEPLOYMENT.md, "Sign-in"), never a value in this file.
+param firstAdministratorEmail = ''
+param firstAdministratorName = ''
+param firstAdministratorTenant = 'acme'
+// template:end signIn
 
 // ---- supplied by deploy.yml (repository variables and generated values) -------------------------
 
@@ -59,6 +71,11 @@ param apiImage = readEnvironmentVariable('API_IMAGE', '')
 param uiImage = readEnvironmentVariable('UI_IMAGE', '')
 param originSigningKey = readEnvironmentVariable('ORIGIN_SIGNING_KEY', '')
 param trustedCallerSecret = readEnvironmentVariable('TRUSTED_CALLER_SECRET', '')
+// template:begin signIn
+param jwtPrivateKeyPem = readEnvironmentVariable('JWT_PRIVATE_KEY_PEM', '')
+param jwtPublicKeyPem = readEnvironmentVariable('JWT_PUBLIC_KEY_PEM', '')
+param firstAdministratorPassword = readEnvironmentVariable('FIRST_ADMINISTRATOR_PASSWORD', '')
+// template:end signIn
 
 // Your own secrets: vault secret name to the environment variable deploy.yml fills from a secret of
 // the production environment (its "Deploy main" step), for example

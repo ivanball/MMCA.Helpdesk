@@ -187,6 +187,19 @@ $markerConditions = @{
     # one-line form beside it.
     'descriptionPair'   = '!noDescription'
     'singleField'       = 'noDescription'
+    # Sign-in (--sign-in): one effective symbol, includeSignIn, which mmca-app computes from the option,
+    # the engine and the orchestration project, and mmca-module and mmca-page take straight from the
+    # option. 'signIn' is a plain removal and may repeat in a file. Where the two shapes differ the
+    # seed holds the signed-in text in a 'signInSwap' (or, for a second one in the same file,
+    # 'signInSwapAlso') region and $signInAlternatives injects the text without sign-in beside it as a
+    # 'noSignIn' region; the two anchor labels exist because an injection anchors on the one end
+    # marker of its label in the file.
+    'signIn'            = 'includeSignIn'
+    # The signed-in person a page reads only to name the requester, so it goes with the owner axis too.
+    'signInOwner'       = '(includeSignIn && !noOwner)'
+    'signInSwap'        = 'includeSignIn'
+    'signInSwapAlso'    = 'includeSignIn'
+    'noSignIn'          = '!includeSignIn'
 }
 
 # The two solution axes reach different templates, so the strip lists are not one list.
@@ -227,12 +240,21 @@ $markerStyles = @{
     # JSON configuration provider reads comments too, so the seed's markers are harmless at run time
     # and the generated file keeps no directive line.
     '.json'    = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    # The deploy recipe and the overlay's prose, for the parts only a sign-in app carries. Each syntax
+    # below is the one dotnet new reads for that extension (checked by generating a probe template):
+    # line comments in Bicep and its parameter file, HTML comments in Markdown, and a hash comment in
+    # a workflow, whose markers are '# template:begin <label>' so the YAML stays valid in the seed.
+    '.bicep'      = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    '.bicepparam' = @{ If = '//#if ({0})';      EndIf = '//#endif' }
+    '.md'         = @{ If = '<!--#if ({0})-->'; EndIf = '<!--#endif-->' }
+    '.yml'        = @{ If = '#if ({0})';        EndIf = '#endif' }
 }
 
-# One pattern, three comment shapes. .NET allows the same group name on alternate branches, so 'kind'
+# One pattern, four comment shapes. .NET allows the same group name on alternate branches, so 'kind'
 # and 'label' read back whichever branch matched. '//+' also picks up a marker written as '///', which
-# is how a region inside an XML doc block is expressed without splitting the block in the seed.
-$markerPattern = '^(?<indent>[ \t]*)(?://+\s*template:(?<kind>begin|end)\s+(?<label>\w+)|<!--\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*-->|@\*\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*\*@)[ \t]*$'
+# is how a region inside an XML doc block is expressed without splitting the block in the seed. The
+# hash shape is the workflow's ('# template:begin <label>'), the one comment YAML has.
+$markerPattern = '^(?<indent>[ \t]*)(?://+\s*template:(?<kind>begin|end)\s+(?<label>\w+)|<!--\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*-->|@\*\s*template:(?<kind>begin|end)\s+(?<label>\w+)\s*\*@|#\s*template:(?<kind>begin|end)\s+(?<label>\w+))[ \t]*$'
 
 function Convert-TemplateMarkers {
     param(
@@ -353,15 +375,16 @@ function Add-EngineAlternative {
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $sourceLines = $text -split "`r?`n"
 
-    $endPattern = "^[ \t]*(?://+|<!--)\s*template:end\s+$([regex]::Escape($Marker))\b"
+    $endPattern = "^[ \t]*(?://+|<!--|@\*)\s*template:end\s+$([regex]::Escape($Marker))\b"
     $anchors = @(0..($sourceLines.Count - 1) | Where-Object { $sourceLines[$_] -match $endPattern })
 
     if ($anchors.Count -ne 1) {
-        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this $Alternative alternative attaches to moved or was renamed; update `$engineAlternatives or `$optionAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits the default branch."
+        throw "${TemplateName}: expected exactly one 'template:end $Marker' line in $Path, found $($anchors.Count). The region this $Alternative alternative attaches to moved or was renamed; update `$engineAlternatives, `$optionAlternatives or `$signInAlternatives in stage.ps1 rather than shipping a template whose $Alternative shape still emits the default branch."
     }
 
     $at = $anchors[0]
-    $comment = if ($sourceLines[$at] -match '<!--') { '<!--{0}-->' } else { '// {0}' }
+    # The injected markers take the anchor's own comment shape: XML, razor or a line comment.
+    $comment = if ($sourceLines[$at] -match '<!--') { '<!--{0}-->' } elseif ($sourceLines[$at] -match '^[ \t]*@\*') { '@* {0} *@' } else { '// {0}' }
     $indent = [regex]::Match($sourceLines[$at], '^[ \t]*').Value
 
     $injected = @($indent + ($comment -f "template:begin $Alternative")) + $Lines + @($indent + ($comment -f "template:end $Alternative"))
@@ -717,6 +740,70 @@ function Add-OptionAlternatives {
     }
 
     Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms)"
+}
+
+# ---- the app without sign-in ---------------------------------------------------------------------
+# The seed signs people in (the Identity module, both hosts wired, the first module behind
+# [Authorize]), so it holds the signed-in branch of --sign-in. Everything that exists only for sign-in
+# is a 'signIn' marker region or a whole file template.json drops; where the two shapes differ, the
+# seed's text sits in a 'signInSwap' or 'signInSwapAlso' region and the text WITHOUT sign-in is
+# injected beside it here as a 'noSignIn' region. That text is the seed's own from before it gained
+# sign-in, kept verbatim in build/templates/without-sign-in/ (one file per swap point; build/ never
+# ships), so the app without sign-in is the one the seed was and its tests are the ones it ran.
+#
+# Scope is which templates stage the file: 'app' (mmca-app), 'module' (mmca-module, which stages the
+# first module's controller) and 'page' (mmca-page, which stages the pages). A file that is missing
+# from a scope that names it, or a snippet that is missing or empty, throws.
+$signInSnippets = Join-Path $PSScriptRoot 'without-sign-in'
+$signInAlternatives = @(
+    @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Marker = 'signInSwap'; Snippet = 'web-program-authentication.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'signInSwap'; Snippet = 'ui-program-api-client.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj'; Marker = 'signInSwap'; Snippet = 'ui-project-note.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Routes.razor'; Marker = 'signInSwap'; Snippet = 'ui-routes.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'; Marker = 'signInSwap'; Snippet = 'ui-list-requester.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'; Marker = 'signInSwap'; Snippet = 'ui-edit-requester.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwap'; Snippet = 'module-controller-attribute.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwapAlso'; Snippet = 'audit-history-usings.txt' }
+    @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwap'; Snippet = 'audit-history-attribute.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-anonymous-endpoints-summary.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwap'; Snippet = 'test-anonymous-endpoints.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwap'; Snippet = 'test-pii-convention.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-pii-inventory-note.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwap'; Snippet = 'test-audit-history-summary.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
+)
+
+function Add-SignInAlternatives {
+    param(
+        [string] $Root,
+        [string] $TemplateName,
+        [ValidateSet('app', 'module', 'page')] [string] $Scope
+    )
+
+    $injected = 0
+    foreach ($alternative in $signInAlternatives) {
+        if (@($alternative.Scope) -notcontains $Scope) { continue }
+
+        $full = Join-Path $Root $alternative.Path
+        if (-not (Test-Path $full)) {
+            throw "${TemplateName}: stage.ps1 declares a sign-in alternative for $($alternative.Path), which is not in staging. The file moved; update `$signInAlternatives."
+        }
+        $snippet = Join-Path $signInSnippets $alternative.Snippet
+        $lines = @(if (Test-Path $snippet) { Get-Content $snippet })
+        if ($lines.Count -eq 0) {
+            throw "${TemplateName}: the text without sign-in for $($alternative.Path) ($snippet) is missing or empty, so that shape would keep the signed-in branch."
+        }
+
+        Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative 'noSignIn' -Lines $lines -TemplateName $TemplateName
+        $injected++
+    }
+
+    if ($injected -eq 0) {
+        throw "${TemplateName}: no sign-in alternative is scoped to '$Scope', so an app without sign-in would get the signed-in branch of every swap point. Check the Scope values in `$signInAlternatives."
+    }
+    Write-Host "${TemplateName}: $injected sign-in alternative(s) injected (the text without sign-in beside each swap point)"
 }
 
 # ---- rewrites that apply to mmca-module only -----------------------------------------------------
@@ -1178,11 +1265,13 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'ui'
+        # Two lines once the sign-in alternative is injected: the seed's (the signed-in person) and
+        # the one without sign-in (the placeholder user 1), each in its own region.
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'
-        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
+        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
-        Owner = ', requesterUserId: 1'
-        Hits = 1
+        Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
+        Hits = 2
     },
     @{
         Scope = 'ui'
@@ -1197,10 +1286,10 @@ $optionalAxisLines = @(
         # code-behind.
         Scope = 'ui'
         Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
-        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: 1\);'
+        Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
-        Owner = ', requesterUserId: 1'
-        Hits = 1
+        Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
+        Hits = 2
     },
     @{
         Scope = 'ui'
@@ -1418,6 +1507,40 @@ if ($ignoredNote.Count -ne 1) {
     throw "mmca-app's template.json no longer prints the note for an integration-tests option given on a non-SQL Server scaffold, so the option would be dropped there without a word."
 }
 
+# Sign-in, the same three declarations: the option, the one effective symbol every marker and the
+# whole-file exclusion condition on (SQL Server with the orchestration project), and the note for a
+# shape that ignores it. Every excluded path must still match a staged file, or that path ships into
+# every app without sign-in.
+$signInDeclared = $appTemplateJson.symbols.PSObject.Properties['signIn']
+if (-not $signInDeclared -or $signInDeclared.Value.type -ne 'parameter' -or $signInDeclared.Value.datatype -ne 'bool') {
+    throw "mmca-app's template.json no longer declares the bool parameter 'signIn'. --sign-in would be accepted and ignored."
+}
+$includeSignIn = $appTemplateJson.symbols.PSObject.Properties['includeSignIn']
+if (-not $includeSignIn -or $includeSignIn.Value.type -ne 'computed' -or $includeSignIn.Value.value -notmatch 'signIn' -or
+    $includeSignIn.Value.value -notmatch 'database == "sqlserver"' -or $includeSignIn.Value.value -notmatch '!noAspire') {
+    throw "mmca-app's template.json no longer computes includeSignIn from signIn AND database == `"sqlserver`" AND !noAspire. Without it the Identity module, whose migrations and local secrets are SQL Server's and the AppHost's, would ship into a shape that cannot run it."
+}
+$signInExclusion = @($appModifiers | Where-Object {
+    $_.PSObject.Properties['condition'] -and $_.condition -eq '(!includeSignIn)' -and $_.PSObject.Properties['exclude']
+})
+if ($signInExclusion.Count -ne 1) {
+    throw "mmca-app's template.json has $($signInExclusion.Count) exclusion modifier(s) under (!includeSignIn); expected exactly 1."
+}
+foreach ($path in @('Source/Modules/Identity/**', 'Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/**', 'Tests/Modules/Identity/**')) {
+    if (@($signInExclusion[0].exclude) -notcontains $path) {
+        throw "mmca-app's template.json no longer excludes '$path' under (!includeSignIn), so an app without sign-in would ship it."
+    }
+}
+foreach ($path in @($signInExclusion[0].exclude)) {
+    if (-not (Test-Path (Join-Path $appStaging ($path -replace '/\*\*$', '')))) {
+        throw "mmca-app's template.json excludes '$path' under (!includeSignIn), but nothing in staging matches it. The seed moved or renamed it, so the exclusion is a no-op; update both together."
+    }
+}
+$signInNote = @($appTemplateJson.postActions | Where-Object { $_.PSObject.Properties['condition'] -and $_.condition -eq '(signIn && !includeSignIn)' })
+if ($signInNote.Count -ne 1 -or (($signInNote[0].manualInstructions | ForEach-Object { $_.text }) -join ' ') -notmatch 'sign-in option') {
+    throw "mmca-app's template.json no longer prints the note for a sign-in option given on a shape it does not apply to, so the option would be dropped there without a word."
+}
+
 # ---- derived: pin the template's framework version to the seed's own ----------------------------
 # The template does not carry its own MMCA.Common version. Directory.Packages.props is copied from
 # the seed, so what a generated app pins is whatever the seed pins, and --framework-version works by
@@ -1622,6 +1745,7 @@ if ($matchCount -ne 1) {
 # ---- derived: the shape marker regions, the per-shape lines, and the eager-load fallback --------
 Add-EngineAlternatives -Root $appStaging -TemplateName 'mmca-app'
 Add-OptionAlternatives -Root $appStaging
+Add-SignInAlternatives -Root $appStaging -TemplateName 'mmca-app' -Scope 'app'
 Convert-TemplateMarkers -Root $appStaging -TemplateName 'mmca-app'
 Convert-OptionalAxisLines -Root $appStaging -TemplateName 'mmca-app'
 Protect-ResxSchemaToken -Root $appStaging -TemplateName 'mmca-app'
@@ -1799,7 +1923,17 @@ if (-not $moduleSpanish -or
     throw "mmca-module's template.json no longer declares the noSpanish bool parameter with an exclusion of '**/*.es.resx' (or the staged module carries no Spanish resource to exclude). build/add-module.ps1 passes the flag for an English-only solution; restore both in templates/mmca-module/.template.config/template.json."
 }
 
+# Sign-in reaches a later module through its controller's attribute: [Authorize] in a solution that
+# signs people in, [AllowAnonymous] in one that does not. build/add-module.ps1 detects the Identity
+# module and passes --sign-in; a lost declaration would make every later module anonymous in a
+# signed-in solution, which the fallback policy then refuses at run time, or the reverse.
+if ($moduleTemplateJson -notmatch '(?s)"signIn"\s*:\s*\{[^}]*"datatype"\s*:\s*"bool"' -or
+    $moduleTemplateJson -notmatch '(?s)"includeSignIn"\s*:\s*\{[^}]*"type"\s*:\s*"computed"[^}]*"value"\s*:\s*"\(signIn\)"') {
+    throw "mmca-module's template.json no longer declares the signIn bool parameter and the includeSignIn computed symbol (value '(signIn)') its markers condition on. Restore both in templates/mmca-module/.template.config/template.json."
+}
+
 Add-EngineAlternatives -Root $moduleStaging -TemplateName 'mmca-module'
+Add-SignInAlternatives -Root $moduleStaging -TemplateName 'mmca-module' -Scope 'module'
 Convert-ModuleOnlyShapes -Root $moduleStaging -TemplateName 'mmca-module'
 Convert-TemplateMarkers -Root $moduleStaging -TemplateName 'mmca-module' -StripLabels $moduleStripLabels
 Convert-OptionalAxisLines -Root $moduleStaging -TemplateName 'mmca-module'
@@ -1939,6 +2073,9 @@ if ($pageAlternatives.Count -ne 2) {
 foreach ($alternative in $pageAlternatives) {
     Add-EngineAlternative -Path (Join-Path $pageStaging $alternative.Path) -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-page'
 }
+# The pages without sign-in: the list and edit pages name the placeholder requester, as mmca-app's do.
+# A page cannot read the solution, so --sign-in is passed to it the way --no-spanish is.
+Add-SignInAlternatives -Root $pageStaging -TemplateName 'mmca-page' -Scope 'page'
 
 Convert-TemplateMarkers -Root $pageStaging -TemplateName 'mmca-page' -StripLabels $moduleStripLabels
 Convert-OptionalAxisLines -Root $pageStaging -TemplateName 'mmca-page'
@@ -2094,7 +2231,7 @@ Set-Content -Path $pageTemplateJson -NoNewline -Value $pageJsonText.Replace($pos
 $pageConfig = Get-Content $pageTemplateJson -Raw | ConvertFrom-Json
 $pageSymbols = @($pageConfig.symbols.PSObject.Properties.Name)
 
-foreach ($bool in @('flat', 'noStatus', 'noDescription', 'noOwner', 'noSpanish')) {
+foreach ($bool in @('flat', 'noStatus', 'noDescription', 'noOwner', 'noSpanish', 'signIn')) {
     if ($pageSymbols -notcontains $bool -or $pageConfig.symbols.$bool.datatype -ne 'bool') {
         throw "mmca-page's template.json does not declare the bool parameter $bool. Its pages carry regions conditioned on it; restore it in templates/mmca-page/.template.config/template.json."
     }

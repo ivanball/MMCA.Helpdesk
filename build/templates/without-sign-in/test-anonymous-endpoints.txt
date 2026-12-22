@@ -1,0 +1,34 @@
+    protected override IReadOnlyCollection<Assembly> TargetAssemblies =>
+    [
+        typeof(MMCA.Helpdesk.Tickets.API.Controllers.TicketsController).Assembly,
+    ];
+
+    protected override IReadOnlyCollection<string> AllowedAnonymousEndpoints =>
+    [
+        // The whole controller is anonymous on purpose: this monolith seed ships WITHOUT an Identity
+        // issuer, so there is no token to require (README.md and CLAUDE.md call out the issuer-less
+        // default). Adding the Identity module (GETTING-STARTED.md Phase 8) means flipping the type
+        // to [Authorize] and deleting this entry.
+        "MMCA.Helpdesk.Tickets.API.Controllers.TicketsController",
+
+        // The audit-history reader (item 12) is anonymous for the same issuer-less reason and goes
+        // the same way: flip it to the inherited audit:view gate and delete this entry once an issuer
+        // exists. The webhook subscription admin is NOT listed: it re-declares webhooks:manage, so it
+        // denies every caller until then.
+        "MMCA.Helpdesk.Tickets.API.Controllers.AuditHistoryController",
+    ];
+
+    // The exact count: three controller types (tickets, audit history, webhook subscriptions) and no
+    // routable components in the API assembly. A renamed or missing assembly would make the
+    // allow-list check vacuous, so the floor fails first.
+    protected override int MinimumScannedTypes => 3;
+
+    // The stricter half of the gate (SEC-ADC-03), opted into here because this seed passes it: the
+    // allow-list above can only see an endpoint that CARRIES [AllowAnonymous], so an endpoint
+    // carrying no authorization attribute at all (exactly the shape a forgotten [Authorize]
+    // produces) is invisible to it. With this on, every controller and routable page in the scanned
+    // assembly must declare a decision or be listed in EndpointsWithoutAuthorizationAttribute, which
+    // is deliberately left empty here. On controllers the host's fallback authorization policy
+    // (Web/Program.cs) closes the same hole at run time; for a routable page, gated by
+    // the authorizing view of the router, which ignores the fallback policy, this test IS the control.
+    protected override bool RequireExplicitAuthorizationDecision => true;

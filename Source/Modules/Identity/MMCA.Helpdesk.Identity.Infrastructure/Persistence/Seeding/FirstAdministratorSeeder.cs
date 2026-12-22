@@ -17,9 +17,11 @@ namespace MMCA.Helpdesk.Identity.Infrastructure.Persistence.Seeding;
 /// <para>
 /// Start-up seeding runs outside any request, so no tenant is resolved: the seeder puts its scope in
 /// the settings' tenant itself, which is what lets the framework's tenant filter read that tenant's
-/// rows and its save interceptor stamp the new one. With no email, no password, or a password the
-/// framework's rules refuse, it creates nothing and logs why; the password never reaches a log line
-/// (only the codes of the rules it breaks do).
+/// rows and its save interceptor stamp the new one. Once the tenant has an active administrator it
+/// returns before it reads the email or the password, so a deployment that no longer passes the
+/// password (its secret deleted after the first sign-in) starts quietly. Otherwise, with no email, no
+/// password, or a password the framework's rules refuse, it creates nothing and logs why; the password
+/// never reaches a log line (only the codes of the rules it breaks do).
 /// </para>
 /// </summary>
 public sealed partial class FirstAdministratorSeeder(
@@ -34,9 +36,9 @@ public sealed partial class FirstAdministratorSeeder(
     /// <inheritdoc />
     public override async Task SeedAsync(CancellationToken cancellationToken)
     {
-        var administrator = await AdministratorFromSettingsAsync(cancellationToken).ConfigureAwait(false);
-        if (administrator is null)
+        if (string.IsNullOrWhiteSpace(settings.Value.Tenant))
         {
+            NoTenant(logger);
             return;
         }
 
@@ -50,6 +52,12 @@ public sealed partial class FirstAdministratorSeeder(
         var role = UserRole.Administrator;
         var active = UserLifecycle.Active;
         if (await repository.ExistsAsync(user => user.Role == role && user.Status == active, cancellationToken: cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var administrator = await AdministratorFromSettingsAsync(cancellationToken).ConfigureAwait(false);
+        if (administrator is null)
         {
             return;
         }
@@ -78,8 +86,8 @@ public sealed partial class FirstAdministratorSeeder(
 
     /// <summary>
     /// Builds the administrator the settings describe, or logs why there is none: no email, no
-    /// password, no tenant, a password the framework's rules refuse (only the rule codes are logged),
-    /// or an email or name the account refuses.
+    /// password, a password the framework's rules refuse (only the rule codes are logged), or an email
+    /// or name the account refuses.
     /// </summary>
     private async Task<User?> AdministratorFromSettingsAsync(CancellationToken cancellationToken)
     {
@@ -93,12 +101,6 @@ public sealed partial class FirstAdministratorSeeder(
         if (string.IsNullOrEmpty(configured.Password))
         {
             NoPassword(logger);
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(configured.Tenant))
-        {
-            NoTenant(logger);
             return null;
         }
 

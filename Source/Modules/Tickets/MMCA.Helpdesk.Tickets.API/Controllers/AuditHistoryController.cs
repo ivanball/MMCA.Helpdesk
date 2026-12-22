@@ -1,5 +1,7 @@
 using Asp.Versioning;
+// template:begin signInSwapAlso
 using Microsoft.AspNetCore.Mvc;
+// template:end signInSwapAlso
 using MMCA.Common.API.Controllers.Administration;
 using MMCA.Common.Application.Interfaces;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
@@ -20,7 +22,9 @@ namespace MMCA.Helpdesk.Tickets.API.Controllers;
 [ApiController]
 [Route("Admin/AuditHistory")]
 [ApiVersion("1.0")]
+// template:begin signInSwap
 // No attribute of its own: the base's audit:view permission gate applies, and the Identity module
 // grants audit:view to the Administrator role.
+// template:end signInSwap
 public sealed class AuditHistoryController(IAuditTrailReader reader)
     : AuditHistoryControllerBase(reader, typeof(Ticket));

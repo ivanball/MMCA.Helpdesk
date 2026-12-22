@@ -25,6 +25,20 @@ scaffolded against SQL Server (SQLite is an in-process file and has no resource 
 **`ui`** to use the app. The API serves `GET/POST /Tickets`, `/health`, and `/alive`; it has no page
 at `/`, so the API root returns 404 by design.
 
+<!-- template:begin signIn -->
+### Signing in
+
+This app signs people in (it was generated with `--sign-in`). The Identity module issues the API's
+access tokens, every endpoint of the business modules requires a signed-in caller, and every page of
+the UI host requires a signed-in visitor, who is sent to the sign-in page and brought back after it.
+A visitor can also register an account in the tenant of the address they browse.
+
+The AppHost seeds a first administrator of the `acme` tenant, `admin@acme.example`, with a generated
+password: read the `first-administrator-password` parameter in the dashboard. That password and the
+local token signing key are generated once and kept in the AppHost's user secrets, never in a file of
+this solution. A deployment brings its own (`infra/DEPLOYMENT.md`, "Sign-in").
+
+<!-- template:end signIn -->
 ### Before the first run: your own first migration
 
 Look inside `Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Tickets/Migrations/`. If the only
@@ -230,7 +244,7 @@ the first run above).
 
 ### What ships switched on
 
-Three more `mmca-app` options decide what the app ships switched on. None of them changes the
+Four more `mmca-app` options decide what the app ships switched on. None of them changes the
 module's shape, and they compose with everything above.
 
 | Option | Effect |
@@ -238,6 +252,7 @@ module's shape, and they compose with everything above.
 | `--no-webhooks` | Outbound webhooks ship switched off: `Webhooks:Enabled` is `false` in every API host settings file, and the settings test pins it off instead of on. The wiring stays (`AddWebhooks`, the delivery step in the pipeline, the per-event registrations, the subscription controller, which answers 404 while the feature is off, and the subscription table the migrations create), so switching webhooks on later is a settings change in every environment at once, not a rebuild or a migration. |
 | `--no-spanish` | An English-only app: no `*.es.resx` resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, no culture endpoint, and no language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Everything stays localizable: the English resources and every `IStringLocalizer` use remain, so a second language is resource files plus that wiring. `build/add-module.ps1` sees that no Spanish resource is left and keeps every later module English-only too. |
 | `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs it beside a SQL Server service container, and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
+| `--sign-in` | People sign in. Adds the Identity module (accounts, roles and the token service, in an `Identity` database of its own), makes the API host its own token issuer, requires a signed-in caller on every endpoint of the business module and a signed-in visitor on every page, and seeds a first administrator. The local stack generates the token signing key and the administrator's password as AppHost parameters; the deploy recipe generates an RS256 key pair and reads the password from an environment secret (`infra/DEPLOYMENT.md`). `build/add-module.ps1` and `mmca-page --sign-in` keep later modules and pages signed in too. SQL Server with the AppHost only: with another `--database` or with `--no-aspire` the option is ignored and `dotnet new` prints a note saying so. |
 
 ```bash
 dotnet new mmca-app -n Contoso.Support --no-webhooks --no-spanish --integration-tests

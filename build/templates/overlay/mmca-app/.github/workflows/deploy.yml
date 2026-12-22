@@ -99,6 +99,40 @@ jobs:
               echo "$name is new; generated"
             fi
           done
+          # template:begin signIn
+          # Sign-in: the token signing key pair, as one unit. Generated (RSA, 3072 bits, the framework's
+          # floor outside Development) only while the vault holds neither half, so a redeploy never
+          # signs every person out; a vault holding one half stops the run.
+          jwt_halves=0
+          for name in jwt-private-key jwt-public-key; do
+            if [ -n "$vault_id" ] && az resource show --ids "$vault_id/secrets/$name" --api-version 2023-07-01 -o none 2>/dev/null; then
+              jwt_halves=$((jwt_halves + 1))
+            fi
+          done
+          case "$jwt_halves" in
+            2)
+              echo "jwt-private-key and jwt-public-key exist; left unchanged"
+              ;;
+            0)
+              umask 077
+              key_dir=$(mktemp -d)
+              openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key_dir/private.pem" 2>/dev/null
+              openssl pkey -in "$key_dir/private.pem" -pubout -out "$key_dir/public.pem"
+              while IFS= read -r line; do
+                case "$line" in ""|-----*) ;; *) echo "::add-mask::$line" ;; esac
+              done < "$key_dir/private.pem"
+              delimiter="PEM_$(openssl rand -hex 16)"
+              { echo "JWT_PRIVATE_KEY_PEM<<$delimiter"; cat "$key_dir/private.pem"; echo "$delimiter"; } >> "$GITHUB_ENV"
+              { echo "JWT_PUBLIC_KEY_PEM<<$delimiter"; cat "$key_dir/public.pem"; echo "$delimiter"; } >> "$GITHUB_ENV"
+              rm -rf "$key_dir"
+              echo "jwt-private-key and jwt-public-key are new; generated"
+              ;;
+            *)
+              echo "::error::The vault holds only one of jwt-private-key and jwt-public-key. Delete the one it holds (from inside the network) and rerun, so a matching pair is generated."
+              exit 1
+              ;;
+          esac
+          # template:end signIn
 
       # Remembered before the deployment so a failed probe can return each app to it.
       - name: Record the serving revisions
@@ -112,11 +146,18 @@ jobs:
 
       # Your own secrets (infra/DEPLOYMENT.md, "Your own settings and secrets") reach
       # infra/main.bicepparam as environment variables of this step. For each one that file reads
-      # under secretValues, give this step an env block with one line per secret of the production
-      # environment:
+      # under secretValues, give this step one env line per secret of the production environment (in
+      # its env block, if it has one already):
       #   env:
       #     SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
       - name: Deploy main
+        # template:begin signIn
+        # The first administrator's password, from the production environment's secret of the same
+        # name while it exists (infra/DEPLOYMENT.md, "Sign-in"). Once it is deleted the value is empty,
+        # and the deployment neither writes nor reads the password.
+        env:
+          FIRST_ADMINISTRATOR_PASSWORD: ${{ secrets.FIRST_ADMINISTRATOR_PASSWORD }}
+        # template:end signIn
         run: |
           set -euo pipefail
           az deployment group create -g "$RESOURCE_GROUP" -n main \

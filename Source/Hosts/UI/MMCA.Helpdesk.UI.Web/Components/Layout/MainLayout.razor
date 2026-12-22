@@ -2,12 +2,16 @@
 @using MMCA.Common.UI.Globalization
 @* template:end spanish *@
 @using MMCA.Common.UI.Resources
+@* template:begin signIn *@
 @using MMCA.Common.UI.Services.Navigation
+@* template:end signIn *@
 @using MMCA.Common.UI.Theme
 
 @inherits LayoutComponentBase
 @inject Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> L
+@* template:begin signIn *@
 @inject SignOutNavigator SignOut
+@* template:end signIn *@
 
 @* The four Mud providers (theme, popover, dialog, snackbar) and the ADR-028 dark/light lifecycle are
    owned by the framework's MmcaThemeProviders, so this layout carries only the Helpdesk chrome. *@
@@ -32,13 +36,15 @@
         <CultureSwitcher />
         @* template:end spanish *@
         <ThemeToggle />
+        @* template:begin signIn *@
         @* The signed-in person's way out: ends the session at the API, clears the session cookies and
            reloads the start page, which sends them to sign in. A visitor has no session to end. *@
         <AuthorizeView>
             <Authorized>
-                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="SignOutAsync">@L["Common.Button.Logout"]</MudButton>
+                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="@(() => SignOut.SignOutAsync("/"))">@L["Common.Button.Logout"]</MudButton>
             </Authorized>
         </AuthorizeView>
+        @* template:end signIn *@
     </MudAppBar>
     <MudMainContent id="main-content">
         <MudContainer MaxWidth="MaxWidth.Large" Class="my-6">
@@ -46,7 +52,3 @@
         </MudContainer>
     </MudMainContent>
 </MudLayout>
-
-@code {
-    private Task SignOutAsync() => SignOut.SignOutAsync("/");
-}

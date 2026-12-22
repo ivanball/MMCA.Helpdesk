@@ -38,6 +38,7 @@ public sealed class ArchitectureMapCompletenessTests
             string.Join("; ", missing));
     }
 
+    // template:begin signIn
     [Fact]
     public void TheIdentityModule_IsDeclaredWithItsFiveLayers()
     {
@@ -47,6 +48,7 @@ public sealed class ArchitectureMapCompletenessTests
             .Should().BeEmpty("the Identity module ships Shared, Domain, Application, Infrastructure and API projects");
     }
 
+    // template:end signIn
     private IEnumerable<(string Module, Layer Layer, string AssemblyName)> ModuleLayerProjects()
     {
         var modules = Path.Combine(ArchitectureMapBase.FindRepoRoot("MMCA.Helpdesk.slnx"), "Source", "Modules");

@@ -14,8 +14,10 @@ namespace MMCA.Helpdesk.Architecture.Tests.Tickets;
 /// <summary>
 /// Pins the Tickets module's audit-history endpoint (item 12, server side): a one-line controller over
 /// the framework's <see cref="AuditHistoryControllerBase"/> that serves the change history of the
+/// template:begin signInSwap
 /// <see cref="Ticket"/> aggregate at <c>GET Admin/AuditHistory/{entity}/{key}</c>, behind the inherited audit:view gate
 /// now that the app signs people in.
+/// template:end signInSwap
 /// </summary>
 public sealed class AuditHistoryControllerTests
 {
@@ -36,10 +38,12 @@ public sealed class AuditHistoryControllerTests
     }
 
     [Fact]
+    // template:begin signInSwapAlso
     public void Controller_IsNotAnonymous_SoTheInheritedGateApplies() =>
         typeof(AuditHistoryController).IsDefined(typeof(AllowAnonymousAttribute), inherit: false)
             .Should().BeFalse("the app signs people in, so the change history is read through the inherited audit:view gate");
 
+    // template:end signInSwapAlso
     [Fact]
     public async Task History_ForTheTicketAggregate_ReadsItsTrail_ByFullTypeName()
     {

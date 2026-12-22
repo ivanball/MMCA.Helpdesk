@@ -1,6 +1,8 @@
 @page "/tickets/new"
 @page "/tickets/{Id:int}/edit"
+@* template:begin signIn *@
 @attribute [Authorize]
+@* template:end signIn *@
 
 @* One page creates a ticket (/tickets/new) and edits one (/tickets/{Id}/edit). The state and the calls
    live in the code-behind (TicketEdit.razor.cs); this file is the markup alone. *@

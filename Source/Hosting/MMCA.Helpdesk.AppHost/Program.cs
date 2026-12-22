@@ -26,16 +26,20 @@ var helpdeskDb = sql.AddDatabase("helpdesk", "Helpdesk");
 // The web host migrates this database on startup like any other tenant target.
 var globexDb = sql.AddDatabase("helpdesk-globex", "Helpdesk_Globex");
 
+// template:begin signIn
 // The Identity module owns its own database (the accounts and their refresh sessions); the web host
 // migrates it at startup from its own migrations project.
 var identityDb = sql.AddDatabase("helpdesk-identity", "Helpdesk_Identity");
 
+// template:end signIn
 // WaitFor the SQL server (healthy once the container accepts connections), not the database
 // resource. The web host CREATES the database via EF Migrate at startup, so waiting on the
 // database's existence would deadlock: it never exists until the app that is waiting runs.
 var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj")
     .WithSQLServerDataSource(helpdeskDb, "Tickets")
+    // template:begin signIn
     .WithSQLServerDataSource(identityDb, "Identity")
+    // template:end signIn
     .WithEnvironment("ConnectionStrings__SQLServerConnectionString", helpdeskDb.Resource.ConnectionStringExpression)
     .WithEnvironment(
         "Tenancy__Tenants__globex__DataSources__Default__SQLServerConnectionString",
@@ -85,6 +89,7 @@ var trustedCallerSecret = builder.AddParameter(
 
 web.WithEnvironment("RateLimiting__TrustedCallerSecret", trustedCallerSecret);
 
+// template:begin signIn
 // Sign-in (the Identity module). The web host issues its own HS256 access tokens, signed with a
 // generated secret: 64 letters and digits, a multiple of four characters as a base64 key needs,
 // persisted to this AppHost's user secrets so a restart keeps every session valid. The first
@@ -110,6 +115,7 @@ web
     .WithEnvironment("FirstAdministrator__Tenant", "acme")
     .WithEnvironment("FirstAdministrator__Password", firstAdministratorPassword);
 
+// template:end signIn
 // Blazor Server UI. Calls the API server-side via service discovery ("web"); WithReference injects
 // the endpoint the UI's typed HttpClient resolves. WaitFor(web) holds the UI back until the API's
 // health check above reports healthy, so the first page render cannot race a host that is still

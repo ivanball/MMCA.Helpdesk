@@ -11,8 +11,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Hosting\MMCA.Helpdesk.Migrations.SqlServer.Tickets\MMCA.Helpdesk.Migrations.SqlServer.Tickets.csproj" />
     <ProjectReference Include="..\..\Modules\Tickets\MMCA.Helpdesk.Tickets.API\MMCA.Helpdesk.Tickets.API.csproj" />
+    <!-- template:begin signIn -->
     <ProjectReference Include="..\..\Hosting\MMCA.Helpdesk.Migrations.SqlServer.Identity\MMCA.Helpdesk.Migrations.SqlServer.Identity.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\MMCA.Helpdesk.Identity.API\MMCA.Helpdesk.Identity.API.csproj" />
+    <!-- template:end signIn -->
   </ItemGroup>
   <!-- Source-mode pin (temporary): MMCA.Common.Aspire built from source pulls these transitively at the
        bumped versions; CPM does not pin transitive versions, so VS under-resolves them and AddServiceDefaults

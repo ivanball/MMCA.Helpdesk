@@ -8,8 +8,10 @@ using MMCA.Common.Aspire;
 using MMCA.Common.Azure;
 using MMCA.Common.Infrastructure;
 using MMCA.Common.Infrastructure.Webhooks;
+// template:begin signIn
 using MMCA.Helpdesk.Identity.API;
 using MMCA.Helpdesk.Identity.Shared.Users;
+// template:end signIn
 using MMCA.Helpdesk.Tickets.API;
 using MMCA.Helpdesk.Tickets.API.Resources;
 
@@ -44,7 +46,9 @@ using var loggerFactory = LoggerFactory.Create(logging => logging.AddConsole());
 var moduleHost = builder.AddModuleHost(
     [
         typeof(TicketsModule).Assembly,
+        // template:begin signIn
         typeof(IdentityModule).Assembly,
+        // template:end signIn
     ],
     loggerFactory.CreateLogger<ModuleLoader>());
 
@@ -64,6 +68,7 @@ services.AddCommonRateLimiting(builder.Configuration);
 services.AddOutputCache(options => options.AddBasePolicy(policy => policy.NoCache()));
 services.AddCommonResponseCompression();
 
+// template:begin signInSwap
 // Authentication. By default this host is its own token issuer: the Identity module signs people in
 // (AuthController) and the framework's TokenService signs the access token with the Jwt section's
 // key, so the same host validates it in-process (AddCommonAuthentication in the else branch). When
@@ -103,6 +108,7 @@ else
 // access token as claims.
 services.AddPermissions(IdentityPermissions.Grant);
 
+// template:end signInSwap
 services.AddCommonExceptionHandlers();
 
 services.AddInfrastructure(builder.Configuration);

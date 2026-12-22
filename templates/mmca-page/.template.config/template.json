@@ -165,6 +165,16 @@
       "datatype": "bool",
       "defaultValue": "false",
       "description": "Write no Spanish resource file, for a solution generated with dotnet new mmca-app --no-spanish (one with no *.es.resx under Source/)."
+    },
+    "signIn": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate the page for a solution that signs people in (dotnet new mmca-app --sign-in, one with Source/Modules/Identity): the page requires a signed-in visitor ([Authorize]), and the list and edit pages name the signed-in person as the requester of a new aggregate. Without it the page is anonymous and names the placeholder user 1."
+    },
+    "includeSignIn": {
+      "type": "computed",
+      "value": "(signIn)"
     }
   },
 

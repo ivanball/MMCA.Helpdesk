@@ -57,6 +57,10 @@
       "longName": "integration-tests",
       "shortName": ""
     },
+    "signIn": {
+      "longName": "sign-in",
+      "shortName": ""
+    },
     "frameworkVersion": {
       "longName": "framework-version",
       "shortName": "f"
@@ -80,6 +84,7 @@
     "-n Contoso.Notes --module Notes --aggregate Note --database sqlite",
     "-n Contoso.Notes --module Notes --aggregate Note --database sqlite --no-aspire --flat",
     "-n Contoso.Support --no-webhooks --no-spanish --integration-tests",
+    "-n Contoso.Support --sign-in",
     "-n Contoso.Support --local-mmca"
   ]
 }

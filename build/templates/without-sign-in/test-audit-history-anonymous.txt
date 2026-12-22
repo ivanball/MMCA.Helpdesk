@@ -1,0 +1,4 @@
+    public void Controller_IsAnonymous_UntilAnIssuerIsAdded() =>
+        typeof(AuditHistoryController).IsDefined(typeof(AllowAnonymousAttribute), inherit: false)
+            .Should().BeTrue("this seed ships without an Identity issuer, so the inherited audit:view gate would deny every caller");
+

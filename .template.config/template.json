@@ -324,6 +324,16 @@
       "type": "computed",
       "value": "(integrationTests && database == \"sqlserver\")"
     },
+    "signIn": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Sign people in: an Identity module (accounts with roles, registration, sign-in and refresh-token rotation, its own database and migrations project), the API host as its own token issuer with every endpoint of the first module behind [Authorize], the UI host's sign-in and register pages with its pages requiring a signed-in visitor, a first administrator seeded at start-up, and the deploy recipe's RS256 key pair and administrator settings. SQL Server scaffolds with the Aspire AppHost only: with --database sqlite or postgresql, or with --no-aspire, the option is IGNORED and dotnet new prints a note saying so. Without it every endpoint and page is anonymous."
+    },
+    "includeSignIn": {
+      "type": "computed",
+      "value": "(signIn && database == \"sqlserver\" && !noAspire)"
+    },
 
     "frameworkVersion": {
       "type": "parameter",
@@ -524,6 +534,34 @@
             "MMCA.Helpdesk.Integration.slnx",
             ".github/workflows/integration.yml"
           ]
+        },
+        {
+          "comment": "--sign-in, SQL Server scaffolds with the AppHost only (includeSignIn): the Identity module, its migrations project and tests, and the sign-in-only files of both hosts and of the shared test projects. The lines of shared files that exist only for sign-in are marker regions in the seed (label signIn), and build/templates/stage.ps1 injects the text without sign-in beside every swap point. stage.ps1 asserts this declaration and that every path still matches.",
+          "condition": "(!includeSignIn)",
+          "exclude": [
+            "Source/Modules/Identity/**",
+            "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/**",
+            "Tests/Modules/Identity/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/SignIn/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/**",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/SignedInAccount.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Identity/**",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Hosting/AppHostSignInSecretsTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsSignInRequiredTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/**",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/TicketsApiBearerTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/**",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs"
+          ]
+        },
+        {
+          "comment": "--sign-in with --no-owner: the page test proving the signed-in account becomes the requester has no requester to check, so it goes with the owner axis. Without sign-in the modifier above has already removed it.",
+          "condition": "(noOwner)",
+          "exclude": [
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs"
+          ]
         }
       ],
       "exclude": [
@@ -552,6 +590,18 @@
       "manualInstructions": [
         {
           "text": "The integration-tests option builds on SQL Server only (its fixture creates, migrates and drops a SQL Server database), and this solution was generated for another database engine, so no integration test project was generated. Nothing else changed."
+        }
+      ],
+      "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
+      "continueOnError": true
+    },
+    {
+      "id": "signInIgnored",
+      "condition": "(signIn && !includeSignIn)",
+      "description": "The sign-in option was ignored.",
+      "manualInstructions": [
+        {
+          "text": "The sign-in option builds on SQL Server with the Aspire AppHost only (its accounts live in a SQL Server database of their own, and the AppHost generates the local signing key and the first administrator's password), and this solution was generated for another database engine or without the AppHost, so no sign-in was generated: every endpoint and page is anonymous. Nothing else changed."
         }
       ],
       "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",

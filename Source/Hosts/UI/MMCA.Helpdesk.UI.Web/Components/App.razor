@@ -29,11 +29,13 @@
     <Routes @rendermode="PageRenderMode" />
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    @* template:begin signIn *@
     @* The framework's session script: mmcaAuthHandoff.setCookie posts the circuit's protected handoff
        to /auth/session-cookie/handoff after a sign-in (that answer sets the HttpOnly session cookies),
        mmcaAuthHandoff.getToken gives the circuit its token, and mmcaAuthCookie.clear deletes the
        cookies on sign-out. Without it a sign-in never reaches the cookies. *@
     <script src="_content/MMCA.Common.UI/mmca-auth-cookie.js"></script>
+    @* template:end signIn *@
     <script src="_content/MMCA.Common.UI.Web/pwa-register.js"></script>
 </body>
 

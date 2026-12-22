@@ -1,0 +1,4 @@
+// [AllowAnonymous] because this monolith seed ships without an Identity issuer. Once you add the
+// Identity module (GETTING-STARTED.md Phase 8) and set Authentication:JwtBearer:Authority, switch
+// this to [Authorize] (optionally with a policy) to require authenticated callers.
+[AllowAnonymous]

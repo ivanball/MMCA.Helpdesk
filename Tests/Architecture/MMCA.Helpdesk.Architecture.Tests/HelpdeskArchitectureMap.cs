@@ -31,6 +31,7 @@ internal sealed class HelpdeskArchitectureMap : ArchitectureMapBase
         // convention read real pages instead of an empty set.
         Module("Tickets", Layer.Ui, typeof(MMCA.Helpdesk.UI.Web.Components.App).Assembly),
 
+        // template:begin signIn
         // Identity module (sign-in accounts). No UI layer of its own: the sign-in pages are the
         // framework's, routed by wrappers in the UI host.
         Module("Identity", Layer.Domain, typeof(MMCA.Helpdesk.Identity.Domain.Users.User).Assembly),
@@ -38,5 +39,6 @@ internal sealed class HelpdeskArchitectureMap : ArchitectureMapBase
         Module("Identity", Layer.Infrastructure, typeof(MMCA.Helpdesk.Identity.Infrastructure.Persistence.Seeding.FirstAdministratorSeeder).Assembly),
         Module("Identity", Layer.Shared, typeof(MMCA.Helpdesk.Identity.Shared.Users.UserRoleName).Assembly),
         Module("Identity", Layer.Api, typeof(MMCA.Helpdesk.Identity.API.Controllers.AuthController).Assembly),
+        // template:end signIn
     ];
 }

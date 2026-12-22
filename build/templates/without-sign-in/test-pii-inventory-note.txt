@@ -1,0 +1,2 @@
+// - PiiInventoryTestsBase: it reconciles [Pii] members against a PRIVACY.md inventory, and this seed
+//   marks no member [Pii] (PiiConventionTests above measures 0) and ships no PRIVACY.md.

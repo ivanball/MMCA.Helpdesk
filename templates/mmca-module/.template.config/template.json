@@ -168,6 +168,16 @@
       "defaultValue": "false",
       "description": "Generate the module WITHOUT its Spanish error resources (no *.es.resx), for a solution generated with dotnet new mmca-app --no-spanish. build/add-module.ps1 detects an English-only solution (no *.es.resx left under Source/) and passes this for you."
     },
+    "signIn": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Generate the module for a solution that signs people in (dotnet new mmca-app --sign-in): its controller requires a signed-in caller ([Authorize]) instead of being anonymous ([AllowAnonymous]). build/add-module.ps1 detects the Identity module under Source/Modules and passes this for you."
+    },
+    "includeSignIn": {
+      "type": "computed",
+      "value": "(signIn)"
+    },
 
     "database": {
       "type": "parameter",
