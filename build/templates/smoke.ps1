@@ -106,13 +106,20 @@ Invoke-Step 'Install' {
 # by a shape flag. It keeps the module axes at their defaults on purpose, so a solution-axis
 # regression cannot hide behind a missing module axis.
 #
+# The one exception is the child NAME, a rename rather than a removed axis: Nordic.Books passes a
+# two-word --child to mmca-app, and the module it adds takes the same one. It is the only case where
+# mmca-app itself (not mmca-module) renames the child, and a two-word name is the only kind whose
+# camel-case backing field differs from its all-lower-case spelling: EF Core finds that field by its
+# camel-case name only, so a lower-cased one compiles and then fails the first migration.
+#
 # TWO of the three cases go on to add a second module, for two different reasons, and neither
 # subsumes the other. Contoso.Support proves the WIRE-UPS (every edit add-module.ps1 makes, the
 # child rename, the module-only axes, the slices, the refused rerun) on the default engine.
 # Nordic.Books proves the ENGINE reaches the second module at all: --database is declared twice, once
 # per template.json, staged by two separate passes, so a module added into a sqlite solution can come
 # out SQL-Server-shaped with every one of Contoso's assertions still green. Its run is deliberately
-# thin (no slices, no child rename, no rerun check) to keep the third case's wall clock down.
+# thin (no slices, no rerun check) to keep the third case's wall clock down; its only child check is
+# the backing-field name of the two-word child both its modules share.
 #
 # --no-description and --event-verb are exercised on the MODULE added further down rather than in a
 # case of their own: they are the same two mechanisms (a whole-axis removal and a free-text rename),
@@ -133,6 +140,7 @@ $cases = @(
         Title = 'Name'; EventVerb = ''
         Database = ''; NoAspire = $false
         NoWebhooks = $true; NoSpanish = $true; IntegrationTests = $true
+        Child = ''; ChildPlural = ''
     },
     @{
         Name = 'Zeta.Warehouse'; Module = 'Reservations'; Aggregate = 'Reservation'
@@ -140,6 +148,7 @@ $cases = @(
         Title = ''; EventVerb = ''
         Database = ''; NoAspire = $false
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
+        Child = ''; ChildPlural = ''
     },
     @{
         Name = 'Nordic.Books'; Module = 'Ledgers'; Aggregate = 'Ledger'
@@ -147,6 +156,7 @@ $cases = @(
         Title = ''; EventVerb = ''
         Database = 'sqlite'; NoAspire = $true
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $true
+        Child = 'DeliveryAddress'; ChildPlural = 'DeliveryAddresses'
     }
 )
 
@@ -195,6 +205,41 @@ function Find-TokenResidue {
                 if ($hit) { "$($_.FullName.Substring($Base.Length)) line $($hit.LineNumber): $($hit.Line.Trim())" }
             }
     }
+}
+
+# The child collection's backing field, by name. EF Core finds the field behind a read-only collection
+# navigation by convention only (an underscore plus the camel-case property name), so a two-word
+# child whose field comes out all lower case (_deliveryaddresses behind DeliveryAddresses) compiles,
+# passes every unit test, and then fails the module's first migration with "No backing field was
+# found for property". Asserted on the generated text so the failure names the field, and both ways
+# round: the camel-case field is declared, and the all-lower-case spelling is nowhere in the module.
+# Routes and prose keep the all-lower-case plural without the underscore, so they are not matched.
+function Assert-CamelChildField {
+    param([string] $ModuleRoot, [string] $AggregateFile, [string] $ChildPlural)
+
+    $camel = '_' + $ChildPlural.Substring(0, 1).ToLowerInvariant() + $ChildPlural.Substring(1)
+    $lower = '_' + $ChildPlural.ToLowerInvariant()
+    if ($camel -ceq $lower) {
+        throw "Child '$ChildPlural' is one word, so its camel-case and all-lower-case fields are spelled alike and this check would prove nothing. Use a two-word child."
+    }
+    if (-not (Test-Path $ModuleRoot)) { throw "No module tree at $ModuleRoot to sweep for $lower." }
+    if (-not (Test-Path $AggregateFile)) { throw "No aggregate at $AggregateFile to read the child field from." }
+
+    $problems = @()
+    if ((Get-Content $AggregateFile -Raw) -cnotmatch ([regex]::Escape($camel) + '\b')) {
+        $problems += "$(Split-Path $AggregateFile -Leaf) declares no $camel field behind its $ChildPlural navigation"
+    }
+    $problems += @(Get-ChildItem -Path $ModuleRoot -Recurse -File -Force |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+        ForEach-Object {
+            $hit = Select-String -Path $_.FullName -Pattern $lower -SimpleMatch -CaseSensitive -List
+            if ($hit) { "$($_.Name) line $($hit.LineNumber) spells it $lower : $($hit.Line.Trim())" }
+        })
+
+    if ($problems) {
+        throw "The $ChildPlural backing field is not the camel-case $camel that EF Core looks for, so the first migration fails with 'No backing field was found':`n  $($problems -join "`n  ")"
+    }
+    Write-Host "  $camel declared, no $lower anywhere under $(Split-Path $ModuleRoot -Leaf)"
 }
 
 # mmca-page, generated the way an adopter generates it and wired up by following ITS OWN printed
@@ -323,6 +368,147 @@ function Invoke-BicepCompile {
     }
 }
 
+# The recipe's pass-through for an app's OWN settings and secrets: a mail relay, a payment provider,
+# anything the template does not know about. Without it an adopter edits main.bicep resource by
+# resource. Five parameters carry it (two plain-setting lists, two secret-setting lists, one secure
+# object of vault secret values), all empty by default so an unchanged parameter file deploys what it
+# deployed before. Read from the COMPILED template rather than the Bicep source, and only by
+# parameter name, so the recipe stays free to shape the expressions however it likes. Returns the
+# problems found; an empty result is a pass.
+function Get-RecipePassThroughProblems {
+    param([string] $AppRoot)
+
+    $names = @('apiSettings', 'uiSettings', 'apiSecretSettings', 'uiSecretSettings', 'secretValues')
+    $problems = @()
+
+    $json = @(& az bicep build --file (Join-Path $AppRoot 'infra/main.bicep') --stdout 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $json) { throw "az bicep build produced no template for infra/main.bicep (exit code $LASTEXITCODE)." }
+    $arm = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+
+    # 1. The five parameters: declared, typed, and defaulted.
+    $definitions = if ($arm.ContainsKey('definitions')) { $arm['definitions'] } else { @{} }
+    foreach ($name in $names) {
+        if (-not $arm['parameters'].ContainsKey($name)) {
+            $problems += "main.bicep declares no '$name' parameter"
+            continue
+        }
+        $declared = $arm['parameters'][$name]
+        $type = $declared['type']
+        if (-not $type -and $declared['$ref']) {
+            $type = $definitions[($declared['$ref'] -split '/')[-1]]['type']
+        }
+        $wanted = if ($name -eq 'secretValues') { 'secureObject' } else { 'array' }
+        if ($type -ne $wanted) { $problems += "parameter '$name' is of type '$type', expected '$wanted'" }
+        if (-not $declared.ContainsKey('defaultValue')) {
+            $problems += "parameter '$name' has no default, so a parameter file that leaves it out no longer deploys"
+        }
+    }
+
+    # 2. Where they land. A resource's text is read together with the text of every variable it
+    # names, transitively, so a list built in a variable first is still traced to its parameter.
+    $toText = { param($Value) (ConvertTo-Json -InputObject $Value -Depth 64 -Compress) -replace '\\u0027', "'" }
+    $variableText = @{}
+    if ($arm.ContainsKey('variables')) {
+        foreach ($key in @($arm['variables'].Keys)) {
+            if ($key -eq 'copy') {
+                foreach ($loop in @($arm['variables']['copy'])) { $variableText[$loop['name']] = & $toText $loop }
+            } else {
+                $variableText[$key] = & $toText $arm['variables'][$key]
+            }
+        }
+    }
+    $expand = {
+        param([string] $Text)
+        $seen = @{}
+        $pending = [System.Collections.Generic.Queue[string]]::new()
+        $pending.Enqueue($Text)
+        $all = [System.Text.StringBuilder]::new()
+        while ($pending.Count -gt 0) {
+            $next = $pending.Dequeue()
+            [void] $all.AppendLine($next)
+            foreach ($m in [regex]::Matches($next, "variables\('([^']+)'\)")) {
+                $variable = $m.Groups[1].Value
+                if (-not $seen.ContainsKey($variable) -and $variableText.ContainsKey($variable)) {
+                    $seen[$variable] = $true
+                    $pending.Enqueue($variableText[$variable])
+                }
+            }
+        }
+        $all.ToString()
+    }
+
+    $resources = if ($arm['resources'] -is [System.Collections.IDictionary]) { @($arm['resources'].Values) } else { @($arm['resources']) }
+    $containerApps = @($resources | Where-Object { $_['type'] -eq 'Microsoft.App/containerApps' })
+    foreach ($side in @('api', 'ui')) {
+        # Told apart by the image parameter each app's containers run, not by a symbolic name. Read on
+        # the containers alone: both apps share a deploy condition that names both images.
+        $app = @($containerApps | Where-Object {
+                $_['properties'] -and $_['properties']['template'] -and
+                (& $toText $_['properties']['template']['containers']).Contains("parameters('${side}Image')")
+            })
+        if ($app.Count -ne 1) {
+            $problems += "found $($app.Count) container app(s) running parameters('${side}Image'), expected 1"
+            continue
+        }
+        $properties = $app[0]['properties']
+        $environment = & $expand (& $toText $(if ($properties -and $properties['template']) { $properties['template']['containers'] }))
+        $secrets = & $expand (& $toText $(if ($properties) { $properties['configuration'] }))
+        foreach ($wanted in @("${side}Settings", "${side}SecretSettings")) {
+            if (-not $environment.Contains("parameters('$wanted')")) {
+                $problems += "the $side container app's environment does not read parameters('$wanted')"
+            }
+        }
+        if (-not $secrets.Contains("parameters('${side}SecretSettings')")) {
+            $problems += "the $side container app's secrets do not read parameters('${side}SecretSettings')"
+        }
+    }
+    $vaultSecrets = @($resources | Where-Object {
+            $_['type'] -eq 'Microsoft.KeyVault/vaults/secrets' -and (& $expand (& $toText $_)).Contains("parameters('secretValues')")
+        })
+    if ($vaultSecrets.Count -eq 0) { $problems += "no Key Vault secret resource is driven by parameters('secretValues')" }
+
+    # 3. A parameter file that fills them in, written beside the real one so its relative using path
+    # still resolves, compiles with warnings failing. The secret value comes from an environment
+    # variable, the way deploy.yml supplies every other secret, and is a placeholder.
+    $paramText = Get-Content (Join-Path $AppRoot 'infra/main.bicepparam') -Raw
+    $assigned = @{}
+    foreach ($name in $names) {
+        $empty = if ($name -eq 'secretValues') { '\{\s*\}' } else { '\[\s*\]' }
+        $m = [regex]::Match($paramText, "(?m)^param\s+$name\s*=\s*$empty")
+        if ($m.Success) { $assigned[$name] = $m } else { $problems += "infra/main.bicepparam does not assign '$name' an empty value" }
+    }
+    if ($assigned.Count -eq $names.Count) {
+        $filled = @{
+            apiSettings       = "param apiSettings = [`r`n  { name: 'Smoke__PlainSetting', value: 'placeholder' }`r`n]"
+            apiSecretSettings = "param apiSecretSettings = [`r`n  { name: 'Smoke__SecretSetting', secretName: 'smoke-secret' }`r`n]"
+            uiSettings        = "param uiSettings = [`r`n  { name: 'Smoke__UiSetting', value: 'placeholder' }`r`n]"
+            secretValues      = "param secretValues = {`r`n  'smoke-secret': readEnvironmentVariable('SMOKE_SECRET_VALUE', '')`r`n}"
+        }
+        $text = $paramText
+        foreach ($m in @($assigned.Values | Sort-Object Index -Descending)) {
+            $name = [regex]::Match($m.Value, '^param\s+(\w+)').Groups[1].Value
+            if ($filled.ContainsKey($name)) { $text = $text.Remove($m.Index, $m.Length).Insert($m.Index, $filled[$name]) }
+        }
+
+        $scratch = Join-Path $AppRoot 'infra/main.smoke.bicepparam'
+        $previous = $env:SMOKE_SECRET_VALUE
+        try {
+            Set-Content -Path $scratch -Value $text -NoNewline
+            $env:SMOKE_SECRET_VALUE = 'placeholder'
+            try {
+                Invoke-BicepCompile -AppRoot $AppRoot -Relative 'infra/main.smoke.bicepparam'
+            } catch {
+                $problems += "a filled-in copy of main.bicepparam does not compile: $($_.Exception.Message)"
+            }
+        } finally {
+            Remove-Item -Path $scratch -Force -ErrorAction SilentlyContinue
+            $env:SMOKE_SECRET_VALUE = $previous
+        }
+    }
+
+    $problems
+}
+
 $mmcaPinPattern = '<PackageVersion\s+Include="(MMCA\.Common[^"]*)"\s+Version="([^"]+)"'
 
 function Get-MmcaPins {
@@ -384,6 +570,7 @@ foreach ($case in $cases) {
     if ($case.EventVerb) { $shapeFlags += @('--event-verb', $case.EventVerb) }
     if ($case.Database) { $shapeFlags += @('--database', $case.Database) }
     if ($case.NoAspire) { $shapeFlags += '--no-aspire' }
+    if ($case.Child) { $shapeFlags += @('--child', $case.Child) }
     # The option flags change what ships switched on, not the code shape the Shape sweep reads, so
     # they are kept apart from $shapeFlags and checked by the Options step below.
     $optionFlags = @()
@@ -428,6 +615,16 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
         Write-Host "  no residual 'helpdesk' or 'ticket' tokens"
     }
 
+    # mmca-app's own child rename, which the module added further down cannot prove: the two
+    # template.json files declare the child symbols separately.
+    if ($case.Child) {
+        Invoke-Step "Child backing field $appName (--child $($case.Child))" {
+            Assert-CamelChildField -ModuleRoot (Join-Path $appRoot "Source/Modules/$($case.Module)") `
+                -AggregateFile (Join-Path $appRoot "Source/Modules/$($case.Module)/$appName.$($case.Module).Domain/$($case.Module)/$($case.Aggregate).cs") `
+                -ChildPlural $case.ChildPlural
+        }
+    }
+
     $shipsDeployRecipe = -not $case.Database
 
     if (-not $shipsDeployRecipe) {
@@ -455,6 +652,12 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
                     Invoke-BicepCompile -AppRoot $appRoot -Relative $file
                 }
                 Write-Host "  both templates and the parameter file compile with no diagnostic"
+
+                $passThrough = @(Get-RecipePassThroughProblems -AppRoot $appRoot)
+                if ($passThrough) {
+                    throw "The deploy recipe cannot pass an app's own settings and secrets through ($($passThrough.Count) problem(s)):`n  $($passThrough -join "`n  ")"
+                }
+                Write-Host "  the five pass-through parameters are declared, reach both apps and the vault, and a filled-in parameter file compiles"
             }
 
             $mainBicep = Get-Content (Join-Path $appRoot 'infra/main.bicep') -Raw
@@ -591,7 +794,7 @@ Generated with $shape but $($offenders.Count) file(s) still carry a removed axis
     # the same file filter, which is what makes the default case carry its weight.
     Invoke-Step "Retained-token presence $appName" {
         $expected = @()
-        if (-not $case.Flat) { $expected += 'Comment' }
+        if (-not $case.Flat) { $expected += $(if ($case.Child) { $case.Child } else { 'Comment' }) }
         if (-not $case.NoStatus) { $expected += "$($case.Aggregate)Status", "$($case.Aggregate)Lifecycle" }
         if (-not $case.NoOwner) { $expected += 'RequesterUserId' }
         if (-not $case.NoDescription) { $expected += 'Description' }
@@ -731,16 +934,23 @@ identical to the shape sweep above. This is the check that tells them apart.
         $sqliteHasDotnetEf = $LASTEXITCODE -eq 0
         $global:LASTEXITCODE = 0
 
-        Invoke-Step "Add module $secondModule to $appName via build/add-module.ps1 (engine detected, not passed)" {
+        Invoke-Step "Add module $secondModule to $appName via build/add-module.ps1 (engine detected, not passed; child $($case.Child))" {
             Push-Location $appRoot
             try {
                 # No -Database on purpose: detection is the thing under test. Passing it would prove
-                # only that the script honors a flag it was handed.
-                pwsh -NoProfile -File $sqliteAddModule -Name $secondModule -Aggregate $secondAggregate
+                # only that the script honors a flag it was handed. The child is the first module's,
+                # so the solution holds the same two-word child in two modules.
+                pwsh -NoProfile -File $sqliteAddModule -Name $secondModule -Aggregate $secondAggregate -Child $case.Child
                 if ($LASTEXITCODE -ne 0) { throw "build/add-module.ps1 failed with exit code $LASTEXITCODE" }
             } finally {
                 Pop-Location
             }
+        }
+
+        Invoke-Step "Child backing field $secondModule (child $($case.Child))" {
+            Assert-CamelChildField -ModuleRoot (Join-Path $appRoot "Source/Modules/$secondModule") `
+                -AggregateFile (Join-Path $appRoot "Source/Modules/$secondModule/$appName.$secondModule.Domain/$secondModule/$secondAggregate.cs") `
+                -ChildPlural $case.ChildPlural
         }
 
         Invoke-Step "Second module $secondModule is sqlite-shaped" {
@@ -829,11 +1039,11 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
 
         # mmca-page in the BILINGUAL shape, which the first case (English only) cannot prove: the
         # Spanish resources arrive and the app's translation-completeness and accent tests read
-        # them. Both modules here keep the default child name, so the detail pattern also proves the
+        # them. Both modules here share one child name, so the detail pattern also proves the
         # printed child methods carry the aggregate in their names and do not collide with the first
-        # module's (an AddCommentAsync on both would not compile, or would call the wrong route).
+        # module's (one Add<Child>Async on both would not compile, or would call the wrong route).
         Invoke-Step "Generate the list, detail and task pages into $secondModule (bilingual)" {
-            $journalFlags = @('--app', $appName, '--module', $secondModule, '--aggregate', $secondAggregate)
+            $journalFlags = @('--app', $appName, '--module', $secondModule, '--aggregate', $secondAggregate, '--child', $case.Child)
             foreach ($pattern in @('list', 'detail', 'task')) {
                 Write-Host "  -- $pattern"
                 $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern $pattern -TemplateArgs $journalFlags
@@ -848,7 +1058,7 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
             }
             $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.cs") -Raw
             foreach ($aggregate in @($case.Aggregate, $secondAggregate)) {
-                if ($client -notmatch "public Task<Result> Add${aggregate}CommentAsync\(") { throw "The client has no Add${aggregate}CommentAsync." }
+                if ($client -notmatch "public Task<Result> Add${aggregate}$($case.Child)Async\(") { throw "The client has no Add${aggregate}$($case.Child)Async." }
             }
             Write-Host "  3 pages with Spanish resources; both modules' child methods side by side"
         }
@@ -943,7 +1153,8 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
     # up as a compile error nowhere else.
     $newModule = 'Shipping'
     $newAggregate = 'Shipment'
-    $newChild = 'Item'
+    $newChild = 'LineItem'
+    $newChildPluralLower = "${newChild}s".ToLowerInvariant()
     # The two axes no app case above carries, put on the module so they cost one template
     # instantiation instead of a third full restore-build-test app. --no-description is the second
     # whole-axis removal (the first, --no-owner, is on the app case) and --event-verb is the second
@@ -969,10 +1180,11 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
     $global:LASTEXITCODE = 0
     Write-Host "dotnet-ef $(if ($hasDotnetEf) { 'present: the first migration will be created' } else { 'absent: the migration step will print its command instead' })"
 
-    # --child Item, deliberately, and into an app generated --flat: one solution then holds a module
+    # --child LineItem, deliberately, and into an app generated --flat: one solution then holds a module
     # with no children beside a module whose child is named something the seed never used. The child
     # rename is a three-way substitution (type, plural navigation, lower-case route), and the only
-    # thing that catches a half-applied one is asserting on the generated names.
+    # thing that catches a half-applied one is asserting on the generated names. Two words, because
+    # only a two-word child tells the camel-case backing field from the all-lower-case route.
     Invoke-Step "Add module $newModule to $appName via build/add-module.ps1 (child $newChild, no owner, no description, title $newTitle, event verb $newEventVerb)" {
         Push-Location $appRoot
         try {
@@ -1027,14 +1239,20 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
         }
 
         $controller = Get-Content (Join-Path $newModuleRoot "$appName.$newModule.API/Controllers/${newModule}Controller.cs") -Raw
-        if ($controller -notmatch [regex]::Escape('"{id}/items"')) {
-            throw "The generated controller has no /items route, so --child did not reach the lower-case plural form."
+        if ($controller -cnotmatch [regex]::Escape("`"{id}/$newChildPluralLower`"")) {
+            throw "The generated controller has no /$newChildPluralLower route, so --child did not reach the lower-case plural form."
         }
         if ($controller -match 'Comment') {
             throw "The generated controller still names Comment, so --child only half applied."
         }
 
-        Write-Host "  $newAggregate$newChild, Add/Edit/Remove$newChild slices, /items routes"
+        Write-Host "  $newAggregate$newChild, Add/Edit/Remove$newChild slices, /$newChildPluralLower routes"
+    }
+
+    Invoke-Step "Child backing field $newModule (child $newChild)" {
+        Assert-CamelChildField -ModuleRoot $newModuleRoot `
+            -AggregateFile (Join-Path $newModuleRoot "$appName.$newModule.Domain/$newModule/$newAggregate.cs") `
+            -ChildPlural "${newChild}s"
     }
 
     # mmca-module's own copy of the shape and rename sweeps. It declares --no-owner, --no-description,
@@ -1249,6 +1467,10 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             if ($rerun -notmatch 'already exists') {
                 throw "add-module.ps1 failed on the rerun, but not with the preflight's already-exists message:`n$rerun"
             }
+            # The refusal is also where an adopter whose run died part-way learns how to finish it.
+            if ($rerun -cnotmatch '-Resume\b') {
+                throw "add-module.ps1 refused the rerun without naming -Resume, the switch that finishes a module whose folder already exists:`n$rerun"
+            }
             $after = (Get-Content (Join-Path $appRoot "Source/Hosts/$appName.Web/Program.cs") -Raw)
             if ($after -ne $before) {
                 throw "The refused rerun still modified Program.cs. Preflight must run before any edit."
@@ -1275,7 +1497,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     }
 
     # The TRUE branch of the eager-load conditional, and the one place in the run where an aggregate
-    # actually owns a collection. It is also named Items rather than Comments, which is what proves
+    # actually owns a collection. It is also named LineItems rather than Comments, which is what proves
     # --child-collection is a free-text symbol and not a second spelling of the seed's navigation.
     $newUseCases = Join-Path $newModuleRoot "$appName.$newModule.Application/$newModule/UseCases"
 
@@ -1310,7 +1532,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     }
 
     # ---- mmca-page: all five patterns, into the module added above --------------------------------
-    # The renamed module with the richest shape in the run: a child named Item, a status, a renamed
+    # The renamed module with the richest shape in the run: a child named LineItem, a status, a renamed
     # main text property and creation verb, and no owner or description, inside an English-only app
     # whose first module is flat and has no status. Every pattern is generated with the flags the
     # module was added with, every printed wire-up is applied as printed, and the rebuild and test
@@ -1407,6 +1629,115 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             $filters = @($pageNames.Values | ForEach-Object { @('--filter-class', "*.${_}PageTests") })
             dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests $pageNames.Count @filters
         }
+    }
+
+    # ---- a third module: -SkipMigration, then -Resume ------------------------------------------------
+    # Last in the case on purpose: every assertion above counts two modules, and none of them may see
+    # a third. Flat, to keep it cheap: these steps prove the script's own control flow (the restore
+    # behind a skipped migration, and finishing a module whose folder already exists), not a shape.
+    $thirdModule = 'Carriers'
+    $thirdAggregate = 'Carrier'
+    $thirdModuleRoot = Join-Path $appRoot "Source/Modules/$thirdModule"
+    $thirdTestsRoot = Join-Path $appRoot "Tests/Modules/$thirdModule"
+    $thirdMigrations = Join-Path $appRoot "Source/Hosting/$appName.Migrations.SqlServer.$thirdModule"
+
+    # -SkipMigration prints the migration command for later, so the project that command names has to
+    # be restored already: dotnet ef does not restore, and an unrestored project fails it with
+    # NETSDK1004 ("Unable to retrieve project metadata") until the adopter restores by hand.
+    Invoke-Step "Add module $thirdModule to $appName with -SkipMigration leaves its migrations project restored" {
+        Push-Location $appRoot
+        try {
+            pwsh -NoProfile -File $addModule -Name $thirdModule -Aggregate $thirdAggregate -Flat -SkipMigration
+            if ($LASTEXITCODE -ne 0) { throw "build/add-module.ps1 -SkipMigration failed with exit code $LASTEXITCODE" }
+        } finally {
+            Pop-Location
+        }
+
+        $created = @(Get-ChildItem -Path (Join-Path $thirdMigrations 'Migrations') -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+        if ($created.Count -ne 0) {
+            throw "-SkipMigration still created $($created.Count) migration file(s) under $thirdMigrations."
+        }
+        $assets = Join-Path $thirdMigrations 'obj/project.assets.json'
+        if (-not (Test-Path $assets)) {
+            throw "After -SkipMigration there is no $assets, so the migration command add-module.ps1 printed fails with NETSDK1004 until the solution is restored by hand."
+        }
+        Write-Host "  no migration created, and the migrations project is restored for the printed command"
+    }
+
+    # A run that died part-way (the migration step is the one that usually does) is finished by
+    # rerunning with -Resume: generation is skipped, no file of the module is rewritten, every wire-up
+    # step runs and detects its own work, and the migration step runs. A marker line written into a
+    # generated file is what proves nothing under the module's two trees was generated over.
+    Invoke-Step "Rerunning add-module.ps1 -Resume for $thirdModule finishes it" {
+        $markerFile = Join-Path $thirdModuleRoot "$appName.$thirdModule.Domain/$thirdModule/$thirdAggregate.cs"
+        if (-not (Test-Path $markerFile)) { throw "No $markerFile to write the marker line into." }
+        $marker = "// smoke resume marker $([guid]::NewGuid().ToString('N'))"
+        Add-Content -Path $markerFile -Value $marker
+
+        $snapshot = {
+            @(Get-ChildItem -Path $thirdModuleRoot, $thirdTestsRoot -Recurse -File -Force |
+                Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+                Sort-Object FullName |
+                ForEach-Object { "$($_.FullName.Substring($appRoot.Length)) $((Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash)" })
+        }
+        $before = & $snapshot
+
+        Push-Location $appRoot
+        try {
+            $resumed = (pwsh -NoProfile -File $addModule -Name $thirdModule -Aggregate $thirdAggregate -Flat -Resume 2>&1 | Out-String)
+            $resumedExit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        if ($resumedExit -ne 0) {
+            throw "add-module.ps1 -Resume for the existing module $thirdModule failed with exit code ${resumedExit}:`n$resumed"
+        }
+
+        if (-not (Get-Content $markerFile -Raw).Contains($marker)) {
+            throw "-Resume generated over ${markerFile}: the marker line written before the rerun is gone."
+        }
+        $after = & $snapshot
+        $changed = @(Compare-Object -ReferenceObject $before -DifferenceObject $after | ForEach-Object { $_.InputObject })
+        if ($changed) {
+            throw "-Resume rewrote, added or removed $($changed.Count) file(s) under the module's own trees:`n  $($changed -join "`n  ")"
+        }
+
+        $created = @(Get-ChildItem -Path (Join-Path $thirdMigrations 'Migrations') -File -Filter '*.cs' -ErrorAction SilentlyContinue)
+        if ($hasDotnetEf) {
+            if ($created.Count -eq 0 -or -not ($created.Name -match 'InitialCreate')) {
+                throw "dotnet-ef is installed but -Resume created no InitialCreate migration under ${thirdMigrations}:`n$resumed"
+            }
+            Write-Host "  exit 0, marker kept, no module file rewritten, InitialCreate created"
+        } else {
+            Write-Host "  exit 0, marker kept, no module file rewritten (dotnet-ef absent: the migration command was printed)"
+        }
+    }
+
+    Invoke-Step "Rebuild $appName with the resumed module" { dotnet build $slnx -c Release }
+
+    # -Resume finishes a module that is there; for one that is not, it has nothing to finish, and
+    # quietly generating a fresh module instead would hide a mistyped name.
+    Invoke-Step "add-module.ps1 -Resume for a module that does not exist is refused" {
+        $ghost = 'Couriers'
+        Push-Location $appRoot
+        try {
+            $refused = (pwsh -NoProfile -File $addModule -Name $ghost -Aggregate 'Courier' -Resume 2>&1 | Out-String)
+            $refusedExit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        if ($refusedExit -eq 0) {
+            throw "add-module.ps1 -Resume for $ghost, which does not exist, reported success:`n$refused"
+        }
+        if ($refused -notmatch 'nothing to resume') {
+            throw "add-module.ps1 -Resume for $ghost failed, but not with a message saying there is nothing to resume:`n$refused"
+        }
+        if (Test-Path (Join-Path $appRoot "Source/Modules/$ghost")) {
+            throw "The refused -Resume still generated Source/Modules/$ghost."
+        }
+        Write-Host "  refused with nothing to resume, nothing generated"
     }
 }
 
