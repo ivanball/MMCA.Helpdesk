@@ -135,6 +135,7 @@ MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigner [Singleton] type
 MMCA.Common.Infrastructure.Messaging.Transports.IBrokerTransport [Singleton] instance MMCA.Common.Azure.Messaging.AzureServiceBusTransport
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailCleanupJob
 MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor [Singleton] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailSaveChangesInterceptor
+MMCA.Common.Infrastructure.Persistence.AuditTrail.ViewAsGrantRetention [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.ViewAsGrantRetention
 MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings [Singleton] instance MMCA.Common.Infrastructure.Persistence.DataSources.DataSourcesSettings
 MMCA.Common.Infrastructure.Persistence.DataSources.FrameworkTableTargets [Singleton] type MMCA.Common.Infrastructure.Persistence.DataSources.FrameworkTableTargets
 MMCA.Common.Infrastructure.Persistence.DataSources.IDataSourceResolver [Singleton] type MMCA.Common.Infrastructure.Persistence.DataSources.DataSourceResolver
