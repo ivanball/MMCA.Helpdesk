@@ -116,7 +116,10 @@ web.WithEnvironment("RateLimiting__TrustedCallerSecret", trustedCallerSecret);
 // persisted to this AppHost's user secrets so a restart keeps every session valid. The first
 // administrator is seeded at startup with a second generated secret as their
 // password; read it from the AppHost's parameters in the dashboard to sign in. A deployment brings
-// both from its secret store (RS256 keys instead of the shared secret), never from this file.
+// both from its secret store (RS256 keys instead of the shared secret), never from this file. The
+// administrator's email and name are no secrets: they come from this AppHost's own configuration
+// (FirstAdministrator:Email and FirstAdministrator:Name, set in its user secrets), with an example
+// value for a developer who set none.
 var jwtSigningKey = builder.AddParameter(
     "jwt-signing-key",
     new GenerateParameterDefault { MinLength = 64, Special = false },
@@ -133,8 +136,8 @@ web
     .WithEnvironment("Jwt__SecretForKey", jwtSigningKey)
 // template:end signIn
 // template:begin signInTenancySwap
-    .WithEnvironment("FirstAdministrator__Email", "admin@acme.example")
-    .WithEnvironment("FirstAdministrator__Name", "Acme Administrator")
+    .WithEnvironment("FirstAdministrator__Email", builder.Configuration["FirstAdministrator:Email"] ?? "admin@acme.example")
+    .WithEnvironment("FirstAdministrator__Name", builder.Configuration["FirstAdministrator:Name"] ?? "Acme Administrator")
     .WithEnvironment("FirstAdministrator__Tenant", "acme")
 // template:end signInTenancySwap
 // template:begin signIn
