@@ -75,19 +75,13 @@ internal sealed class IdentityApplicationHarness : IDisposable
 
         Sessions.SetupGet(s => s.TokenService).Returns(Tokens.Object);
         Sessions
-            .Setup(s => s.IssueAsync(It.IsAny<int>(), It.IsAny<Func<Guid, string>>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Returns((int _, Func<Guid, string> mint, string? _, string? _, CancellationToken _) =>
-                Task.FromResult(Result.Success(new AuthenticationResponse(mint(Guid.NewGuid()), NewOpaqueValue(), DateTime.UtcNow.AddMinutes(15)))));
+            .Setup(s => s.IssueAsync(It.IsAny<int>(), It.IsAny<Func<Guid, DateTimeOffset, string>>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((int _, Func<Guid, DateTimeOffset, string> mint, string? _, string? _, CancellationToken _) =>
+                Task.FromResult(Result.Success(new AuthenticationResponse(mint(Guid.NewGuid(), DateTimeOffset.UtcNow), NewOpaqueValue(), DateTime.UtcNow.AddMinutes(15)))));
         Sessions
             .Setup(s => s.RotateAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Func<Guid, string>>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns((int _, string _, Func<Guid, string> mint, string? _, string? _, CancellationToken _) =>
                 Task.FromResult(Result.Success(new AuthenticationResponse(mint(Guid.NewGuid()), NewOpaqueValue(), DateTime.UtcNow.AddMinutes(15)))));
-        Sessions
-            .Setup(s => s.MintForSession(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Func<string>>()))
-            .Returns((Guid _, string? _, Func<string> mint) => mint());
-        Sessions
-            .Setup(s => s.MintForSession(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset?>(), It.IsAny<Func<string>>()))
-            .Returns((Guid _, string? _, DateTimeOffset? _, Func<string> mint) => mint());
     }
 
     /// template:begin tenancy

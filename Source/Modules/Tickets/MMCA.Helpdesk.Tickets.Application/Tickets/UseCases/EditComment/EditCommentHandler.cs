@@ -35,6 +35,7 @@ public sealed class EditCommentHandler(IUnitOfWork unitOfWork)
     protected override Task<Result> MutateAsync(
         Ticket ticket,
         EditCommentCommand command,
+        MutationContext context,
         CancellationToken cancellationToken) =>
         Task.FromResult(ticket.EditComment(command.CommentId, command.Body));
 }

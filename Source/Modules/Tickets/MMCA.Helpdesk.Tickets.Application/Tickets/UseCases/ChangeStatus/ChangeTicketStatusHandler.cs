@@ -44,11 +44,13 @@ public sealed class ChangeTicketStatusHandler(IUnitOfWork unitOfWork, TicketDTOM
     /// </summary>
     /// <param name="ticket">The tracked ticket.</param>
     /// <param name="command">The command being handled.</param>
+    /// <param name="context">Values passed from the load to the hooks; not used here.</param>
     /// <param name="cancellationToken">Unused; the mutation is synchronous.</param>
     /// <returns>The result of the domain method, or the resolution failure.</returns>
     protected override Task<Result> MutateAsync(
         Ticket ticket,
         ChangeTicketStatusCommand command,
+        MutationContext context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ticket);

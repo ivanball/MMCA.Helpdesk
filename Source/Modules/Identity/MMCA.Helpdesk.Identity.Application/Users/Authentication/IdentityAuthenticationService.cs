@@ -68,10 +68,17 @@ public sealed class IdentityAuthenticationService(
     }
 
     /// <inheritdoc />
-    protected override string CreateAccessToken(User user)
+    protected override Task<string> GetDisplayNameAsync(User user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return TokenService.GenerateAccessToken(user.Id, user.Email.Value, user.Role.Name, user.Name);
+        return Task.FromResult(user.Name);
+    }
+
+    /// <inheritdoc />
+    protected override string CreateAccessToken(User user, AccessTokenContext context)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return MintAccessToken(user, user.Role.Name, context);
     }
 
     /// <inheritdoc />
