@@ -99,6 +99,13 @@ through the whole sequence.
   needs scoped services derives from `ScopedIntegrationEventHandlerBase<TEvent>`, which opens the scope
   and hands over its provider. `ScopedCaptureCheck.Find(services)` in `MMCA.Common.Testing` names every
   singleton that breaks this.
+<!-- template:begin tenancy -->
+- **The scope an event handler opens has the tenant of the scope that saved or published**, so its reads,
+  writes and messages stay in that tenant with no code. `SetAllTenants()`, or `SetTenant` with another
+  tenant, throws there. Work for another tenant, or for all of them, opens its scope with
+  `IServiceScopeFactory.CreateTenantScope` (`MMCA.Common.Infrastructure.Persistence.DataSources`), in the
+  module's Infrastructure project.
+<!-- template:end tenancy -->
 - **An event that must arrive in order implements `IHasOrderingKey` explicitly**:
   `string? IHasOrderingKey.OrderingKey => ...`, never a public `OrderingKey` property. A public
   property is a payload member, so it enters the frozen contract and the serialized event. Keep the

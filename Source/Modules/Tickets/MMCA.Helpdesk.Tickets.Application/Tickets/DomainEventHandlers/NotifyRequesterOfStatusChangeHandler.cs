@@ -13,7 +13,8 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.DomainEventHandlers;
 /// <c>AddPushNotifications</c>). The module scan registers event handlers as singletons, so this one
 /// holds no sender: each send opens a scope and takes the sender from it.
 /// template:begin tenancy
-/// The sender addresses the user within the tenant of that scope.
+/// That scope runs in the tenant of the one that saved the change, so the sender addresses the
+/// requester in the ticket's own tenant.
 /// template:end tenancy
 /// Every other <see cref="TicketChanged"/> carries no new status and sends nothing. The event carries
 /// everything the message needs, so nothing is read back from a repository.

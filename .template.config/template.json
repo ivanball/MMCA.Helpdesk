@@ -595,12 +595,13 @@
           ]
         },
         {
-          "comment": "--no-tenancy: the files that exist only for tenancy (the tenant resolution and browser-host settings tests, the UI host's test of the address-to-organisation lookup, the tenant separation integration test, and the UI host's Development settings, whose one entry is that lookup's local list), and the Identity module's shipped migrations, which give the account table a tenant column and an email index that includes it. The lines of shared files that exist only for tenancy are marker regions in the seed (label tenancy), and build/templates/stage.ps1 injects the text without tenancy beside every swap point. The three copy-only files that read differently without tenancy (the agent guidance, the slice skill and the wire-up script) are derived by stage.ps1 from one source each into a .notenancy variant, renamed into place here. stage.ps1 asserts this declaration and that every path still matches.",
+          "comment": "--no-tenancy: the files that exist only for tenancy (the tenant resolution and browser-host settings tests, the UI host's test of the address-to-organisation lookup, the tenant separation and live message integration tests, and the UI host's Development settings, whose one entry is that lookup's local list), and the Identity module's shipped migrations, which give the account table a tenant column and an email index that includes it. The lines of shared files that exist only for tenancy are marker regions in the seed (label tenancy), and build/templates/stage.ps1 injects the text without tenancy beside every swap point. The three copy-only files that read differently without tenancy (the agent guidance, the slice skill and the wire-up script) are derived by stage.ps1 from one source each into a .notenancy variant, renamed into place here. stage.ps1 asserts this declaration and that every path still matches.",
           "condition": "(noTenancy)",
           "exclude": [
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tenancy/**",
             "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/BrowserHostTenantTests.cs",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/**",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Notifications/**",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/appsettings.Development.json",
             "Source/Hosting/MMCA.Helpdesk.Migrations.SqlServer.Identity/Migrations/*.cs",
             "AGENTS.md",
@@ -670,11 +671,12 @@
           ]
         },
         {
-          "comment": "The worked example of --notifications needs a status and an owner (includeNotificationsExample): the handler and its tests. Without it the changed event and its raise are the text without the example (label notificationsExampleSwap).",
+          "comment": "The worked example of --notifications needs a status and an owner (includeNotificationsExample): the handler, its tests and the integration test of a message's tenant. Without it the changed event and its raise are the text without the example (label notificationsExampleSwap).",
           "condition": "(!includeNotificationsExample)",
           "exclude": [
             "Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Application/Tickets/DomainEventHandlers/NotifyRequesterOfStatusChangeHandler.cs",
-            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications/**"
+            "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Notifications/**",
+            "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Notifications/**"
           ]
         },
         {
