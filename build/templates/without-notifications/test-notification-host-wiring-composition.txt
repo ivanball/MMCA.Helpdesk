@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
 using MMCA.Common.Infrastructure.Notifications.Push;
+using MMCA.Common.Testing.Registrations;
 
 namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
 
@@ -183,3 +184,6 @@ internal static class HostComposition
 
 ==== next swap ====
         var sender = HostComposition.Resolved(services!, typeof(IPushNotificationSender));
+==== next swap ====
+        var (services, failure) = HostComposition.Compose(new Dictionary<string, string?>(StringComparer.Ordinal));
+

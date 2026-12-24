@@ -2,6 +2,7 @@
 using System.Text.RegularExpressions;
 using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
 using MMCA.Common.Infrastructure.Notifications.Push;
+using MMCA.Common.Testing.Registrations;
 using MMCA.Helpdesk.Architecture.Tests.Messaging;
 
 namespace MMCA.Helpdesk.Architecture.Tests.Notifications;
@@ -48,6 +49,25 @@ public sealed partial class NotificationHostWiringTests
         sender.ImplementationType.Should().Be(
             typeof(SignalRPushNotificationSender),
             "AddPushNotifications replaces the null sender with the framework's SignalR sender, which reaches the hub");
+    }
+
+    /// <summary>
+    /// Event handlers are singletons and the framework's sender reads the scope it is resolved in, so a
+    /// handler that takes the sender in its constructor keeps one scope for the life of the process, and
+    /// the host refuses to start in Development, where the container validates scopes.
+    /// </summary>
+    [Fact]
+    public void ApiHost_HoldsNoScopedService_InASingleton()
+    {
+        // template:begin notificationsBrokerSwap
+        var (services, failure) = BrokerHostComposition.Compose(new Dictionary<string, string?>(StringComparer.Ordinal));
+
+        // template:end notificationsBrokerSwap
+        failure.Should().BeNull("the host composes with its own settings, but it threw: {0}", failure?.Message);
+        services.Should().NotBeNull("the composition must reach the host build");
+
+        ScopedCaptureCheck.Find(services).Should().BeEmpty(
+            "a singleton, an event handler included, takes IServiceScopeFactory and opens a scope per call");
     }
 
     [Fact]

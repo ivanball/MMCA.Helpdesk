@@ -201,6 +201,32 @@ public sealed class RequesterStatusNotificationTests : IAsyncDisposable
         _sender.ToUser[1].Should().Be(_sender.ToUser[0], "the event read back from the outbox carries everything the first send used");
     }
 
+    // N4. The handler is a singleton, so it holds no sender: each send takes one from a scope of its own.
+    [Fact]
+    public async Task EachSend_TakesTheSenderFromAScopeOfItsOwn()
+    {
+        var senders = new List<RecordingPushSender>();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped<IPushNotificationSender>(_ =>
+        {
+            var sender = new RecordingPushSender();
+            senders.Add(sender);
+            return sender;
+        });
+        services.AddModuleTicketsApplication();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        var handler = NotifyHandler(provider);
+        var ticket = await NewTicketAsync();
+        ticket.ChangeStatus(TicketLifecycle.InProgress).IsSuccess.Should().BeTrue();
+        ticket.ChangeStatus(TicketLifecycle.Resolved).IsSuccess.Should().BeTrue();
+
+        await DispatchAsync(handler, ticket);
+
+        senders.Should().HaveCount(2, "a sender kept between two status changes would keep the first one's scope");
+        senders.Should().OnlyContain(sender => sender.ToUser.Count == 1, "each status change is sent through its own sender");
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _scope.DisposeAsync();
@@ -240,9 +266,11 @@ public sealed class RequesterStatusNotificationTests : IAsyncDisposable
         }
     }
 
-    private IDomainEventHandler<TicketChanged> NotifyHandler()
+    private IDomainEventHandler<TicketChanged> NotifyHandler() => NotifyHandler(_scope.ServiceProvider);
+
+    private static IDomainEventHandler<TicketChanged> NotifyHandler(IServiceProvider services)
     {
-        var handler = _scope.ServiceProvider.GetServices<IDomainEventHandler<TicketChanged>>()
+        var handler = services.GetServices<IDomainEventHandler<TicketChanged>>()
             .SingleOrDefault(candidate => string.Equals(candidate.GetType().FullName, HandlerTypeName, StringComparison.Ordinal));
 
         handler.Should().NotBeNull(
