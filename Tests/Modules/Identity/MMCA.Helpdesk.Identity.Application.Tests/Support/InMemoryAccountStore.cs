@@ -238,13 +238,7 @@ internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : I
     /// template:end tenancySwap
     public IReadOnlyList<User> AllRows => _rows;
 
-    public IQueryable<User> Table => Visible(false).AsQueryable();
-
-    public IQueryable<User> TableNoTracking => Table;
-
-    public IQueryable<User> TableNoTrackingSingleQuery => Table;
-
-    public IQueryable<User> TableNoTrackingSplitQuery => Table;
+    public IQueryable<User> TableNoTracking => Visible(false).AsQueryable();
 
     public void Seed(User user) => _rows.Add(user);
 
@@ -301,7 +295,7 @@ internal sealed class InMemoryUserRepository(SwitchableTenantContext tenant) : I
     public Task<User?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Visible(false).FirstOrDefault(row => row.Id == id));
 
-    public Task<User?> GetByIdAsync(int id, IEnumerable<string> includes, bool asTracking = false, CancellationToken cancellationToken = default) =>
+    public Task<User?> GetByIdAsync(int id, IEnumerable<string> includes, bool asTracking, CancellationToken cancellationToken = default) =>
         GetByIdAsync(id, cancellationToken);
 
     public Task<IReadOnlyCollection<User>> GetByIdsAsync(

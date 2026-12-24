@@ -28,6 +28,7 @@ MMCA.Common.API.Localization.ErrorResourceSource [Singleton] factory
 MMCA.Common.API.Localization.IErrorLocalizer [Singleton] type MMCA.Common.API.Localization.ErrorLocalizer
 MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings [Singleton] instance MMCA.Common.API.Startup.WebApplicationBuilderExtensions.RegisteredRateLimitingSettings
 MMCA.Common.Application.Auth.Administration.IUserSessionsAdministrationService [Scoped] type MMCA.Common.Application.Auth.Administration.UserSessionsAdministrationService
+MMCA.Common.Application.Auth.Administration.UserAdministrationRules [Scoped] type MMCA.Common.Application.Auth.Administration.UserAdministrationRules
 MMCA.Common.Application.Auth.AuthenticationValidators [Scoped] type MMCA.Common.Application.Auth.AuthenticationValidators
 MMCA.Common.Application.Auth.IAuthenticationService [Scoped] type MMCA.Helpdesk.Identity.Application.Users.Authentication.IdentityAuthenticationService
 MMCA.Common.Application.Auth.ILoginProtectionService [Scoped] type MMCA.Common.Infrastructure.Auth.LoginProtectionService
@@ -200,10 +201,10 @@ Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrast
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Persistence.Outbox.Administration.OutboxDisabledNoticeService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Scheduling.ScheduledJobRunner
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Webhooks.InsecureWebhookTargetsNoticeService
-Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.API.Authorization.MultiFactor.MultiFactorAuthorizationSettings> [Transient] factory
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.API.RateLimiting.RateLimitingSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.API.RateLimiting.RateLimitingSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Auth.PasswordResetSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Application.Auth.PasswordResetSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Auth.RefreshSessionSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Application.Auth.RefreshSessionSettings>
+Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Auth.TwoFactor.MultiFactorAuthorizationSettings> [Transient] factory
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Auth.ViewAs.ViewAsSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Application.Auth.ViewAs.ViewAsSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Settings.ApplicationSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Application.Settings.ApplicationSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Application.Settings.QueryCachePipelineSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Application.Settings.QueryCachePipelineSettings>

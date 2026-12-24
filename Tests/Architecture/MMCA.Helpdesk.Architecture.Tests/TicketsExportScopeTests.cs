@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using MMCA.Common.API.Controllers;
 using MMCA.Common.Application.Interfaces.Mapping;
-using MMCA.Common.Domain.Interfaces;
 using MMCA.Common.Shared.Abstractions;
 using MMCA.Helpdesk.Tickets.API.Controllers;
 using MMCA.Helpdesk.Tickets.Domain.Tickets;
@@ -28,18 +27,7 @@ public sealed class TicketsExportScopeTests
     {
         var queryService = new Mock<IEntityQueryService<Ticket, TicketDTO, TicketIdentifierType>>();
         queryService
-            .Setup(q => q.GetAllAsync(
-                It.IsAny<bool>(),
-                It.IsAny<bool>(),
-                It.IsAny<ISpecification<Ticket, TicketIdentifierType>?>(),
-                It.IsAny<Dictionary<string, (string Operator, string Value)>?>(),
-                It.IsAny<string?>(),
-                It.IsAny<string?>(),
-                It.IsAny<string?>(),
-                It.IsAny<int?>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>(),
-                It.IsAny<CancellationToken>()))
+            .Setup(q => q.GetAllAsync(It.IsAny<EntityListRequest<Ticket, TicketIdentifierType>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Success(new PagedCollectionResult<object>([], new PaginationMetadata(0, 1, 1))));
 
         await using var body = new MemoryStream();
@@ -52,16 +40,7 @@ public sealed class TicketsExportScopeTests
         body.Length.Should().BePositive(because: "the header row is written even when the queue is empty");
         queryService.Verify(
             q => q.GetAllAsync(
-                It.IsAny<bool>(),
-                It.IsAny<bool>(),
-                null,
-                It.IsAny<Dictionary<string, (string Operator, string Value)>?>(),
-                It.IsAny<string?>(),
-                It.IsAny<string?>(),
-                It.IsAny<string?>(),
-                It.IsAny<int?>(),
-                It.IsAny<int?>(),
-                It.IsAny<bool>(),
+                It.Is<EntityListRequest<Ticket, TicketIdentifierType>>(request => request.Specification == null),
                 It.IsAny<CancellationToken>()),
             Times.Once,
             "the export queries exactly what the unscoped list endpoint does");

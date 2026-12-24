@@ -24,6 +24,7 @@ public sealed class RemoveCommentHandler(IUnitOfWork unitOfWork)
     protected override Task<Result> MutateAsync(
         Ticket ticket,
         RemoveCommentCommand command,
+        MutationContext context,
         CancellationToken cancellationToken) =>
         Task.FromResult(ticket.RemoveComment(command.CommentId));
 }
