@@ -92,6 +92,20 @@ through the whole sequence.
 <!-- template:end tenancy -->
 - **Integration events are a frozen wire contract.** Version an event deliberately and update
   `ExpectedContract` in `IntegrationEventContractTests` in the same change.
+- **An event handler is a singleton and never takes a scoped service in its constructor.** The module
+  scan registers domain and integration event handlers once per process, so a repository, a unit of
+  work or a sender taken there would belong to one scope for good, and the API host refuses to start in
+  Development. Take `IServiceScopeFactory` and open a scope per call. An integration event handler that
+  needs scoped services derives from `ScopedIntegrationEventHandlerBase<TEvent>`, which opens the scope
+  and hands over its provider. `ScopedCaptureCheck.Find(services)` in `MMCA.Common.Testing` names every
+  singleton that breaks this.
+<!-- template:begin tenancy -->
+- **The scope an event handler opens has the tenant of the scope that saved or published**, so its reads,
+  writes and messages stay in that tenant with no code. `SetAllTenants()`, or `SetTenant` with another
+  tenant, throws there. Work for another tenant, or for all of them, opens its scope with
+  `IServiceScopeFactory.CreateTenantScope` (`MMCA.Common.Infrastructure.Persistence.DataSources`), in the
+  module's Infrastructure project.
+<!-- template:end tenancy -->
 - **An event that must arrive in order implements `IHasOrderingKey` explicitly**:
   `string? IHasOrderingKey.OrderingKey => ...`, never a public `OrderingKey` property. A public
   property is a payload member, so it enters the frozen contract and the serialized event. Keep the
@@ -131,10 +145,10 @@ through the whole sequence.
   event in an existing module needs the line by hand.
 <!-- template:end broker -->
 <!-- template:begin notifications -->
-- **A live message is sent from a domain event handler.** Inject the framework's
-  `IPushNotificationSender` into a handler of the domain event that says what changed (derive it
-  from `SafeDomainEventHandler<TEvent>` in the module's Application project, where the module scan
-  finds it) and call `SendToUserAsync(userId, title, body, cancellationToken: ...)`. The handler runs
+- **A live message is sent from a domain event handler.** Handle the domain event that says what
+  changed (derive from `SafeDomainEventHandler<TEvent>` in the module's Application project, where the
+  module scan finds it), open a scope, take the framework's `IPushNotificationSender` from it and call
+  `SendToUserAsync(userId, title, body, cancellationToken: ...)`. The handler runs
   after the save, so a failed send is logged and propagates while the change itself stays saved. Put
   what the message needs on the event (the user to tell, the name to show) rather than reading the
   aggregate back. The UI host shows each message as a toast to a signed-in person only, through

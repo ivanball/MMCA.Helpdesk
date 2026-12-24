@@ -110,6 +110,17 @@ secrets. To validate an extracted issuer's RS256 tokens over JWKS instead (see
 authority and no audience refuses to start). This is the `--sign-in` shape of `dotnet new mmca-app`;
 without that option the generated app ships the anonymous shape instead.
 
+The first administrator's email and name are example values. To sign in under your own, set them in the
+AppHost's user secrets:
+
+```bash
+dotnet user-secrets set "FirstAdministrator:Email" "you@example.com" --project Source/Hosting/MMCA.Helpdesk.AppHost
+dotnet user-secrets set "FirstAdministrator:Name" "Your Name" --project Source/Hosting/MMCA.Helpdesk.AppHost
+```
+
+Set them before the first run: the administrator is created only while there is none, and the `sql`
+container keeps its data between runs, so a later change does not reach an account that exists.
+
 The app also demonstrates **live messages**. The API host serves the framework's SignalR notification
 hub (`AddPushNotifications` and `MapNotificationHub`, switched on by `PushNotifications:Enabled`), and
 the UI renders the framework's `NotificationListener` for a signed-in person, which turns each message

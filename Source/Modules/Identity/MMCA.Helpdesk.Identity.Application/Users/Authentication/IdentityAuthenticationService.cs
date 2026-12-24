@@ -40,6 +40,9 @@ public sealed class IdentityAuthenticationService(
         string firstName,
         string lastName,
         bool emailVerified,
+        string? twoFactorCode,
+        string? ipAddress,
+        string? userAgent,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(Result.Failure<AuthenticationResponse>(Error.Unauthorized(
             ExternalLoginUnavailableCode,

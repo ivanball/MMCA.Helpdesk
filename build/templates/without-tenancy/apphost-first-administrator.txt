@@ -1,2 +1,2 @@
-    .WithEnvironment("FirstAdministrator__Email", "admin@example.com")
-    .WithEnvironment("FirstAdministrator__Name", "Administrator")
+    .WithEnvironment("FirstAdministrator__Email", builder.Configuration["FirstAdministrator:Email"] ?? "admin@example.com")
+    .WithEnvironment("FirstAdministrator__Name", builder.Configuration["FirstAdministrator:Name"] ?? "Administrator")

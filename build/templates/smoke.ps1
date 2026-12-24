@@ -665,6 +665,227 @@ function Get-IntegrationTestProblems {
     [pscustomobject]@{ Problems = $problems; Methods = $methods }
 }
 
+# ---- the integration workflow (.github/workflows/integration.yml) --------------------------------
+# The workflow runs the whole integration SOLUTION, so it has to hold for a second test project the
+# owner adds with nothing to edit: one report per project reaches the uploaded artifact, whether the
+# run passed or failed. A scaffold has no Redis option and starts no Redis; the file says, beside its
+# SQL Server service, what to add once the tests need one. Text checks first, then the Test step's own
+# script is run over two small projects, which is the only proof that no report overwrites another.
+
+# The steps of a workflow with one job, each as its own text.
+function Get-WorkflowSteps {
+    param([string] $Text)
+
+    $steps = [regex]::Match(($Text -replace '\r\n', "`n"), '(?ms)^ +steps:[ \t]*\n(?<body>.*)\z').Groups['body'].Value
+    @([regex]::Matches($steps, '(?ms)^(?<indent> +)- .*?(?=^\k<indent>- |\z)') | ForEach-Object { $_.Value })
+}
+
+# The script of one step's `run:`, whichever way it is written: on the line, folded (>) or literal (|).
+function Get-WorkflowStepScript {
+    param([string] $Step)
+
+    $run = [regex]::Match($Step, '(?m)^(?<indent> +(?:- )?)run:[ \t]*(?<rest>.*)$')
+    if (-not $run.Success) { return '' }
+    $rest = $run.Groups['rest'].Value.Trim()
+    if ($rest -notmatch '^[>|][+-]?$') { return $rest }
+
+    $lines = @()
+    foreach ($line in @($Step.Substring($run.Index + $run.Length).TrimStart("`n") -split "`n")) {
+        if ($line.Trim() -and ($line.Length - $line.TrimStart().Length) -le $run.Groups['indent'].Length) { break }
+        $lines += $line
+    }
+    $indent = (@($lines | Where-Object { $_.Trim() } | ForEach-Object { $_.Length - $_.TrimStart().Length }) | Measure-Object -Minimum).Minimum
+    $lines = @($lines | ForEach-Object { if ($_.Trim()) { $_.Substring($indent) } else { '' } })
+    if ($rest[0] -eq '>') { return (@($lines | Where-Object { $_ } | ForEach-Object { $_.Trim() }) -join ' ') }
+    ($lines -join "`n").TrimEnd()
+}
+
+# What the workflow's text has to say: one artifact under its known name, kept after a failed run too,
+# the floor of one test on every run, and Redis as a service to uncomment beside the live SQL Server.
+function Get-IntegrationWorkflowProblems {
+    param([string] $AppRoot)
+
+    $path = Join-Path $AppRoot '.github/workflows/integration.yml'
+    if (-not (Test-Path $path)) { return 'no .github/workflows/integration.yml' }
+    $text = (Get-Content $path -Raw) -replace '\r\n', "`n"
+    $steps = @(Get-WorkflowSteps -Text $text)
+
+    $scripts = @($steps | ForEach-Object { Get-WorkflowStepScript -Step $_ } | Where-Object { $_ -match '\bdotnet test\b' })
+    if ($scripts.Count -ne 1) {
+        "integration.yml has $($scripts.Count) step(s) that run dotnet test, expected one"
+    } else {
+        $runs = [regex]::Matches($scripts[0], '\bdotnet test\b').Count
+        $floors = [regex]::Matches($scripts[0], '--minimum-expected-tests[ =]1(?!\d)').Count
+        if ($floors -ne $runs) { "integration.yml passes --minimum-expected-tests 1 to $floors of its $runs dotnet test run(s), so a run that found no test could pass" }
+    }
+
+    $uploads = @($steps | Where-Object { $_ -match '(?m)^\s*(- )?uses:\s*actions/upload-artifact@' })
+    if ($uploads.Count -ne 1) {
+        "integration.yml has $($uploads.Count) upload step(s), expected one artifact with every report in it"
+    } else {
+        if ($uploads[0] -notmatch '(?m)^\s+name:\s*integration-test-results\s*$') { 'integration.yml does not name its artifact integration-test-results' }
+        if ($uploads[0] -notmatch '(?m)^\s*(- )?if:.*!cancelled\(\)') { 'integration.yml does not upload the reports of a failed run (if: !cancelled())' }
+        if ($uploads[0] -notmatch '(?m)^\s+if-no-files-found:\s*error\s*$') { 'integration.yml uploads nothing without failing (if-no-files-found: error)' }
+    }
+
+    # The Redis block, read the way it would be once its "# " is taken away: a sibling of mssql.
+    $services = [regex]::Match($text, '(?ms)^ +services:[ \t]*\n(?<body>.*?)^ +steps:').Groups['body'].Value
+    if ($services -match '(?m)^\s+redis:') { 'integration.yml starts a Redis service, which no scaffold needs' }
+    $sqlServer = [regex]::Match($services, '(?m)^(?<indent> +)mssql:[ \t]*$')
+    $redis = [regex]::Match($services, '(?m)^ *# *redis:[ \t]*\n(?: *#.*(?:\n|\z))+')
+    if (-not $sqlServer.Success) { 'integration.yml has no mssql service to put another one beside' }
+    if (-not $redis.Success) {
+        'integration.yml does not say, beside its SQL Server service, what to add when the tests need Redis (a commented redis: service block)'
+    } elseif ($sqlServer.Success) {
+        $block = [regex]::Replace($redis.Value, '(?m)^( *)# ?', '$1')
+        if ($block -notmatch "\A$($sqlServer.Groups['indent'].Value)redis:") { 'the commented redis: block does not line up with mssql: once its "# " is removed, so uncommenting it breaks the file' }
+        $image = [regex]::Match($block, '(?m)^\s+image:\s*(?<image>\S+)').Groups['image'].Value
+        if ($image -notmatch 'redis(:\d[\w.-]*)?@sha256:[0-9a-f]{64}$|redis:\d[\w.-]*$') { "the commented redis: block runs image '$image', which pins neither a version nor a digest" }
+        if ($block -notmatch '(?m)^\s+- [''"]?6379:6379[''"]?\s*$') { 'the commented redis: block does not publish port 6379 to the runner' }
+        if ($block -notmatch '--health-cmd') { 'the commented redis: block has no health check, so the tests could start before Redis answers' }
+    }
+
+    # The README says it too, where it describes the workflow: in one table row or one paragraph.
+    $readme = Join-Path $AppRoot 'README.md'
+    $passages = if (Test-Path $readme) { @(((Get-Content $readme -Raw) -replace '\r\n', "`n") -split '\n\s*\n|\n(?=\|)') } else { @() }
+    if (-not @($passages | Where-Object { $_ -match 'integration\.yml' -and $_ -cmatch '\bRedis\b' })) {
+        'README.md does not say, where it names integration.yml, how the tests get a Redis'
+    }
+}
+
+# The bash that runs a workflow step here: Git's own on Windows, where the first bash on the path can
+# be the Linux subsystem's, which sees neither this dotnet nor these paths.
+function Get-BashPath {
+    if (-not $IsWindows) { return (Get-Command bash -ErrorAction Stop | Select-Object -First 1).Source }
+    $git = (Get-Command git -ErrorAction Stop | Select-Object -First 1).Source
+    foreach ($relative in '../bin/bash.exe', '../../bin/bash.exe') {
+        $bash = [IO.Path]::GetFullPath((Join-Path (Split-Path $git) $relative))
+        if (Test-Path $bash) { return $bash }
+    }
+    throw "No Git bash beside $git, so the workflow's Test step cannot be run."
+}
+
+# Runs the workflow's own Test script over an integration solution of two projects, as the runner
+# would after a second one is added: once with a failing test in the FIRST project and once green. The
+# second project sits outside Tests/Integration, because the solution is what says which projects run.
+# Each run must give the upload one report per project, and each report's path must name its project:
+# a name made of the clock is unique only until two projects finish in the same instant. The two
+# projects take the app's SDK pin and package source and nothing else of it, so the workflow alone has
+# to keep the reports apart.
+function Get-IntegrationReportProblems {
+    param([string] $AppRoot, [string] $AppName, [string] $ProbeRoot)
+
+    $steps = @(Get-WorkflowSteps -Text (Get-Content (Join-Path $AppRoot '.github/workflows/integration.yml') -Raw))
+    $test = @($steps | Where-Object { (Get-WorkflowStepScript -Step $_) -match '\bdotnet test\b' })
+    $upload = @($steps | Where-Object { $_ -match 'uses:\s*actions/upload-artifact@' })
+    if ($test.Count -ne 1 -or $upload.Count -ne 1) { return 'integration.yml has no single Test step and upload step to run' }
+    $script = Get-WorkflowStepScript -Step $test[0]
+    $uploadPath = [regex]::Match($upload[0], '(?m)^\s+path:[ \t]*(?<path>[^|>\s].*?)[ \t]*$').Groups['path'].Value
+    if (-not $uploadPath) { return 'the upload step of integration.yml gives no one-line path' }
+    $xunit = [regex]::Match((Get-Content (Join-Path $AppRoot 'Directory.Packages.props') -Raw), 'Include="xunit\.v3" Version="([^"]+)"').Groups[1].Value
+    if (-not $xunit) { return 'Directory.Packages.props pins no xunit.v3 to build the two small projects with' }
+
+    if (Test-Path $ProbeRoot) { Remove-Item -Recurse -Force $ProbeRoot }
+    $projects = @("Tests/Integration/$AppName.Integration.Tests/$AppName.Integration.Tests.csproj", "Tests/Storage/$AppName.Storage.Tests/$AppName.Storage.Tests.csproj")
+    $names = @($projects | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
+    foreach ($project in $projects) {
+        $file = Join-Path $ProbeRoot $project
+        New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
+        Set-Content $file '<Project Sdk="Microsoft.NET.Sdk" />'
+        $body = if ($project -eq $projects[0]) { 'Xunit.Assert.Null(System.Environment.GetEnvironmentVariable("REPORT_PROBE_FAIL"));' } else { '' }
+        Set-Content (Join-Path (Split-Path $file) 'ProbeTests.cs') "public class ProbeTests { [Xunit.Fact] public void Runs() { $body } }"
+    }
+    Set-Content (Join-Path $ProbeRoot "$AppName.Integration.slnx") (@('<Solution>') + @($projects | ForEach-Object { "  <Project Path=`"$_`" />" }) + @('</Solution>'))
+    Set-Content (Join-Path $ProbeRoot 'Directory.Build.props') "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include=`"xunit.v3`" Version=`"$xunit`" /></ItemGroup></Project>"
+    foreach ($empty in 'Directory.Build.targets', 'Directory.Packages.props') { Set-Content (Join-Path $ProbeRoot $empty) '<Project />' }
+    foreach ($own in 'global.json', 'nuget.config') { Copy-Item (Join-Path $AppRoot $own) $ProbeRoot }
+
+    $bash = Get-BashPath
+    $shell = @(if ($test[0] -match '(?m)^\s+shell:\s*bash\s*$') { '-eo'; 'pipefail' } else { '-e' })
+    $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; REPORT_PROBE_FAIL = $env:REPORT_PROBE_FAIL }
+    Push-Location $ProbeRoot
+    try {
+        $build = @(dotnet build "$AppName.Integration.slnx" -c Release 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) { return "the two small projects do not build:`n    $(($build | Select-Object -Last 5) -join "`n    ")" }
+
+        foreach ($failing in $true, $false) {
+            $label = if ($failing) { 'a failing test in the first project' } else { 'every test green' }
+            $runnerTemp = (Join-Path $ProbeRoot "runner-$(if ($failing) { 'red' } else { 'green' })") -replace '\\', '/'
+            New-Item -ItemType Directory -Path $runnerTemp | Out-Null
+            $scriptText = $script -replace '\$\{\{\s*runner\.temp\s*\}\}', $runnerTemp
+            if ($scriptText.Contains('${{')) { return "the Test step holds an expression only GitHub can resolve: $script" }
+            [IO.File]::WriteAllText((Join-Path $ProbeRoot 'test-step.sh'), "$scriptText`n")
+
+            $env:RUNNER_TEMP = $runnerTemp
+            $env:REPORT_PROBE_FAIL = if ($failing) { '1' } else { $null }
+            $output = @(& $bash @shell 'test-step.sh' 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+            if ($failing -and $exit -eq 0) { "with ${label}, the Test step passed" }
+            if (-not $failing -and $exit -ne 0) { "with ${label}, the Test step failed with exit code ${exit}:`n    $(($output | Select-Object -Last 8) -join "`n    ")" }
+
+            # What the upload would take: its glob, over what this run left on the disk.
+            $glob = $uploadPath -replace '\$\{\{\s*runner\.temp\s*\}\}', $runnerTemp
+            if ($glob -notmatch '^([A-Za-z]:)?/') { $glob = ($ProbeRoot -replace '\\', '/') + "/$glob" }
+            $pattern = '^' + ([regex]::Escape($glob) -replace '\\\*\\\*/', '(?:.*/)?' -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*') + '$'
+            $reports = @(Get-ChildItem -Path $ProbeRoot -Recurse -File -Filter '*.xml' |
+                Where-Object { $_.FullName -notmatch '[\\/]obj[\\/]' -and ($_.FullName -replace '\\', '/') -match $pattern })
+            $reported = @()
+            foreach ($report in $reports) {
+                $relative = $report.FullName.Substring($ProbeRoot.Length).TrimStart('\', '/')
+                foreach ($assembly in @(([xml](Get-Content $report.FullName -Raw)).SelectNodes('//assembly/@name'))) {
+                    $name = [IO.Path]::GetFileNameWithoutExtension(($assembly.Value -replace '\\', '/'))
+                    $reported += $name
+                    if (-not $relative.Contains($name)) { "with ${label}, the report of $name is $relative, a path that does not name its project, so another project's report can take its place" }
+                }
+            }
+            foreach ($name in $names) {
+                $count = @($reported | Where-Object { $_ -eq $name }).Count
+                if ($count -ne 1) { "with ${label}, the artifact holds $count report(s) of $name, expected one ($($reports.Count) file(s) uploaded: $(($reports | ForEach-Object { $_.Name }) -join ', '))" }
+            }
+        }
+    } finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        $global:LASTEXITCODE = 0
+        Pop-Location
+    }
+}
+
+# ---- the first administrator of a local run ------------------------------------------------------
+# The AppHost reads the email and the name from its own configuration, so a developer signs in under
+# their own address without editing the file, and falls back to the example values of the shape. The
+# README gives the command that sets them in the AppHost's user secrets. The seed's fitness test pins
+# the AppHost in every app that builds it; here every shape's generated text is read, no build needed.
+function Get-FirstAdministratorReadmeProblems {
+    param([string] $ReadmePath, [string] $AppHostProject, [string] $Email)
+
+    if (-not (Test-Path $ReadmePath)) { return "no README at $ReadmePath" }
+    $text = (Get-Content $ReadmePath -Raw) -replace '\\\r?\n\s*', ' '
+    $command = '(?m)^.*\bdotnet user-secrets\b(?=.*--project[ =]"?' + [regex]::Escape($AppHostProject) + '\b).*$'
+    if ($text -notmatch $command) { "the README gives no 'dotnet user-secrets' command for $AppHostProject, so nothing says how to sign in under one's own address" }
+    foreach ($key in 'FirstAdministrator:Email', 'FirstAdministrator:Name') {
+        if (-not $text.Contains($key)) { "the README does not name the setting $key" }
+    }
+    if (-not $text.Contains($Email)) { "the README does not name $Email, the address when nobody set one" }
+}
+
+function Get-FirstAdministratorConfigurationProblems {
+    param([string] $AppRoot, [string] $AppName, [bool] $Tenancy)
+
+    $email, $name = if ($Tenancy) { 'admin@acme.example', 'Acme Administrator' } else { 'admin@example.com', 'Administrator' }
+    $appHostProject = "Source/Hosting/$AppName.AppHost"
+    $program = Join-Path $AppRoot "$appHostProject/Program.cs"
+    if (-not (Test-Path $program)) { return "no $appHostProject/Program.cs" }
+    $source = Get-Content $program -Raw
+    foreach ($setting in @{ Key = 'Email'; Fallback = $email }, @{ Key = 'Name'; Fallback = $name }) {
+        $read = '\bbuilder\.Configuration\b[^";]*"FirstAdministrator:' + $setting.Key + '"[^";]*"' + [regex]::Escape($setting.Fallback) + '"'
+        if ($source -notmatch $read) { "the AppHost does not read FirstAdministrator:$($setting.Key) from its configuration with '$($setting.Fallback)' as the fallback" }
+    }
+    $project = Join-Path $AppRoot "$appHostProject/$AppName.AppHost.csproj"
+    if (-not (Test-Path $project) -or (Get-Content $project -Raw) -notmatch '<UserSecretsId>[^<\s]+</UserSecretsId>') { 'the AppHost project has no UserSecretsId, so it reads no user secrets' }
+
+    Get-FirstAdministratorReadmeProblems -ReadmePath (Join-Path $AppRoot 'README.md') -AppHostProject $appHostProject -Email $email
+}
+
 # A member of parsed JSON by path, or $null when any step of the path is missing (strict mode throws
 # on a missing property otherwise).
 function Get-JsonMember {
@@ -2413,6 +2634,60 @@ Invoke-Step '--no-tenancy on every shape (generation only)' {
         }
         Write-Host "  $($probe.Label): no tenancy anywhere, no shipped migration for $($modules -join ' or '), the README names each first migration$(if ($probe.SignIn) { ', a first administrator with no tenant' })"
     }
+}
+
+# The first administrator's settings and the integration workflow, on every shape that changes the text
+# around them: signed in or not, with tenancy or without, with the AppHost or without. Generation only,
+# then ONE run of the workflow's Test script over two small projects, because the file is the same in
+# every shape (asserted). Every problem of every shape is collected before the step fails.
+Invoke-Step 'First administrator settings, and one integration report per test project' {
+    $problems = @(Get-FirstAdministratorReadmeProblems -ReadmePath (Join-Path $repoRoot 'README.md') -AppHostProject 'Source/Hosting/MMCA.Helpdesk.AppHost' -Email 'admin@acme.example' |
+            ForEach-Object { "the seed: $_" })
+    $probeApp = 'Solo.Tier'
+    $workflow = $null
+    foreach ($probe in @(
+            @{ Label = '--sign-in'; Flags = @('--sign-in'); SignIn = $true; Tenancy = $true }
+            @{ Label = '--sign-in --no-tenancy'; Flags = @('--sign-in', '--no-tenancy'); SignIn = $true; Tenancy = $false }
+            @{ Label = 'default shape'; Flags = @(); SignIn = $false; Tenancy = $true }
+            @{ Label = '--no-tenancy'; Flags = @('--no-tenancy'); SignIn = $false; Tenancy = $false }
+            @{ Label = '--no-aspire'; Flags = @('--no-aspire'); SignIn = $false; Tenancy = $true }
+            @{ Label = '--no-aspire --no-tenancy'; Flags = @('--no-aspire', '--no-tenancy'); SignIn = $false; Tenancy = $false }
+        )) {
+        $flags = $probe.Flags
+        Push-Location $WorkPath
+        try {
+            $lines = @(dotnet new mmca-app -n $probeApp --module Widgets --aggregate Widget @flags --integration-tests --no-restore 2>&1 | ForEach-Object { "$_" })
+            $exit = $LASTEXITCODE
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+        $probeRoot = Join-Path $WorkPath $probeApp
+        if ($exit -ne 0) {
+            if (Test-Path $probeRoot) { Remove-Item -Recurse -Force $probeRoot }
+            throw "dotnet new mmca-app $($probe.Label) --integration-tests failed with exit code ${exit}:`n  $($lines -join "`n  ")"
+        }
+
+        $found = @(Get-IntegrationWorkflowProblems -AppRoot $probeRoot)
+        if ($probe.SignIn) {
+            $found += @(Get-FirstAdministratorConfigurationProblems -AppRoot $probeRoot -AppName $probeApp -Tenancy $probe.Tenancy)
+        } else {
+            $found += @(Get-SignInAbsenceProblems -AppRoot $probeRoot -AppName $probeApp -Module 'Widgets')
+        }
+        $workflowFile = Join-Path $probeRoot '.github/workflows/integration.yml'
+        $text = if (Test-Path $workflowFile) { Get-Content $workflowFile -Raw } else { '' }
+        if ($null -eq $workflow -and $text) {
+            $workflow = $text
+            $found += @(Get-IntegrationReportProblems -AppRoot $probeRoot -AppName $probeApp -ProbeRoot (Join-Path $WorkPath 'report-probe'))
+        } elseif ($text -cne $workflow) {
+            $found += "integration.yml differs from the first shape's, so the run of its Test step proves nothing here"
+        }
+        Remove-Item -Recurse -Force $probeRoot
+        Write-Host "  $($probe.Label): $($found.Count) problem(s)"
+        $problems += @($found | ForEach-Object { "$($probe.Label): $_" })
+    }
+    if ($problems) { throw "First administrator settings and integration reports:`n  $($problems -join "`n  ")" }
+    Write-Host "  the administrator's settings, their fallback and the README command where people sign in and nothing of them elsewhere; one report per project after a red run and a green one"
 }
 
 # B1 and B2 on the shapes no case takes: --broker is a switch, off unless given, and beside --no-aspire

@@ -2312,7 +2312,7 @@ if (-not $includeNotificationsExample -or $includeNotificationsExample.Value.typ
 }
 foreach ($exclusion in @(
     @{ Condition = '(!includeNotifications)'; Paths = @('Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiAddress.cs', 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Notifications/**', 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Notifications/**') + @($notificationsVariantFiles | ForEach-Object { $_, (Get-TenancyVariantPath $_) } | ForEach-Object { $_, (Get-BrokerVariantPath $_) } | ForEach-Object { Get-NotificationsVariantPath $_ }) }
-    @{ Condition = '(!includeNotificationsExample)'; Paths = @($notificationsModuleFiles[0], "$($notificationsModuleFiles[1])/**") }
+    @{ Condition = '(!includeNotificationsExample)'; Paths = @($notificationsModuleFiles[0], "$($notificationsModuleFiles[1])/**", 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Notifications/**') }
 )) {
     $modifier = @($appModifiers | Where-Object {
         $_.PSObject.Properties['condition'] -and $_.condition -eq $exclusion.Condition -and $_.PSObject.Properties['exclude']

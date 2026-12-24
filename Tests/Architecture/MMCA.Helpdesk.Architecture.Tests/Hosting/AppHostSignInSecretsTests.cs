@@ -7,7 +7,8 @@ namespace MMCA.Helpdesk.Architecture.Tests.Hosting;
 /// starts: the web host signs access tokens with HS256 from a key that is a generated, persisted secret
 /// parameter, and the first administrator's password is a SECOND generated secret parameter. The
 /// template:begin tenancySwap
-/// administrator's email, name and tenant (<c>acme</c>) are plain values. Neither secret is a literal.
+/// administrator's email and name come from the AppHost's own configuration (its user secrets) and fall
+/// back to example values, and the tenant (<c>acme</c>) is a plain value. Neither secret is a literal.
 /// template:end tenancySwap
 /// </summary>
 /// <remarks>
@@ -70,14 +71,37 @@ public sealed partial class AppHostSignInSecretsTests
     }
 
     [Theory]
+    // template:begin tenancySwap
+    [InlineData("FirstAdministrator__Email", "FirstAdministrator:Email", "admin@acme.example")]
+    [InlineData("FirstAdministrator__Name", "FirstAdministrator:Name", "Acme Administrator")]
+    // template:end tenancySwap
+    public void AppHost_ReadsTheFirstAdministrator_FromItsConfiguration_WithAnExampleFallback(string key, string setting, string fallback)
+    {
+        var value = EnvironmentExpression(AppHostSource(), key);
+
+        // The fallback is the first text after the setting's name, whichever way the read is written.
+        value.Should().MatchRegex(
+            $@"\bbuilder\.Configuration\b[^"";]*""{Regex.Escape(setting)}""[^"";]*""{Regex.Escape(fallback)}""",
+            "{0} is the developer's own when they set {1} in the AppHost's user secrets, and '{2}' when nobody did",
+            key,
+            setting,
+            fallback);
+    }
+
+    [Theory]
     [InlineData("FirstAdministrator__Email")]
     [InlineData("FirstAdministrator__Name")]
-    public void AppHost_GivesTheFirstAdministrator_APlainEmailAndName(string key)
-    {
-        var source = AppHostSource();
+    public void AppHost_NeverAsksFor_TheFirstAdministratorsEmailOrName(string key) =>
+        EnvironmentExpression(AppHostSource(), key).Should().NotContain(
+            "AddParameter",
+            "{0} is no secret, and a parameter without a value stops the start until somebody types one",
+            key);
 
-        EnvironmentValue(source, key).Should().StartWith("\"", "{0} is not a secret, so it is a plain value", key);
-    }
+    [Fact]
+    public void AppHost_NeverReadsTheFirstAdministratorPassword_FromAPlainSetting() =>
+        AppHostSource().Should().NotMatchRegex(
+            @"\bConfiguration\b[^"";]*""(FirstAdministrator[:_]+Password|FirstAdministrator)""",
+            "the password comes from the generated secret parameter alone, so no setting can hold it or replace it");
 
     // template:begin tenancy
     [Fact]
@@ -114,6 +138,26 @@ public sealed partial class AppHostSignInSecretsTests
             TimeSpan.FromSeconds(1));
         match.Success.Should().BeTrue("the web host must receive {0} from the AppHost", key);
         return match.Groups["value"].Value.Trim();
+    }
+
+    // The whole expression the web host receives, its own parentheses included, with a local variable
+    // replaced by what it was declared as.
+    private static string EnvironmentExpression(string source, string key)
+    {
+        var match = Regex.Match(
+            source,
+            $@"WithEnvironment\(\s*""{Regex.Escape(key)}""\s*,\s*(?<value>(?:[^()]|\((?<open>)|\)(?<-open>))+?)(?(open)(?!))\)",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(1));
+        match.Success.Should().BeTrue("the web host must receive {0} from the AppHost", key);
+        var value = match.Groups["value"].Value.Trim();
+
+        var declaration = Regex.Match(
+            source,
+            $@"\b(?:var|string)\s+{Regex.Escape(value)}\s*=\s*(?<definition>[^;]+);",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(1));
+        return declaration.Success ? declaration.Groups["definition"].Value.Trim() : value;
     }
 
     private static string? GeneratedSecretParameter(string source, string parameter)

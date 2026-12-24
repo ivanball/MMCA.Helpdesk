@@ -36,6 +36,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
+      # No test needs Redis yet. When one does, remove the "# " from the lines below and have the test
+      # fixture hand the host its address: ConnectionStrings__redis, with the value localhost:6379.
+      # redis:
+      #   image: redis:7.4-alpine
+      #   ports:
+      #     - 6379:6379
+      #   options: >-
+      #     --health-cmd "redis-cli ping"
+      #     --health-interval 10s
+      #     --health-timeout 5s
+      #     --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -51,15 +62,25 @@ jobs:
       - name: Build
         run: dotnet build MMCA.Helpdesk.Integration.slnx -c Release --no-restore
 
+      # One run per project of the solution, each with a report named after its project: a run of the
+      # whole solution gives every project the same report file, and the last one replaces the others.
+      # A project added to the solution is picked up with nothing to edit here. Every project runs even
+      # when an earlier one failed, and the step fails at the end. A solution that lists no project
+      # fails too, because grep finds nothing.
       - name: Test
-        run: >-
-          dotnet test --solution MMCA.Helpdesk.Integration.slnx -c Release --no-build --minimum-expected-tests 1
-          --report-xunit-xml --report-xunit-xml-filename MMCA.Helpdesk.Integration.Tests.xml
-          --results-directory "$RUNNER_TEMP/integration-results"
+        run: |
+          projects=$(grep -oP '<Project [^>]*Path="\K[^"]+' MMCA.Helpdesk.Integration.slnx)
+          status=0
+          for project in $projects; do
+            dotnet test --project "$project" -c Release --no-build --minimum-expected-tests 1 \
+              --report-xunit-xml --report-xunit-xml-filename "$(basename "$project" .csproj).xml" \
+              --results-directory "$RUNNER_TEMP/integration-results" || status=1
+          done
+          exit $status
 
-      # The xUnit report is the one record of what this tier proved on a machine
-      # with a database, so it is kept whether the run passed or failed.
-      - name: Upload the test report
+      # The xUnit reports are the one record of what this tier proved on a machine
+      # with a database, so they are kept whether the run passed or failed.
+      - name: Upload the test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
