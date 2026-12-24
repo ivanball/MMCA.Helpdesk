@@ -250,6 +250,9 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
             "Robin",
             "Example",
             emailVerified: true,
+            twoFactorCode: null,
+            ipAddress: null,
+            userAgent: null,
             cancellationToken: Ct);
 
         result.IsFailure.Should().BeTrue();
@@ -272,6 +275,9 @@ public sealed class IdentityAuthenticationServiceTests : IDisposable
             "Robin",
             "Example",
             emailVerified: true,
+            twoFactorCode: null,
+            ipAddress: null,
+            userAgent: null,
             cancellationToken: Ct);
 
         result.IsFailure.Should().BeTrue();
