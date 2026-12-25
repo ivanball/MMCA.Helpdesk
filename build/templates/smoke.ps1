@@ -138,7 +138,8 @@ Invoke-Step 'Install' {
 # module plus the wiring of both hosts and the deploy recipe, and that only proves itself by building
 # and testing, which no option riding on another case's run can do without changing what that case
 # proves (Contoso.Support's integration tier stays the UNSIGNED one). Harbor.Freight keeps every
-# other axis at its default, adds one module through build/add-module.ps1 and one page through
+# other axis at its default but the main property's name (the live message example is the one place
+# where that rename meets a framework interface with a parameter of the same word), adds one module through build/add-module.ps1 and one page through
 # mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
 # module name sorts after Identity, so a script that took the first folder under Source/Modules for
 # the app's first module would pick Identity there and fail. Contoso.Support and Zeta.Warehouse leave
@@ -218,7 +219,7 @@ $cases = @(
     @{
         Name = 'Harbor.Freight'; Module = 'Parcels'; Aggregate = 'Parcel'
         Flat = $false; NoStatus = $false; NoOwner = $false; NoDescription = $false
-        Title = ''; EventVerb = ''
+        Title = 'Name'; EventVerb = ''
         Database = ''; NoAspire = $false
         NoWebhooks = $false; NoSpanish = $false; IntegrationTests = $false
         SignIn = $true
@@ -255,8 +256,8 @@ $copyOnlyLeaves = @('.editorconfig', 'PageHeading.razor', 'SectionHeading.razor'
 # vocabulary word) reduce to the same question: is the token gone from the generated tree. Three
 # exemptions beyond the copyOnly leaves above, all deliberate. The generated README documents the
 # flags themselves, so it names every axis by design; the UI page .resx files keep their full key set
-# on purpose, because an orphan localization key costs nothing and conditionalizing six resource
-# files to save it would not; and both are already swept for the SEED's own tokens elsewhere.
+# mostly on purpose, because an orphan localization key costs nothing (the keys whose text would be
+# wrong in the shape, and the status names, are conditional); and both are already swept for the SEED's own tokens elsewhere.
 #
 # Patterns stay deliberately narrow and case-sensitive. A blanket "Status" would fire on
 # StatusCodes.Status200OK in every controller, which is ASP.NET's and not the aggregate's; the same
@@ -286,6 +287,48 @@ function Find-TokenResidue {
                 if ($hit) { "$($_.FullName.Substring($Base.Length)) line $($hit.LineNumber): $($hit.Line.Trim())" }
             }
     }
+}
+
+# Starts a generated sqlite API host on a free local port, calls it, and stops it again.
+function Test-SqliteHostStarts {
+    param([string] $AppRoot, [string] $AppName, [string[]] $Modules)
+
+    $hostFolder = Join-Path $AppRoot "Source/Hosts/$AppName.Web"
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $address = "http://127.0.0.1:$($listener.LocalEndpoint.Port)"
+    $listener.Stop()
+
+    $output = Join-Path $AppRoot 'host-output.txt'
+    $errors = Join-Path $AppRoot 'host-errors.txt'
+    $process = Start-Process dotnet -ArgumentList "`"$hostFolder/bin/Release/net10.0/$AppName.Web.dll`"" -WorkingDirectory $hostFolder -PassThru -NoNewWindow `
+        -RedirectStandardOutput $output -RedirectStandardError $errors `
+        -Environment @{ ASPNETCORE_ENVIRONMENT = 'Development'; ASPNETCORE_URLS = $address }
+    try {
+        $healthy = $false
+        foreach ($attempt in 1..60) {
+            if ($process.HasExited) { break }
+            $answer = try { Invoke-WebRequest "$address/health" -SkipHttpErrorCheck -TimeoutSec 5 } catch { $null }
+            if ($answer -and $answer.StatusCode -eq 200) { $healthy = $true; break }
+            Start-Sleep -Seconds 1
+        }
+        if (-not $healthy) {
+            $tail = @(Get-Content $output, $errors -ErrorAction SilentlyContinue | Select-Object -Last 40) -join "`n  "
+            throw "$AppName did not become healthy at $address. Its last output:`n  $tail"
+        }
+
+        $tenant = @{ 'X-Tenant-Id' = 'acme' }
+        foreach ($module in $Modules) {
+            $status = (Invoke-WebRequest "$address/$module" -Headers $tenant -SkipHttpErrorCheck -TimeoutSec 30).StatusCode
+            if ($status -ne 200) { throw "GET /$module answered $status, expected 200: its tables are missing or its migration does not match." }
+        }
+        $status = (Invoke-WebRequest "$address/Admin/WebhookSubscriptions" -Headers $tenant -SkipHttpErrorCheck -TimeoutSec 30).StatusCode
+        if ($status -ne 401) { throw "GET /Admin/WebhookSubscriptions answered $status to a visitor, expected 401." }
+    } finally {
+        if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+    }
+
+    Write-Host "  healthy; $($Modules -join ' and ') answer 200, the webhook administration answers 401"
 }
 
 # The child collection's backing field, by name. EF Core finds the field behind a read-only collection
@@ -3678,7 +3721,30 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
             Write-Host "  3 pages with Spanish resources; both modules' child methods side by side"
         }
 
+        if ($sqliteHasDotnetEf) {
+            Invoke-Step "First migration for $($case.Module)" {
+                Push-Location $appRoot
+                try {
+                    $firstMigrations = "Source/Hosting/$appName.Migrations.Sqlite.$($case.Module)"
+                    dotnet ef migrations add InitialCreate --project $firstMigrations --startup-project $firstMigrations --context SqliteDbContext
+                    if ($LASTEXITCODE -ne 0) { throw "dotnet ef failed with exit code $LASTEXITCODE" }
+                } finally {
+                    Pop-Location
+                }
+            }
+        }
+
         Invoke-Step "Rebuild $appName with two sqlite modules" { dotnet build $slnx -c Release }
+
+        # The one generated app that needs no server, so the one this script can start. A start proves
+        # what no build does: the migrations just created match the model the host runs (a mismatch
+        # stops it), the tables exist, and a protected endpoint of an app without sign-in refuses a
+        # visitor instead of failing.
+        if ($sqliteHasDotnetEf) {
+            Invoke-Step "Start $appName and call it" {
+                Test-SqliteHostStarts -AppRoot $appRoot -AppName $appName -Modules @($case.Module, $secondModule)
+            }
+        }
 
         if (-not $SkipTests) {
             Invoke-Step "Test $appName with two sqlite modules" {
@@ -3739,7 +3805,13 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
             }
         }
 
-        Write-Host "  empty include list without --child-collection (command and query)"
+        # A cached query's key names the query, or two queries over one id share a cache entry.
+        $query = Get-Content (Join-Path $useCases "Get$($case.Aggregate)ByNumber/Get$($case.Aggregate)ByNumberQuery.cs") -Raw
+        if ($query -notmatch "nameof\(Get$($case.Aggregate)ByNumberQuery\)") {
+            throw "The generated query's cache key does not carry its own name, so it would be served another query's cached answer."
+        }
+
+        Write-Host "  empty include list without --child-collection (command and query), and a cache key that names the query"
     }
 
     Invoke-Step "Token sweep $appName slices" {

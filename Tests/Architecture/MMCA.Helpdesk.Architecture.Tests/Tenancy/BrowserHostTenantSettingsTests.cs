@@ -28,7 +28,7 @@ public sealed class BrowserHostTenantSettingsTests
 
     // The local addresses are an engine fact, like the tenants the API declares: localhost for the
     // pooled tenant in every shape, plus globex.localhost where the API also declares the dedicated
-    // tenant. The sqlite shape is single-tenant, so dropping the region leaves localhost alone there;
+    // tenant. The sqlite shape declares one tenant, so dropping the region leaves localhost alone there;
     // stage.ps1 injects the postgresql branch beside it.
     private static readonly string[] DevelopmentHosts =
     [

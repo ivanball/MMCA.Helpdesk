@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using MMCA.Common.Application.Interfaces.Infrastructure.Notifications;
 
 namespace MMCA.Helpdesk.Tickets.Application.Tests.Notifications;
@@ -7,6 +8,10 @@ namespace MMCA.Helpdesk.Tickets.Application.Tests.Notifications;
 /// the three ways of sending, so a test can tell one person's message from a send to many or a
 /// broadcast. Set <see cref="Failure"/> to make every call throw it, as a hub that is down would.
 /// </summary>
+[SuppressMessage(
+    "Critical Code Smell",
+    "S927:Parameter names should match base declaration and other partial definitions",
+    Justification = "A generated app may have renamed the aggregate's main text property, and that rename reaches these parameters while the framework's interface keeps its own word.")]
 internal sealed class RecordingPushSender : IPushNotificationSender
 {
     /// <summary>Gets the messages sent to one person.</summary>

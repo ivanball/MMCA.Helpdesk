@@ -156,6 +156,10 @@ builder.Services.AddNotificationUI();
 // carries none.
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
     .AddBrowserOriginForwarding()
+    // template:begin spanish
+    // Sends the page's language as Accept-Language, so the API answers its error texts in it.
+    .AddHttpMessageHandler<CultureDelegatingHandler>()
+    // template:end spanish
     // template:begin tenancy
     .AddTenantFromBrowserHost(builder.Configuration)
     // template:end tenancy

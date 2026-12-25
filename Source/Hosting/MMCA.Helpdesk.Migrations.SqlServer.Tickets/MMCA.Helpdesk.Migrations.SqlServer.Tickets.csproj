@@ -1,8 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <!-- EF-generated migration files trigger analyzer warnings; suppress for the Migrations folder. -->
-    <GeneratedCodeFolders>Migrations</GeneratedCodeFolders>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

@@ -65,17 +65,17 @@
   <!-- template:end childStatus -->
   <!-- template:begin description -->
   <data name="Ticket.Description.Empty" xml:space="preserve">
-    <value>La descripción del ticket no puede estar vacía.</value>
+    <value>La descripción no puede estar vacía.</value>
   </data>
   <data name="Ticket.Description.TooLong" xml:space="preserve">
-    <value>La descripción del ticket no puede superar los 4000 caracteres.</value>
+    <value>La descripción no puede superar los 4000 caracteres.</value>
   </data>
   <!-- template:end description -->
   <data name="Ticket.Title.Empty" xml:space="preserve">
-    <value>El título del ticket no puede estar vacío.</value>
+    <value>El título no puede estar vacío.</value>
   </data>
   <data name="Ticket.Title.TooLong" xml:space="preserve">
-    <value>El título del ticket no puede superar los 200 caracteres.</value>
+    <value>El título no puede superar los 200 caracteres.</value>
   </data>
   <!-- template:begin child -->
   <data name="Ticket.Comment.Body.Empty" xml:space="preserve">
