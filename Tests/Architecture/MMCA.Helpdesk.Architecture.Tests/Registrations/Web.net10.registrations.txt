@@ -9,8 +9,6 @@ FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.RegisterRequest> [S
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.ResetPasswordRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SendEmailConfirmationRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SendSignInLinkRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator
-FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SetRolePermissionsRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SetRolePermissionsRequestValidator
-FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.SetUserRolesRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.SetUserRolesRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Auth.Requests.TwoFactorCodeRequest> [Scoped] type MMCA.Common.Application.Auth.Validation.TwoFactorCodeRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.Notifications.PushNotifications.SendPushNotificationRequest> [Scoped] type MMCA.Common.Application.Notifications.PushNotifications.UseCases.Send.SendPushNotificationRequestValidator
 FluentValidation.IValidator<MMCA.Common.Shared.ValueObjects.Contact.Address> [Scoped] type MMCA.Common.Application.Validation.AddressValidator
@@ -47,8 +45,6 @@ MMCA.Common.Application.Auth.Validation.RegisterRequestValidator [Scoped] type M
 MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.ResetPasswordRequestValidator
 MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SendEmailConfirmationRequestValidator
 MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SendSignInLinkRequestValidator
-MMCA.Common.Application.Auth.Validation.SetRolePermissionsRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SetRolePermissionsRequestValidator
-MMCA.Common.Application.Auth.Validation.SetUserRolesRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.SetUserRolesRequestValidator
 MMCA.Common.Application.Auth.Validation.TwoFactorCodeRequestValidator [Scoped] type MMCA.Common.Application.Auth.Validation.TwoFactorCodeRequestValidator
 MMCA.Common.Application.Auth.ViewAs.IViewAsGrantStore [Scoped] type MMCA.Common.Infrastructure.Persistence.Auth.EFViewAsGrantStore
 MMCA.Common.Application.Auth.ViewAs.IViewAsService [Scoped] type MMCA.Common.Application.Auth.ViewAs.ViewAsService
@@ -86,7 +82,6 @@ MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IEntityConfigurati
 MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IOutboxAdministration [Scoped] type MMCA.Common.Infrastructure.Persistence.Outbox.Administration.OutboxAdministration
 MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IQueryableExecutor [Singleton] type MMCA.Common.Infrastructure.Persistence.EFQueryableExecutor
 MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IRawSqlQueryExecutor [Scoped] type MMCA.Common.Infrastructure.Persistence.EFRawSqlQueryExecutor
-MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IRepository<,> [Scoped] type MMCA.Common.Infrastructure.Persistence.Repositories.EFRepository<,>
 MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IUniqueConstraintViolationDetector [Singleton] type MMCA.Common.Infrastructure.Persistence.SqlServerUniqueConstraintViolationDetector
 MMCA.Common.Application.Interfaces.Infrastructure.Persistence.IUnitOfWork [Scoped] type MMCA.Common.Infrastructure.Persistence.UnitOfWork
 MMCA.Common.Application.Interfaces.Infrastructure.Storage.IFileStorageService [Transient] type MMCA.Common.Infrastructure.Storage.NullFileStorageService
