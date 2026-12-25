@@ -57,8 +57,7 @@ Aspire AppHost later is therefore additive: a new project that references these 
 `WithReference` in place of the fixed address here.
 
 To run a single test class or method, target the project and pass a Microsoft Testing Platform
-filter after `--`. These solutions run on MTP, not VSTest, so a bare `--filter` silently matches
-nothing and exits reporting zero tests:
+filter after `--`. These solutions run on MTP, not VSTest:
 
 ```bash
 dotnet test --project Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/MMCA.Helpdesk.Tickets.Domain.Tests.csproj -- --filter-method "*Create_WithEmptyTitle*"
@@ -222,7 +221,7 @@ compose with each other and with everything above. This solution was generated w
 | Option | Effect |
 |---|---|
 <!-- template:begin tenancySwap -->
-| `--database sqlserver\|sqlite\|postgresql` | The relational engine. `sqlite` gives you one file and no server: entity configurations inherit `EntityTypeConfigurationSqlite`, the migrations project is `<App>.Migrations.Sqlite.<Module>` against `Microsoft.EntityFrameworkCore.Sqlite`, the API host requires a database rather than SQL Server specifically, and the app is single-tenant (database per tenant needs a second server-backed database). `postgresql` is the other server engine (ADR-113): entity configurations inherit `EntityTypeConfigurationPostgreSQL`, the migrations project is `<App>.Migrations.PostgreSQL.<Module>` against `Npgsql.EntityFrameworkCore.PostgreSQL`. Default `sqlserver`. |
+| `--database sqlserver\|sqlite\|postgresql` | The relational engine. `sqlite` gives you one file and no server: entity configurations inherit `EntityTypeConfigurationSqlite`, the migrations project is `<App>.Migrations.Sqlite.<Module>` against `Microsoft.EntityFrameworkCore.Sqlite`, the API host requires a database rather than SQL Server specifically, and tenancy stays on with one tenant, `acme` (a tenant with its own database needs a second, server-backed one). `postgresql` is the other server engine (ADR-113): entity configurations inherit `EntityTypeConfigurationPostgreSQL`, the migrations project is `<App>.Migrations.PostgreSQL.<Module>` against `Npgsql.EntityFrameworkCore.PostgreSQL`. Default `sqlserver`. |
 <!-- template:end tenancySwap -->
 | `--no-aspire` | No orchestration project: no AppHost, no `Aspire.Hosting.*` pins, and the UI host reaches the API at a fixed `https://localhost:60801` instead of through service discovery. Both hosts keep `AddServiceDefaults()` (OpenTelemetry, `/health` + `/alive`, resilience), so adding an AppHost later is additive rather than a rewrite. |
 | `--no-tenancy` | An app without multi-tenancy: every caller the endpoints admit shares one set of rows. The API host leaves the multi-tenancy opt-in off, the aggregates and the Identity accounts carry no tenancy marker or column, the UI host forwards no tenancy header, and with `--sign-in` an email is unique across the whole app. No module migration ships, Identity's included: run the `dotnet ef migrations add` commands under Before the first run. `build/add-module.ps1` passes the option to every later module. Composes with every `--database`, with `--no-aspire` and with `--sign-in`. |
@@ -246,7 +245,7 @@ module's shape, and they compose with everything above.
 | Option | Effect |
 |---|---|
 | `--no-webhooks` | Outbound webhooks ship switched off: `Webhooks:Enabled` is `false` in every API host settings file, and the settings test pins it off instead of on. The wiring stays (`AddWebhooks`, the delivery step in the pipeline, the per-event registrations, the subscription controller, which answers 404 while the feature is off, and the subscription table the migrations create), so switching webhooks on later is a settings change in every environment at once, not a rebuild or a migration. |
-| `--no-spanish` | An English-only app: no `*.es.resx` resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, no culture endpoint, and no language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Everything stays localizable: the English resources and every `IStringLocalizer` use remain, so a second language is resource files plus that wiring. `build/add-module.ps1` sees that no Spanish resource is left and keeps every later module English-only too. |
+| `--no-spanish` | An English-only app: no `*.es.resx` resources, no translation-completeness or Spanish accent test, no culture switcher in the layout, no culture endpoint, and no language-switching wiring in the UI host, which pins every request to the framework's default culture instead. Without this option the Spanish texts use the aggregate's name as you typed it (only a main property called Title, Name or Subject is translated), so read them once after generating. With it, everything stays localizable: the English resources and every `IStringLocalizer` use remain, so a second language is resource files plus that wiring. `build/add-module.ps1` sees that no Spanish resource is left and keeps every later module English-only too. |
 <!-- template:begin tenancySwap -->
 | `--integration-tests` | Adds `Tests/Integration/<App>.Integration.Tests`: the real API host booted in-process against a throwaway SQL Server database (`SqlServerIntegrationTestFixtureBase` and `IntegrationTestBase` from `MMCA.Common.Testing`), with a round-trip test of the first module's row (create, list, read, update under the current version, a stale version refused, delete) and one test proving that two tenants never see, change or remove each other's rows. It sits in its own `<App>.Integration.slnx`, outside the main solution, so `dotnet test --solution <App>.slnx` still needs no database; `.github/workflows/integration.yml` runs every test project of that solution beside a SQL Server service container and keeps one report per project (when the tests need Redis, the file holds the service to switch on), and locally it uses LocalDB unless `<APP>_TEST_SQL_BASE` names a server. SQL Server scaffolds only: with another `--database` the option is ignored and `dotnet new` prints a note saying so. |
 <!-- template:end tenancySwap -->
@@ -265,7 +264,7 @@ passing any of the four shape flags to `mmca-app` drops the sample migrations, b
 the full shape: run `dotnet ef migrations add InitialCreate` against the shape you actually asked
 for, before the first run.
 
-`mmca-module` prints the six wire-ups it cannot perform for you (the solution entries, the host and
+`mmca-module` prints the wire-ups it cannot perform for you (the solution entries, the host and
 architecture-test project references, the identifier-alias link, the architecture-map lines, the
 host's `AddErrorResources` call, and the module's own database: a `DataSources` entry per module and
 an explicit `Outbox` source, with the top-level migrations-assembly pin removed). Until they are
@@ -308,7 +307,7 @@ SQLite or PostgreSQL scaffold ships none of it.
 - **[Building by hand](https://ivanball.github.io/docs/guides/common-BUILD-BY-HAND.html)**: what each
   generated file does and why, phase by phase.
 - **[Template reference](https://ivanball.github.io/docs/guides/common-TEMPLATES.html)**: every
-  parameter of all four templates.
+  parameter of all five templates.
 - **[The ADRs](https://ivanball.github.io/docs/adr/README.html)**: the reasoning behind each pattern.
 - **[MMCA.Helpdesk](https://github.com/ivanball/MMCA.Helpdesk)**: the reference app this solution was
   generated from, kept build- and test-verified.

@@ -72,7 +72,7 @@ services.AddCommonResponseCompression();
 // Authentication. By default this host is its own token issuer: the Identity module signs people in
 // (AuthController) and the framework's TokenService signs the access token with the Jwt section's
 // key, so the same host validates it in-process (AddCommonAuthentication in the else branch). When
-// sign-in moves to an extracted Identity service (GETTING-STARTED.md Phase 8), setting
+// sign-in moves to an extracted Identity service (Building by Hand, Phase 8), setting
 // Authentication:JwtBearer:Authority switches this host to validating that issuer's RS256 tokens
 // against its JWKS instead.
 // Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
@@ -161,7 +161,7 @@ services.AddWebhooks(builder.Configuration);
 services.AddPushNotifications(builder.Configuration);
 
 // template:end notifications
-services.AddAPI(moduleHost.ModulesSettings);
+services.AddAPI(moduleHost.ModulesSettings, builder.Configuration);
 
 // Contribute the Tickets module's error-code translations to the edge localizer (ADR-027): domain
 // error text (TicketInvariants codes like "Ticket.Closed") now returns localized ProblemDetails

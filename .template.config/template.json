@@ -15,6 +15,11 @@
   "preferNameDirectory": true,
 
   "forms": {
+    "titleSpanishTitle": { "identifier": "replace", "pattern": "^Title$", "replacement": "T\u00EDtulo" },
+    "titleSpanishName": { "identifier": "replace", "pattern": "^Name$", "replacement": "Nombre" },
+    "titleSpanishSubject": { "identifier": "replace", "pattern": "^Subject$", "replacement": "Asunto" },
+    "toTitleSpanish": { "identifier": "chain", "steps": [ "titleSpanishTitle", "titleSpanishName", "titleSpanishSubject" ] },
+    "toTitleSpanishCamel": { "identifier": "chain", "steps": [ "toTitleSpanish", "firstLowerCase" ] },
     "toLastSegment": {
       "identifier": "replace",
       "pattern": "^.*\\.",
@@ -170,7 +175,21 @@
       "valueSource": "title",
       "valueTransform": "firstLowerCase",
       "replaces": "title",
-      "description": "Camel-case form of the main text property: factory and method parameters, private fields, named arguments, and nameof() targets. firstLowerCase (not lowerCase) is what keeps a multi-word value a valid camel-case identifier: CustomerName -> customerName, not customername. The price is that a plain substring replacement also reaches ENGLISH PROSE, so the two shipped error messages read \"cannot be empty\" against the camel-case spelling for a multi-word value. Deliberate trade-off: identifiers have to compile, and the two strings are a one-line edit in the module's error resources after generating."
+      "description": "Camel-case form of the main text property: factory and method parameters, private fields, named arguments, and nameof() targets. firstLowerCase (not lowerCase) is what keeps a multi-word value a valid camel-case identifier: CustomerName -> customerName, not customername. The price is that a plain substring replacement also reaches ENGLISH PROSE, so the two shipped error messages read \"cannot be empty\" against the camel-case spelling for a multi-word value. Deliberate trade-off: identifiers have to compile, and the strings are one-line edits after generating, in the module's error resources and the pages' resources."
+    },
+    "titleSpanish": {
+      "type": "derived",
+      "valueSource": "title",
+      "valueTransform": "toTitleSpanish",
+      "replaces": "T\u00EDtulo",
+      "description": "The main text property as the Spanish resources call it. Title, Name and Subject are translated; any other word is used as typed, like the aggregate's own name, and is edited in the *.es.resx files."
+    },
+    "titleSpanishCamel": {
+      "type": "derived",
+      "valueSource": "title",
+      "valueTransform": "toTitleSpanishCamel",
+      "replaces": "t\u00EDtulo",
+      "description": "The same word inside a Spanish sentence."
     },
 
     "child": {
@@ -215,7 +234,7 @@
       "defaultValue": "Opened",
       "replaces": "Opened",
       "fileRename": "Opened",
-      "description": "Verb naming the creation integration event, past tense PascalCase (for example Created, Placed, Booked). The generated event is <aggregate><EventVerb>IntegrationEvent and its consumer <aggregate><EventVerb>Handler, so --aggregate Order --event-verb Placed produces OrderPlacedIntegrationEvent and OrderPlacedHandler. The id is database-generated, so this event is published AFTER the commit by the create handler rather than raised as a domain event by the factory."
+      "description": "Verb naming the creation integration event, past tense PascalCase (for example Created, Placed, Booked). The generated event is <aggregate><EventVerb>IntegrationEvent and its consumer <aggregate><EventVerb>Handler, so --aggregate Order --event-verb Placed produces OrderPlacedIntegrationEvent and OrderPlacedHandler. The id is database-generated, so this event is published by the create handler after the save, in the same transaction, rather than raised as a domain event by the factory."
     },
     "eventVerbLower": {
       "type": "derived",
@@ -261,7 +280,7 @@
         },
         {
           "choice": "sqlite",
-          "description": "SQLite. A single file, no container and no server: entity configurations inherit EntityTypeConfigurationSqlite, the migrations project targets Microsoft.EntityFrameworkCore.Sqlite and is named .Migrations.Sqlite.<Module>, and the app is single-tenant (the database-per-tenant demo needs a second server-backed database)."
+          "description": "SQLite. A single file, no container and no server: entity configurations inherit EntityTypeConfigurationSqlite, the migrations project targets Microsoft.EntityFrameworkCore.Sqlite and is named .Migrations.Sqlite.<Module>, and tenancy stays on with one tenant, acme (a tenant with its own database needs a second, server-backed one)."
         },
         {
           "choice": "postgresql",

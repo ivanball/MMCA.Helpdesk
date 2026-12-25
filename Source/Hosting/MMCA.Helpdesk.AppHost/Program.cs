@@ -1,6 +1,6 @@
 // Aspire AppHost for the MMCA.Helpdesk monolith: one database, the Web API host, and the Blazor UI
 // host. With a single data source the logical and physical names collapse onto one database, so the
-// app behaves as a classic single-DB monolith. The extraction phase (GETTING-STARTED.md Phase 8)
+// app behaves as a classic single-DB monolith. The extraction phase (Building by Hand, Phase 8)
 // adds per-service databases, a broker, a gateway, and JWKS discovery here.
 using MMCA.Common.Aspire.Hosting;
 
@@ -42,9 +42,9 @@ var identityDb = sql.AddDatabase("helpdesk-identity", "Helpdesk_Identity");
 var broker = builder.AddSelectedBroker("HELPDESK_BROKER", sql);
 
 // template:end broker
-// WaitFor the SQL server (healthy once the container accepts connections), not the database
-// resource. The web host CREATES the database via EF Migrate at startup, so waiting on the
-// database's existence would deadlock: it never exists until the app that is waiting runs.
+// The web host waits for the SQL server and for its databases: WithSQLServerDataSource adds a wait
+// on the database resource, which Aspire creates as soon as the server accepts connections. The
+// host's EF Migrate then creates the tables in it, so nothing here waits on the app itself.
 var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj")
     .WithSQLServerDataSource(helpdeskDb, "Tickets")
     // template:begin signIn

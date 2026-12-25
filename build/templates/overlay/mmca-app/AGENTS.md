@@ -18,9 +18,8 @@ dotnet test --project Tests/Modules/<Module>/<App>.<Module>.Domain.Tests/<App>.<
 ```
 
 The tests run on Microsoft Testing Platform, not VSTest: a single test is targeted by project plus a
-filter after `--` (`--filter-method` or `--filter-class`). A bare `--filter` matches nothing and
-reports zero tests. Run the Aspire AppHost only from an interactive terminal; launched headless it
-stalls at startup.
+filter after `--` (`--filter-method` or `--filter-class`). Run the Aspire AppHost only
+from an interactive terminal; launched headless it stalls at startup.
 
 ## Add code through the templates, not by hand
 

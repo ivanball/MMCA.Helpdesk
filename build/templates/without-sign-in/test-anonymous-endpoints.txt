@@ -7,7 +7,7 @@
     [
         // The whole controller is anonymous on purpose: this monolith seed ships WITHOUT an Identity
         // issuer, so there is no token to require (README.md and CLAUDE.md call out the issuer-less
-        // default). Adding the Identity module (GETTING-STARTED.md Phase 8) means flipping the type
+        // default). Adding the Identity module (Building by Hand, Phase 8) means flipping the type
         // to [Authorize] and deleting this entry.
         "MMCA.Helpdesk.Tickets.API.Controllers.TicketsController",
 

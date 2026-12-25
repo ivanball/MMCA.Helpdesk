@@ -655,12 +655,12 @@ Invoke-Native 'dotnet --version' { dotnet --version | Out-Null }
 
 # A dirty tree is not an error: an adopter may well be adding a module on top of other work. It is
 # worth saying out loud, because `git diff` right after this run is the fastest way to review (or
-# revert) the six existing files it is about to touch. Not every generated solution is a git
+# revert) the existing files it is about to touch. Not every generated solution is a git
 # repository, and one that is not is not a problem either.
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $gitStatus = & git status --porcelain 2>$null
     if ($LASTEXITCODE -eq 0 -and $gitStatus) {
-        Write-Warning "Your working tree has uncommitted changes. This script edits six existing files; commit or stash first if you want its diff on its own."
+        Write-Warning "Your working tree has uncommitted changes. This script edits existing files; commit or stash first if you want its diff on its own."
     }
 }
 
@@ -1255,15 +1255,14 @@ Write-Step 'First migration'
 
 $migrationCommand = "dotnet ef migrations add InitialCreate --project $migrationsProject --startup-project $migrationsProject --context $dbContextName"
 
-# On SQL Server the first migration can wait: the host creates and migrates the database at startup
-# whatever the migrations assembly holds. On SQLite it cannot. A SQLite data source that names a
-# migrations assembly is MIGRATED at startup rather than created outright, and an empty migrations
-# assembly migrates nothing, so the host comes up against a database with no tables in it and the
-# first query is what reports the problem. Said out loud wherever this step does not actually run.
-$sqliteMigrationIsRequired = @"
-This is a SQLite solution, so the migration above is required BEFORE the next run of the API host,
-not something to get to later: the host migrates a SQLite source that names a migrations assembly
-instead of creating it outright, and an empty migrations assembly leaves the database empty.
+# The first migration cannot wait, on any engine. A data source that names a migrations assembly is
+# MIGRATED at startup, and an empty migrations assembly migrates nothing, so the host comes up against
+# a database without this module's tables and the first query is what reports the problem. Said out
+# loud wherever this step does not actually run.
+$migrationIsRequired = @"
+The migration above is required BEFORE the next run of the API host, not something to get to later:
+the host only applies migrations, and an empty migrations assembly leaves the module's database
+without its tables.
 "@
 
 $existingMigrations = @(Get-ChildItem -Path (Join-Path $root "$migrationsProject/Migrations") -File -Filter '*.cs' -ErrorAction SilentlyContinue)
@@ -1278,7 +1277,7 @@ if ($existingMigrations.Count -gt 0) {
     Invoke-Native 'dotnet restore' { dotnet restore (Join-Path $root $migrationsProject) | Out-Null }
     Write-Host "  -SkipMigration: create it yourself with" -ForegroundColor Yellow
     Write-Host "    $migrationCommand"
-    if ($engineChoice -eq 'sqlite') { Write-Warning $sqliteMigrationIsRequired }
+    Write-Warning $migrationIsRequired
 } else {
     # The design-time factory opens no connection for `migrations add`, so this needs no database.
     # It DOES need the dotnet-ef tool, which is not part of the SDK. Missing it is not a reason to
@@ -1290,7 +1289,7 @@ if ($existingMigrations.Count -gt 0) {
         Write-Warning "The dotnet-ef tool is not installed, so the first migration was not created. Install it and run the command below (or rerun this script with -Resume):"
         Write-Host "    dotnet tool install --global dotnet-ef"
         Write-Host "    $migrationCommand"
-        if ($engineChoice -eq 'sqlite') { Write-Warning $sqliteMigrationIsRequired }
+        Write-Warning $migrationIsRequired
     } else {
         # Restore first. The eight projects added above have never been restored, and dotnet ef does
         # not restore: it reads the project's MSBuild metadata, which without an assets file fails
@@ -1323,6 +1322,6 @@ if ($engineChoice -eq 'sqlite') {
 }
 Write-Host ""
 Write-Host "Two things this deliberately did NOT do:"
-Write-Host "  1. UI pages. The scaffold's Blazor host still shows only the first module. Copy a page"
-Write-Host "     from it and point it at the new module's endpoints when you want one."
+Write-Host "  1. UI pages. The scaffold's Blazor host still shows only the first module. Generate"
+Write-Host "     one with 'dotnet new mmca-page' when you want it (README.md has the commands)."
 Write-Host "  2. Localization resources for those pages, for the same reason."

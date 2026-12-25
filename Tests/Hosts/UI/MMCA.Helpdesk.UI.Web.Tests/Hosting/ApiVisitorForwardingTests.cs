@@ -1,3 +1,6 @@
+// template:begin spanish
+using System.Globalization;
+// template:end spanish
 using AwesomeAssertions;
 using Xunit;
 using static MMCA.Helpdesk.UI.Web.Tests.Hosting.ApiCallCapture;
@@ -32,6 +35,27 @@ public sealed class ApiVisitorForwardingTests(HelpdeskUiHostApplicationFactory f
         request.Headers.UserAgent.ToString().Should().Be(VisitorUserAgent);
     }
 
+    // template:begin spanish
+    [Fact]
+    public async Task ApiCall_NamesTheLanguageOfThePage()
+    {
+        var before = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es");
+        try
+        {
+            var request = await CaptureAsync(factory, Settings(secret: null));
+
+            request.Headers.AcceptLanguage.ToString().Should().Be(
+                "es",
+                "the API translates its error texts by this header, and a Spanish page would show them in English without it");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    // template:end spanish
     [Fact]
     public async Task ApiCall_PresentsTheTrustedCallerSecret_WhenOneIsConfigured()
     {

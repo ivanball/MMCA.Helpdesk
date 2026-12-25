@@ -1,4 +1,11 @@
+// template:begin spanish
+// Sends the page's language as Accept-Language, so the API answers its error texts in it.
+builder.Services.AddTransient<CultureDelegatingHandler>();
+// template:end spanish
 builder.Services.AddHttpClient<HelpdeskApiClient>(client => client.BaseAddress = new Uri(apiBaseAddress))
+    // template:begin spanish
+    .AddHttpMessageHandler<CultureDelegatingHandler>()
+    // template:end spanish
     // template:begin tenancySwap
     .AddBrowserOriginForwarding()
     .AddTenantFromBrowserHost(builder.Configuration);

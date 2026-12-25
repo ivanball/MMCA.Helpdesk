@@ -1,8 +1,8 @@
 // Authentication. When an Identity issuer is configured (Authentication:JwtBearer:Authority), validate
 // RS256 tokens against its JWKS. This monolith seed ships WITHOUT an Identity module, so by default the
-// authority is unset and we register a bare auth scheme to satisfy the middleware pipeline; the Tickets
-// endpoints are [AllowAnonymous] until you add Identity (GETTING-STARTED.md Phase 8) and set the
-// authority, at which point you flip the controller back to [Authorize].
+// authority is unset and we register a bearer scheme that accepts no token; the Tickets endpoints are
+// [AllowAnonymous] until you add Identity (the Building by Hand guide, Phase 8) and set the authority,
+// at which point you flip the controller back to [Authorize].
 // Setting the authority takes a second key: Jwt:Audience, the audience the issuer stamps on its
 // tokens. It has no default (ADR-004): a host with an authority and no audience fails at startup
 // rather than validating against a value nobody configured.
@@ -21,7 +21,10 @@ if (!string.IsNullOrWhiteSpace(jwtAuthority))
 }
 else
 {
-    services.AddAuthentication();
+    // One scheme, and it has no issuer and no key, so it accepts no token. It is here to answer: a
+    // protected endpoint (the webhook subscription admin is one) challenges the default scheme, and
+    // with none registered that challenge is an exception, a 500 instead of a 401.
+    services.AddAuthentication().AddJwtBearer();
 
     // SECURITY (SEC-Common-16): AddAuthorizationPolicies, not the bare AddAuthorization, so both
     // branches register the same authorization model. It brings the framework's fallback policy,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using MMCA.Common.Application.UseCases.Contracts;
 using MMCA.Common.Application.UseCases.Markers;
 using MMCA.Common.Shared.Abstractions;
@@ -26,8 +27,13 @@ namespace MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.GetById;
 [AuthorizationNotRequired("No permission of its own: every caller the endpoint admits (a signed-in one wherever the app has sign-in) may run this, and the app's query filters scope the rows it reaches. Implement IRequiresPermission to narrow it to a role.")]
 public sealed record GetTicketByIdQuery(TicketIdentifierType Id) : IQuery<Result<TicketDTO>>, IQueryCacheable
 {
-    /// <inheritdoc />
-    public string CacheKey => TicketCacheKeys.ById(Id);
+    /// <summary>
+    /// Gets the cache key: the prefix every ticket command evicts, then this query's own name, then
+    /// every input that changes the result. The name keeps two queries of the module that take the
+    /// same input apart; without it one would be served the other's cached answer.
+    /// </summary>
+    public string CacheKey =>
+        string.Create(CultureInfo.InvariantCulture, $"{TicketCacheKeys.Prefix}{nameof(GetTicketByIdQuery)}:{Id}");
 
     /// <inheritdoc />
     public TimeSpan CacheDuration => TimeSpan.FromMinutes(5);

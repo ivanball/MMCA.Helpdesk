@@ -310,7 +310,7 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 // scans Application *Service classes and deliberately fails when it finds none (anti-vacuity guard).
 // This seed's Application layer is handlers-only. Subclass it (ceiling 7, matching ADC) as soon as the
 // first Application *Service appears. DataResidency/BrandColorToken/FormsConvention stay N/A for
-// reduced-scope reasons (single-region, no branded CSS, MudForm-less). The other bases this seed does
+// reduced-scope reasons (single-region, no branded CSS, MudForm-less). Other bases this seed does
 // template:begin tenancySwap
 // not subclass, one reason each (the adopted ones live in the Governance, Layering, Security, Tenancy,
 // template:end tenancySwap
@@ -319,27 +319,26 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 //   to MMCA.Common's core packages; an app's core layers are already barred from the broker SDKs by
 //   the Shared package's buildTransitive targets and by MicroserviceExtractionTests above.
 // - ObservabilityConventionTestsBase and CostTagConventionTestsBase: both read infra/main.bicep (and
-//   infra/OPERATIONS.md) as embedded resources, and this seed ships no infra/ folder. Subclass them
-//   with the first deployment template.
+//   infra/OPERATIONS.md) as embedded resources, and this project embeds neither. Subclass them once
+//   a deployment template is in use.
 // - MessageBusBackpressureTestsBase: it checks each extracted service's MessageBus section, and this
-//   seed is one host on the in-process bus with no MessageBus section. Subclass it when Tickets is
-//   extracted onto a broker.
+//   seed is one host whose settings file has no such section. Subclass it when Tickets is extracted
+//   onto a broker.
 // - HandlerTestCoverageTestsBase: every handler here is named by a test, so it would pass, but this
 //   project also ships in the generated app, where the mmca-command and mmca-query templates add a
 //   handler with no test: the rule would turn the adopter red on a slice the templates just generated.
-// - UIArchitectureConventionTestsBase: fails today. Both pages keep their logic in inline @code blocks
-//   longer than its 120-line cap and there is no .razor.cs for its floor; adopting means moving both
-//   blocks into code-behind partials, which also moves their template regions and stage.ps1 anchors.
-// - LifetimeTokenConventionTestsBase: no component owns a CancellationTokenSource and there is no
-//   .razor.cs, so its code-behind floor could only pass at 0 (vacuously). Subclass it with the
-//   code-behind split above.
+// - UIArchitectureConventionTestsBase: fails today. The list and detail pages keep their logic in inline
+//   @code blocks longer than its 120-line cap; adopting means moving both blocks into code-behind
+//   partials, as the edit page has, which also moves their template regions.
+// - LifetimeTokenConventionTestsBase: no component owns a CancellationTokenSource, so there is
+//   nothing for it to hold. Subclass it with the first one.
 // - AggregateConventionTestsBase: written for repos with no business module. This map declares one,
 //   and EntityConventionTests above applies the fuller aggregate rules to it.
-// - PermissionCoverageTestsBase: this seed has no permission catalog and grants no role anything
-//   (identity-flags spec, 2026-11-08), so audit:view and webhooks:manage deny every caller by design
-//   until Identity arrives. Subclass it with the Identity module's role grants.
-// - RouteAuthorizationTestsBase and PagePermissionRouteAuthorizationTestsBase: the UI host has no
-//   sign-in and gates no page by role or permission, so the governed set is empty and the floor of 1
+// - PermissionCoverageTestsBase: the only permissions named here are the framework's own two,
+//   audit:view and webhooks:manage. An app that signs people in grants both to its administrators; one
+//   that does not grants neither, on purpose. Subclass it with the app's first permission of its own.
+// - RouteAuthorizationTestsBase and PagePermissionRouteAuthorizationTestsBase: the UI host
+//   gates no page by role or permission, so the governed set is empty and the floor of 1
 //   would fail. Subclass whichever fits with the first gated page.
 // template:begin tenancySwap
 // - PublicCachedReadScopeTestsBase: no controller carries [PublicCachedReads] (every read is tenant
@@ -362,9 +361,9 @@ public sealed class StronglyTypedIdTests : StronglyTypedIdTestsBase
 //   ProblemDetailsContractTestsBase and ServiceInfoVersioningContractTestsBase boot the API through a
 //   database-backed IntegrationTestBase fixture, and GracefulShutdownTestsBase boots it in Production,
 //   where it initializes its database first; this test run has no database. MmcaGatewayHardening,
-//   AuthPreferences and the orchestration-to-Bicep parity base need a Gateway, the Identity
-//   endpoints and infra/ Bicep, none of which this monolith ships (the parity base goes unnamed on
-//   purpose: its type name carries the token the --no-aspire shape sweep in
+//   AuthPreferences and the orchestration-to-Bicep parity base need a Gateway, the per-user
+//   preference endpoints and an embedded Bicep file, none of which this project has (the
+//   parity base goes unnamed on purpose: its type name carries the token the --no-aspire shape sweep in
 //   build/templates/smoke.ps1 requires gone from a generated app). FallbackAuthorizationTestsBase pins a UI host's fallback
-//   authorization policy, and this UI host registers no authentication at all (it calls the API
-//   server-side with no user token); subclass it when the UI gains a sign-in.
+//   authorization policy, and this UI host registers none: a page that needs a signed-in
+//   visitor says so itself. Subclass it when the UI host adopts that policy.

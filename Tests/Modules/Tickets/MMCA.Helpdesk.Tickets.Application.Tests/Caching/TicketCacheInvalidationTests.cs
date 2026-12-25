@@ -195,6 +195,12 @@ public class TicketCacheInvalidationTests
     }
 
     [Fact]
+    public void TheReadKey_NamesItsQuery_SoTwoReadsOfOneInputNeverShareAnEntry() =>
+        new GetTicketByIdQuery(TicketId).CacheKey.Should().Contain(
+            nameof(GetTicketByIdQuery),
+            "a second query over the same id would otherwise be served this one's cached answer");
+
+    [Fact]
     public void EveryTicketCommand_EvictsTheTicketEntityPrefix()
     {
         // The shared rule checks that each command is on the entity-keyed marker, not WHICH entity it

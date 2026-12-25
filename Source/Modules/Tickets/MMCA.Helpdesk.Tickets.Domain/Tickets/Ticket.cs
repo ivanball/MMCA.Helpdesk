@@ -20,8 +20,9 @@ namespace MMCA.Helpdesk.Tickets.Domain.Tickets;
 /// template:end child
 /// template:begin tenancySwap
 /// Marked <see cref="IAuditedEntity"/> (field-level change history) and <see cref="ITenantEntity"/>
-/// (per-tenant row isolation): both are framework markers, opt-in per host through
-/// <c>AddAuditTrail</c> / <c>AddMultiTenancy</c>, and inert when those are not configured.
+/// (per-tenant row isolation). The first is inert until the host calls <c>AddAuditTrail</c>. The
+/// second is not: its column and query filter are always in the model, and until a tenant is resolved
+/// (<c>AddMultiTenancy</c>) a read finds no rows and a save is refused.
 /// template:end tenancySwap
 /// </summary>
 [IdValueGenerated]
@@ -86,8 +87,8 @@ public sealed class Ticket : AuditableAggregateRootEntity<TicketIdentifierType>,
 
         // No "Added" domain event here: the Id is database-generated (still 0 at this point), so an
         // event captured now would carry a meaningless id. Creation is signalled by the
-        // TicketOpenedIntegrationEvent that CreateTicketHandler publishes AFTER the commit, with the
-        // real id.
+        // TicketOpenedIntegrationEvent that CreateTicketHandler publishes after the save, with the
+        // real id, in the same transaction; it is dispatched once that transaction commits.
         return Result.Success(ticket);
     }
 

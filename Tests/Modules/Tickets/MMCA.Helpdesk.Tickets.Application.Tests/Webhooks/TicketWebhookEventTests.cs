@@ -47,8 +47,6 @@ public sealed class TicketWebhookEventTests
             "exactly one webhook fan-out handler is closed over the event");
     }
 
-    // The registration method takes no settings parameter once item 2 lands (the owner ruling deletes
-    // the unused one); the existing tests in this project still pass one and change with that item.
     private static ServiceCollection BuildRegistrations()
     {
         var services = new ServiceCollection();

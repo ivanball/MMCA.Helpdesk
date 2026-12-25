@@ -139,9 +139,11 @@
   <data name="Dialog.Delete.Heading" xml:space="preserve">
     <value>Eliminar ticket</value>
   </data>
+  <!-- template:begin child -->
   <data name="Dialog.Delete.Message" xml:space="preserve">
     <value>¿Eliminar el ticket n.º {0}? Sus comentarios también se eliminarán.</value>
   </data>
+  <!-- template:end child -->
   <data name="Dialog.Delete.Confirm" xml:space="preserve">
     <value>Eliminar</value>
   </data>
@@ -154,6 +156,7 @@
   <data name="Snackbar.DeleteFailed" xml:space="preserve">
     <value>No se pudo eliminar: {0}</value>
   </data>
+  <!-- template:begin status -->
   <data name="Status.Open" xml:space="preserve">
     <value>Abierto</value>
   </data>
@@ -166,4 +169,5 @@
   <data name="Status.InProgress" xml:space="preserve">
     <value>En curso</value>
   </data>
+  <!-- template:end status -->
 </root>

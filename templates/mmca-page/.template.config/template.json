@@ -90,6 +90,20 @@
       "fileRename": "title",
       "description": "Camel-case form of the main text property: fields, parameters and named arguments."
     },
+    "titleSpanish": {
+      "type": "derived",
+      "valueSource": "title",
+      "valueTransform": "toTitleSpanish",
+      "replaces": "T\u00EDtulo",
+      "description": "The main text property as the Spanish resources call it. Title, Name and Subject are translated; any other word is used as typed, like the aggregate's own name, and is edited in the *.es.resx files."
+    },
+    "titleSpanishCamel": {
+      "type": "derived",
+      "valueSource": "title",
+      "valueTransform": "toTitleSpanishCamel",
+      "replaces": "t\u00EDtulo",
+      "description": "The same word inside a Spanish sentence."
+    },
     "eventVerb": {
       "type": "parameter",
       "datatype": "text",
@@ -185,6 +199,11 @@
   },
 
   "forms": {
+    "titleSpanishTitle": { "identifier": "replace", "pattern": "^Title$", "replacement": "T\u00EDtulo" },
+    "titleSpanishName": { "identifier": "replace", "pattern": "^Name$", "replacement": "Nombre" },
+    "titleSpanishSubject": { "identifier": "replace", "pattern": "^Subject$", "replacement": "Asunto" },
+    "toTitleSpanish": { "identifier": "chain", "steps": [ "titleSpanishTitle", "titleSpanishName", "titleSpanishSubject" ] },
+    "toTitleSpanishCamel": { "identifier": "chain", "steps": [ "toTitleSpanish", "firstLowerCase" ] },
     "lowerCase": { "identifier": "lowerCase" },
     "firstLowerCase": { "identifier": "firstLowerCase" },
     "toLastSegment": { "identifier": "replace", "pattern": "^.*\\.", "replacement": "" },

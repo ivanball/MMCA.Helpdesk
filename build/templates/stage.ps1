@@ -159,6 +159,9 @@ function Copy-Tree {
 # the rename produces Aspire.Hosting.PostgreSQL, which is the real id at the same version.
 $markerConditions = @{
     'child'             = '!flat'
+    # The text of a page that names what is removed along with the aggregate, injected beside its
+    # 'child' region for a shape that owns nothing.
+    'childless'         = 'flat'
     'status'            = '!noStatus'
     'childStatus'       = '!(flat || noStatus)'
     'description'       = '!noDescription'
@@ -560,9 +563,9 @@ $engineAlternatives = @(
             'var globexDb = postgres.AddDatabase("helpdesk-globex", "Helpdesk_Globex");'
             ''
             '// template:end tenancy'
-            '// WaitFor the server (healthy once the container accepts connections), not the database'
-            '// resource. The web host CREATES the schema via EF Migrate at startup, so waiting on the'
-            '// database being populated would deadlock: it never is until the app that is waiting runs.'
+            '// The web host waits for the server and for its databases: WithPostgreSQLDataSource adds a wait'
+            '// on the database resource, which Aspire creates as soon as the server accepts connections. The'
+            '// host''s EF Migrate then creates the tables in it, so nothing here waits on the app itself.'
             'var web = builder.AddDotnetProject("web", "../../Hosts/MMCA.Helpdesk.Web/MMCA.Helpdesk.Web.csproj")'
             '    .WithPostgreSQLDataSource(helpdeskDb, "Tickets")'
             '    .WithEnvironment("ConnectionStrings__PostgreSQLConnectionString", helpdeskDb.Resource.ConnectionStringExpression)'
@@ -618,7 +621,7 @@ $engineAlternatives = @(
     },
     # The UI host's local addresses name exactly the tenants the API declares, and that set is an
     # engine fact: the sqlite API (overlay appsettings.sqlite.json) declares acme alone, because the
-    # sqlite app is single-tenant (database per tenant needs a second server-backed database), while
+    # sqlite app has one tenant (a tenant's own database needs a second, server-backed one), while
     # the SQL Server API and the postgresql overlay declare both acme and globex. An address for a tenant the API does not
     # know would be refused on every call, so the sqlite list carries localhost alone and the
     # postgresql branch repeats the seed's two entries.
@@ -642,7 +645,7 @@ $engineAlternatives = @(
         )
     },
     # The test that pins that list address by address follows it: a postgresql scaffold keeps the
-    # second address, a sqlite scaffold (single-tenant) drops the region and is left with localhost.
+    # second address, a sqlite scaffold (one tenant) drops the region and is left with localhost.
     @{
         Scope = 'app'
         Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tenancy/BrowserHostTenantSettingsTests.cs'
@@ -799,6 +802,48 @@ $optionAlternatives = @(
         Lines = @(
             '        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Validation.TitleRequired"].Value));'
         )
+    },
+    # The delete confirmation says what goes with the aggregate, and a flat one owns nothing. The
+    # two characters outside ASCII are written by code so this script stays plain ASCII.
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.resx'
+        Marker = 'child'
+        Alternative = 'childless'
+        Lines = @(
+            '  <data name="Dialog.Delete.Message" xml:space="preserve">'
+            '    <value>Delete ticket #{0}?</value>'
+            '  </data>'
+        )
+    },
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.es.resx'
+        Marker = 'child'
+        Alternative = 'childless'
+        Lines = @(
+            '  <data name="Dialog.Delete.Message" xml:space="preserve">'
+            "    <value>$([char]0xBF)Eliminar el ticket n.$([char]0xBA) {0}?</value>"
+            '  </data>'
+        )
+    },
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.resx'
+        Marker = 'child'
+        Alternative = 'childless'
+        Lines = @(
+            '  <data name="Dialog.Delete.Message" xml:space="preserve">'
+            '    <value>Delete ticket #{0}?</value>'
+            '  </data>'
+        )
+    },
+    @{
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.es.resx'
+        Marker = 'child'
+        Alternative = 'childless'
+        Lines = @(
+            '  <data name="Dialog.Delete.Message" xml:space="preserve">'
+            "    <value>$([char]0xBF)Eliminar el ticket n.$([char]0xBA) {0}?</value>"
+            '  </data>'
+        )
     }
 )
 
@@ -814,7 +859,7 @@ function Add-OptionAlternatives {
         Add-EngineAlternative -Path $full -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-app'
     }
 
-    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms, the sign-in tests without an owner or a status)"
+    Write-Host "mmca-app: $($optionAlternatives.Count) option alternative(s) injected (webhooks off, English-only request culture, single-field page forms, the delete question of a flat aggregate, the sign-in tests without an owner or a status)"
 }
 
 # ---- the app without sign-in ---------------------------------------------------------------------
@@ -2908,8 +2953,8 @@ Write-Host "mmca-page: the list page's root route dropped, the module's Shared u
 # description-less shape), injected exactly as mmca-app injects them, so both templates emit the
 # same shapes.
 $pageAlternatives = @($optionAlternatives | Where-Object { $_.Path -like "$pagesRelative/*" -or $_.Path -like "$pageTestsRelative/*" })
-if ($pageAlternatives.Count -ne 2) {
-    throw "mmca-page: $($pageAlternatives.Count) option alternative(s) target a page or page test, expected 2 (the singleField entries of the edit page and the list page test). Without them a shape with no description ships a one-statement block body that fails IDE0022 / IDE0053; restore them in `$optionAlternatives or update this count."
+if ($pageAlternatives.Count -ne 6) {
+    throw "mmca-page: $($pageAlternatives.Count) option alternative(s) target a page or page test, expected 6 (the singleField entries of the edit page and the list page test, and the childless delete question of two pages in two languages). Without the first two a shape with no description ships a one-statement block body that fails IDE0022 / IDE0053; without the rest a flat one has no delete question; restore them in `$optionAlternatives or update this count."
 }
 foreach ($alternative in $pageAlternatives) {
     Add-EngineAlternative -Path (Join-Path $pageStaging $alternative.Path) -Marker $alternative.Marker -Alternative $alternative.Alternative -Lines $alternative.Lines -TemplateName 'mmca-page'
