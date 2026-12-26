@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MMCA.Common.API;
 using MMCA.Common.API.SessionCookies;
 using MMCA.Common.UI;
 using MMCA.Common.UI.Services.Auth;
 using MMCA.Common.UI.Services.Auth.Tokens;
+using MMCA.Common.UI.Services.Preferences;
 using MMCA.Common.UI.Web;
 using MMCA.Common.UI.Web.SameOriginProxy;
 
@@ -51,6 +53,11 @@ internal static class SignInHosting
     internal static IServiceCollection AddSignIn(this IServiceCollection services, IConfiguration configuration, string apiBaseAddress)
     {
         services.AddUIShared(configuration);
+
+        // Theme and language stay in the browser: the API has no endpoint that stores them.
+        services.RemoveAll<IUserPreferenceWriter>();
+        services.Replace(ServiceDescriptor.Scoped<IUserPreferenceReader, BrowserOnlyPreferenceReader>());
+
         services.AddHttpClient("APIClient")
             // template:begin tenancySwap
             .AddBrowserOriginForwarding()

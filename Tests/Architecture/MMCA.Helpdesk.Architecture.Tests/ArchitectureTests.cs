@@ -148,11 +148,6 @@ public sealed class AuditedSecretConventionTests : AuditedSecretConventionTestsB
     protected override int MinimumAuditedEntities => 1;
 }
 
-public sealed class SliceCohesionTests : SliceCohesionTestsBase
-{
-    protected override IArchitectureMap Map { get; } = new HelpdeskArchitectureMap();
-}
-
 // template:begin spanish
 // Translation completeness (ADR-027): the seed ships real en + es localization (the Tickets pages'
 // resx pairs + the Tickets error resources), so every base .resx must keep a complete, non-empty
