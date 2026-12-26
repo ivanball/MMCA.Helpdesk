@@ -59,6 +59,7 @@ MMCA.Common.Application.Interfaces.Events.IIntegrationEventHandler<MMCA.Helpdesk
 MMCA.Common.Application.Interfaces.Events.IIntegrationEventHandler<MMCA.Helpdesk.Tickets.Shared.Tickets.IntegrationEvents.TicketOpenedIntegrationEvent> [Singleton] type MMCA.Helpdesk.Tickets.Application.Tickets.IntegrationEventHandlers.TicketOpenedHandler
 MMCA.Common.Application.Interfaces.IAuditTrailReader [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailReader
 MMCA.Common.Application.Interfaces.IAuditTrailWriter [Scoped] type MMCA.Common.Infrastructure.Persistence.AuditTrail.AuditTrailWriter
+MMCA.Common.Application.Interfaces.IBackgroundWorkHold [Singleton] type MMCA.Common.Infrastructure.Hosting.Background.ConfiguredBackgroundWorkHold
 MMCA.Common.Application.Interfaces.ICacheService [Singleton] factory
 MMCA.Common.Application.Interfaces.ICorrelationContext [Scoped] type MMCA.Common.Infrastructure.Context.CorrelationContext
 MMCA.Common.Application.Interfaces.ICounterStore [Singleton] factory
@@ -188,6 +189,7 @@ Microsoft.AspNetCore.SignalR.IUserIdProvider [Singleton] type MMCA.Common.Infras
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Aspire.Warmup.WarmupHostedService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Configuration.StartupConfigurationSummaryService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.DataProtection.KeyRingPersistenceNoticeService
+Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkHoldNoticeService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Messaging.Consumers.EventUpcasterStartupValidator
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningNoticeService
 Microsoft.Extensions.Hosting.IHostedService [Singleton] type MMCA.Common.Infrastructure.Notifications.ChannelJoinAuthorizerMissingWarningService
@@ -213,6 +215,7 @@ Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Auth.J
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Caching.CacheSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Caching.CacheSettings>
+Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Messaging.MessageBusSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Messaging.MessageBusSettings>
 Microsoft.Extensions.Options.IConfigureOptions<MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettings> [Singleton] instance Microsoft.Extensions.Options.NamedConfigureFromConfigurationOptions<MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettings>
@@ -240,6 +243,7 @@ Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructur
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Auth.LoginProtectionSettings>
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions>
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Caching.CacheSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Caching.CacheSettings>
+Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings>
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Mail.SmtpSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Mail.SmtpSettings>
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Messaging.MessageBusSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Messaging.MessageBusSettings>
 Microsoft.Extensions.Options.IOptionsChangeTokenSource<MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettings> [Singleton] instance Microsoft.Extensions.Options.ConfigurationChangeTokenSource<MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettings>
@@ -274,6 +278,7 @@ Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Auth.Lo
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptions> [Singleton] type MMCA.Common.Infrastructure.Caching.CacheKeyPrefixOptionsValidator
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Caching.CacheSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Caching.CacheSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Configuration.CloudAdapterTripwireOptions> [Singleton] type MMCA.Common.Infrastructure.Configuration.CloudAdapterTripwire
+Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings> [Singleton] instance Microsoft.Extensions.Options.ValidateOptions<MMCA.Common.Infrastructure.Hosting.Background.BackgroundWorkSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Mail.SmtpSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Messaging.MessageBusSettings> [Singleton] instance Microsoft.Extensions.Options.DataAnnotationValidateOptions<MMCA.Common.Infrastructure.Messaging.MessageBusSettings>
 Microsoft.Extensions.Options.IValidateOptions<MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettings> [Singleton] type MMCA.Common.Infrastructure.Messaging.OriginSigning.OriginSigningSettingsValidator
