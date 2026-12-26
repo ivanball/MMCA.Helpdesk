@@ -54,9 +54,18 @@ rather than half applied. So a run that died part-way (step 12 is the usual one:
 model the first migration cannot build yet) is finished with -Resume, which keeps the module as it
 is on disk and runs steps 2 to 12 again.
 
+A module of which only the messages exist (Source/Modules/<Name> holds nothing but its .Shared project,
+because another module already consumes them) is completed with -KeepShared: it generates the rest and
+keeps every file that is there. Until then such a module owns no database, so adding another module
+beside it gives it no data source.
+
 .PARAMETER Name
 The module, plural PascalCase (Orders, Billing, Reservations). Names the folder, the eight
 projects, and the namespaces. Passed to the template as -n.
+
+The generated code uses -Aggregate, -Child and -Title in lower case as variable names, so none of
+those three may be a reserved word of C# in lower case (Event, Case, Operator). The script refuses such
+a name before it writes anything.
 
 .PARAMETER Aggregate
 The module's aggregate root, singular PascalCase (Order, Invoice, Reservation). Passed as
@@ -100,6 +109,15 @@ create the migration later on purpose. On SQLite that is a decision worth making
 SQLite data source that names a migrations assembly is MIGRATED at startup rather than created
 outright, so until the migration exists the host starts against an empty database.
 
+.PARAMETER Resume
+Finish a module an earlier run generated: keep it as it is on disk and run every step after the
+generation again.
+
+.PARAMETER KeepShared
+Complete a module of which only the .Shared project exists. The rest is generated beside it, no file
+of it is changed, and what the solution, the architecture tests and their map already say about it is
+left as it is. Refused for any other existing folder.
+
 .EXAMPLE
 pwsh build/add-module.ps1 -Name Orders -Aggregate Order -Child Item
 
@@ -108,6 +126,9 @@ pwsh build/add-module.ps1 -Name Products -Aggregate Product -Flat -NoStatus -NoO
 
 .EXAMPLE
 pwsh build/add-module.ps1 -Name Orders -Aggregate Order -EventVerb Placed -SkipMigration
+
+.EXAMPLE
+pwsh build/add-module.ps1 -Name Payments -Aggregate Payment -KeepShared
 
 .NOTES
 Run with -? for the full option list. Two things this deliberately does not do are listed in the
@@ -142,7 +163,9 @@ param(
 
     [switch] $SkipMigration,
 
-    [switch] $Resume
+    [switch] $Resume,
+
+    [switch] $KeepShared
 )
 
 $ErrorActionPreference = 'Stop'
@@ -407,6 +430,40 @@ function Get-IndentOf {
 # ---- 0. preflight -------------------------------------------------------------------------------
 Write-Step 'Preflight'
 
+if ($Resume -and $KeepShared) {
+    throw "-Resume and -KeepShared exclude each other: -Resume never generates, and -KeepShared does. Nothing was written."
+}
+
+# The template writes the aggregate, the child and the main text property in lower case as variable and
+# parameter names, so a name that is a reserved word there gives code that does not compile
+# (var event = ...). All reserved words of C#, plus await, which is one inside an async method.
+$reservedWords = @(
+    'abstract', 'as', 'await', 'base', 'bool', 'break', 'byte', 'case', 'catch', 'char', 'checked', 'class', 'const',
+    'continue', 'decimal', 'default', 'delegate', 'do', 'double', 'else', 'enum', 'event', 'explicit', 'extern',
+    'false', 'finally', 'fixed', 'float', 'for', 'foreach', 'goto', 'if', 'implicit', 'in', 'int', 'interface',
+    'internal', 'is', 'lock', 'long', 'namespace', 'new', 'null', 'object', 'operator', 'out', 'override', 'params',
+    'private', 'protected', 'public', 'readonly', 'ref', 'return', 'sbyte', 'sealed', 'short', 'sizeof', 'stackalloc',
+    'static', 'string', 'struct', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'uint', 'ulong', 'unchecked',
+    'unsafe', 'ushort', 'using', 'virtual', 'void', 'volatile', 'while')
+
+$variableNames = [ordered]@{ '-Aggregate' = $Aggregate; '-Title' = $Title }
+if (-not $Flat) { $variableNames['-Child'] = $Child }
+foreach ($parameter in $variableNames.Keys) {
+    $value = $variableNames[$parameter]
+    if ($value -and $reservedWords -contains $value) {
+        throw @"
+$parameter $value cannot be generated: the module's code uses that name in lower case as a variable,
+and '$($value.ToLowerInvariant())' is a reserved word of C#. Nothing was written. Take another name, for example
+$parameter $value$(if ($parameter -eq '-Title') { 'Name' } else { 'Entry' })
+"@
+    }
+}
+# The module's own name is a namespace segment, written as typed, and its lower-case form is only ever
+# part of a longer name. So only a name typed exactly as the reserved word is a problem.
+if ($reservedWords -ccontains $Name) {
+    throw "-Name $Name cannot be generated: it becomes a namespace, and '$Name' is a reserved word of C#. Nothing was written. Take another name (module names are plural PascalCase), for example -Name $($Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1))Entries"
+}
+
 $root = (Get-Location).Path
 
 # The one thing that cannot be discovered from anywhere else. Every path below is relative to the
@@ -447,14 +504,20 @@ $moduleFolders = @(Get-ChildItem -Path $modulesRoot -Directory | ForEach-Object 
 $signInController = Join-Path $modulesRoot "Identity/$app.Identity.API/Controllers/AuthController.cs"
 $signIn = ($moduleFolders -contains 'Identity') -and (Test-Path $signInController)
 $existingModules = @($moduleFolders | Where-Object { -not $signIn -or $_ -ne 'Identity' })
-if ($existingModules.Count -eq 0) {
+# A module can exist as its messages alone (only <App>.<Module>.Shared, written because another module
+# consumes them). It stores nothing, so it gets no data source and is never taken for the first module.
+$databaseModules = @($existingModules | Where-Object {
+        (Test-Path (Join-Path $modulesRoot "$_/$app.$_.Infrastructure")) -or
+        (Test-Path (Join-Path $root "Source/Hosting/$app.Migrations.*.$_"))
+    })
+if ($databaseModules.Count -eq 0) {
     throw "Source/Modules holds no business module, so there is no existing module to anchor the wire-up edits on. Add the first module with the mmca-app scaffold, not with this script."
 }
 
 # The module that was here first (the one the app was generated with). It owns every anchor this
 # script edits beside, and it is the one the outbox gets pinned to in step 10. Folder order cannot
 # tell which one it is, so this is a first guess; it is settled from appsettings.json below.
-$firstModule = $existingModules[0]
+$firstModule = $databaseModules[0]
 
 $hostsRoot = Join-Path $root 'Source/Hosts'
 $hostingRoot = Join-Path $root 'Source/Hosting'
@@ -563,7 +626,7 @@ if (-not $settledFirst) {
         if ($line -match '"\w+MigrationsAssembly"\s*:\s*"[^"]*\.([^".]+)"') { $settledFirst = $Matches[1] }
     }
 }
-if ($settledFirst -and $existingModules -contains $settledFirst) { $firstModule = $settledFirst }
+if ($settledFirst -and $databaseModules -contains $settledFirst) { $firstModule = $settledFirst }
 
 $detectedEngines = @($engineSpellings.Keys | Sort-Object | Where-Object {
     $key = '"' + $engineSpellings[$_].Upper + 'ConnectionString"'
@@ -632,9 +695,36 @@ without -Resume to add $Name as a new module.
 "@
 }
 
-if (-not $Resume -and $moduleFolders -contains $Name) {
+$moduleRoot = Join-Path $modulesRoot $Name
+$moduleTestsRoot = Join-Path $root "Tests/Modules/$Name"
+
+# Only the messages: the .Shared project is all there is under the module, and it has neither tests nor
+# migrations.
+$sharedName = "$app.$Name.Shared"
+$moduleEntries = @(Get-ChildItem -Path $moduleRoot -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+$onlyShared = $moduleEntries.Count -eq 1 -and
+    (Test-Path (Join-Path $moduleRoot "$sharedName/$sharedName.csproj")) -and
+    -not (Test-Path $moduleTestsRoot) -and
+    -not (Test-Path (Join-Path $root $migrationsProject))
+
+if ($KeepShared -and $moduleFolders -notcontains $Name) {
     throw @"
-Source/Modules/$Name already exists. Nothing was written.
+There is no Source/Modules/$Name, so there is no .Shared project to keep. Nothing was written.
+Check the name, or run without -KeepShared to add $Name as a new module.
+"@
+}
+
+if ($onlyShared -and -not $KeepShared) {
+    throw @"
+Source/Modules/$Name already exists, and holds only its .Shared project. Nothing was written.
+To generate the rest of the module and keep every file that is there, rerun with -KeepShared
+(and without -Resume, which never generates).
+"@
+}
+
+if (-not $Resume -and -not $onlyShared -and $moduleFolders -contains $Name) {
+    throw @"
+Source/Modules/$Name already exists. Nothing was written.$(if ($KeepShared) { "`n-KeepShared does not apply: there is more than the .Shared project (another folder under it, tests or migrations)." })
 Generating over files you may have edited is not a decision this script gets to make for you.
 
 To finish a run that stopped part-way, rerun the same command with -Resume: it keeps the module as
@@ -718,11 +808,42 @@ if ($signIn) { $templateArgs += '--sign-in' }
 $templateArgs += '--no-tenancy'
 # template:end noTenancy
 
-$moduleRoot = Join-Path $modulesRoot $Name
 if ($Resume) {
     # The module on disk is the adopter's by now: nothing under it is generated again, and the shape
     # flags of this run are not applied to it. Every step below reads what is there.
     Write-Skipped "Source/Modules/$Name is kept as it is on disk (-Resume)"
+} elseif ($KeepShared) {
+    # dotnet new refuses to run over an existing file, or replaces it, so the module is generated into a
+    # folder of its own and only the files this solution does not have are copied over.
+    $generatedRoot = Join-Path ([IO.Path]::GetTempPath()) "add-module-$([guid]::NewGuid().ToString('N'))"
+    $different = @()
+    try {
+        Write-Host "  dotnet new mmca-module $($templateArgs -join ' ') (beside the kept $sharedName)"
+        Invoke-Native 'dotnet new mmca-module' { dotnet new mmca-module @templateArgs --output $generatedRoot | Out-Null }
+
+        foreach ($file in @(Get-ChildItem -Path $generatedRoot -Recurse -File -Force)) {
+            $relative = [IO.Path]::GetRelativePath($generatedRoot, $file.FullName)
+            $target = Join-Path $root $relative
+            if (-not (Test-Path $target)) {
+                New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
+                Copy-Item -Path $file.FullName -Destination $target
+                continue
+            }
+
+            # The kept file wins. What the generated one says beyond it is named below, because the rest
+            # of the module was written against it (a package reference, an identifier alias).
+            $keptLines = @(Get-Content $target | ForEach-Object { $_.Trim() })
+            $missing = @(Get-Content $file.FullName | ForEach-Object { $_.Trim() } |
+                    Where-Object { $_ -and $_ -notmatch '^(//|<!--)' -and $keptLines -cnotcontains $_ })
+            if ($missing) { $different += "$relative does not hold:`n      $($missing -join "`n      ")" }
+        }
+    } finally {
+        if (Test-Path $generatedRoot) { Remove-Item -Path $generatedRoot -Recurse -Force }
+    }
+    Write-Applied "generated the rest of Source/Modules/$Name, Tests/Modules/$Name and $migrationsProject; every file of $sharedName is kept"
+    if ($different) {
+        Write-Warning "Kept as they are, though the template writes more into them. Add what the build asks for:`n  $($different -join "`n  ")"
+    }
 } else {
     Write-Host "  dotnet new mmca-module $($templateArgs -join ' ')"
     Write-Host "  (the template prints the wire-up steps it cannot perform; this script performs them, so that list is FYI)" -ForegroundColor DarkGray
@@ -740,8 +861,8 @@ Write-Step 'Add the projects to the solution'
 # Get-ChildItem rather than a shell glob: PowerShell hands an unexpanded '*' straight to dotnet,
 # which then reports "the file does not exist" for a path that plainly does.
 $newProjects = @(
-    Get-ChildItem -Path (Join-Path $modulesRoot $Name) -Recurse -File -Filter '*.csproj'
-    Get-ChildItem -Path (Join-Path $root "Tests/Modules/$Name") -Recurse -File -Filter '*.csproj'
+    Get-ChildItem -Path $moduleRoot -Recurse -File -Filter '*.csproj'
+    Get-ChildItem -Path $moduleTestsRoot -Recurse -File -Filter '*.csproj'
     Get-ChildItem -Path (Join-Path $root $migrationsProject) -Recurse -File -Filter '*.csproj'
 ) | ForEach-Object { $_.FullName }
 
@@ -752,8 +873,10 @@ if ($newProjects.Count -ne 8) {
     throw "Expected 8 generated projects for $Name, found $($newProjects.Count):`n  $($newProjects -join "`n  ")"
 }
 
+# Project by project, because a kept .Shared project is usually listed already.
 $solutionText = Get-Content $solution.FullName -Raw
-if ($solutionText -match ([regex]::Escape("Modules/$Name/")) -or $solutionText -match ([regex]::Escape("Modules\$Name\"))) {
+$missingProjects = @($newProjects | Where-Object { $solutionText -notmatch ('[\\/]' + [regex]::Escape([IO.Path]::GetFileName($_)) + '"') })
+if ($missingProjects.Count -eq 0) {
     Write-Skipped "$($solution.Name) already lists the $Name projects"
 } else {
     # --include-references false: since the .NET 10 SDK, `dotnet sln add` also adds every project
@@ -761,8 +884,8 @@ if ($solutionText -match ([regex]::Escape("Modules/$Name/")) -or $solutionText -
     # there is nothing for it to find inside the app, and in an app that builds the framework from
     # source (local.props) the references lead out to ../MMCA.Common: the framework's own projects
     # would be pulled into this solution, and the add then fails on a filename it already placed.
-    Invoke-Native 'dotnet sln add' { dotnet sln $solution.FullName add --include-references false @newProjects | Out-Null }
-    Write-Applied "added 8 projects to $($solution.Name)"
+    Invoke-Native 'dotnet sln add' { dotnet sln $solution.FullName add --include-references false @missingProjects | Out-Null }
+    Write-Applied "added $($missingProjects.Count) projects to $($solution.Name)"
 }
 
 # ---- 3. web host project references -------------------------------------------------------------
@@ -786,10 +909,11 @@ Add-AfterAnchor `
 Write-Step 'Architecture-test project references'
 
 # All five layers, because the map added in step 6 names a type from each one and a type reference
-# needs the assembly on the compile line.
-$layerRefs = @('Domain', 'Application', 'Infrastructure', 'Shared', 'API') | ForEach-Object {
-    "<ProjectReference Include=`"..\..\..\Source\Modules\$Name\$app.$Name.$_\$app.$Name.$_.csproj`" />"
-}
+# needs the assembly on the compile line. A layer already referenced (a kept .Shared project) is left out.
+$archCsprojText = Get-Content $archCsproj -Raw
+$layerRefs = @('Domain', 'Application', 'Infrastructure', 'Shared', 'API' |
+        Where-Object { $archCsprojText -notmatch ('[\\/]' + [regex]::Escape("$app.$Name.$_.csproj") + '"') } |
+        ForEach-Object { "<ProjectReference Include=`"..\..\..\Source\Modules\$Name\$app.$Name.$_\$app.$Name.$_.csproj`" />" })
 
 Add-AfterAnchor `
     -Path $archCsproj `
@@ -849,11 +973,18 @@ $mapLines = @(
     "Module(`"$Name`", Layer.Api, typeof($app.$Name.API.Controllers.${Name}Controller).Assembly),"
 )
 
+# A module that existed as its messages alone is in the map with its Shared layer, named by a type of its
+# own. That line stays, and the four others join the map.
+if ((Get-Content $archMap -Raw) -match "Module\(\s*`"$Name`",\s*Layer\.Shared,") {
+    $mapLines = @($mapLines | Where-Object { $_ -notmatch 'Layer\.Shared,' })
+    $mapLines[1] = "// $Name module, beside its Shared layer registered on its own"
+}
+
 Add-AfterAnchor `
     -Path $archMap `
     -Anchor 'Module\("[^"]+",\s*Layer\.Api,' `
     -Insert $mapLines `
-    -AlreadyApplied ([regex]::Escape("Module(`"$Name`",")) `
+    -AlreadyApplied "Module\(\s*`"$Name`",\s*Layer\.Domain," `
     -Description "$([IO.Path]::GetFileName($archMap)) registers the five $Name layer assemblies" `
     -Manual "Add to $([IO.Path]::GetFileName($archMap)), inside the layer list:`n        $(($mapLines | Where-Object { $_ }) -join "`n        ")"
 
@@ -907,7 +1038,7 @@ Add-AfterAnchor `
     -Path $webProgram `
     -Anchor '^\s*typeof\([A-Za-z0-9_.]+DTO\)\.Assembly,' `
     -Insert @($identifierLine) `
-    -AlreadyApplied ([regex]::Escape($identifierLine)) `
+    -AlreadyApplied ('typeof\(' + [regex]::Escape("$app.$Name.Shared.") + '[A-Za-z0-9_.]+\)\.Assembly,') `
     -Description "Program.cs adds the $Name Shared assembly to AddStronglyTypedIds" `
     -Manual "Add `"$identifierLine`" to the assembly list passed to AddStronglyTypedIds in $webHostName/Program.cs."
 
@@ -1157,7 +1288,7 @@ $dataSources = Get-JsonObjectRange -Document $settings -Key 'DataSources' -Optio
 if ($null -eq $dataSources) {
     $entries = [System.Collections.Generic.List[string]]::new()
     $entries.Add("$rootIndent`"DataSources`": {")
-    $allModules = @($existingModules) + @($Name)
+    $allModules = @(@($databaseModules) + @($Name) | Select-Object -Unique)
     for ($m = 0; $m -lt $allModules.Count; $m++) {
         $lines = New-DataSourceLines -Module $allModules[$m] -Indent ($rootIndent + '  ')
         if ($m -lt $allModules.Count - 1) { $lines[-1] = $lines[-1] + ',' }
@@ -1171,7 +1302,7 @@ if ($null -eq $dataSources) {
     # The section can already exist before the second business module does: a solution with sign-in
     # routes the Identity module through it from the start. So every business module missing an entry
     # gets one here, the first module included, not only the new one.
-    $missingEntries = @(@($existingModules) + @($Name) | Select-Object -Unique | Where-Object {
+    $missingEntries = @(@($databaseModules) + @($Name) | Select-Object -Unique | Where-Object {
             ($settings.Lines[$dataSources.Open..$dataSources.Close] -join "`n") -notmatch ('"' + [regex]::Escape($_) + '"\s*:')
         })
     if ($missingEntries.Count -eq 0) {
