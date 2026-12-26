@@ -118,9 +118,12 @@ public sealed class TicketsController(
     /// helper states the decoded token on the command, dispatches it, and answers 200 with the
     /// refreshed ticket and its <c>ETag</c>, so a client can chain its next conditional write without
     /// a second read. <c>[SupportsIfMatch]</c> documents the 412 and 428 answers itself.
+    /// <c>[Idempotent]</c> answers a repeat of the same request with the first answer: without it, a
+    /// retry after a lost answer would meet the version its own first try moved, and be refused.
     /// </para>
     /// </summary>
     [HttpPut("{id}")]
+    [Idempotent]
     [SupportsIfMatch]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -144,6 +147,7 @@ public sealed class TicketsController(
     /// details update (ADR-035), answered with the refreshed ticket and its <c>ETag</c>.
     /// </summary>
     [HttpPut("{id}/status")]
+    [Idempotent]
     [SupportsIfMatch]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -207,6 +211,7 @@ public sealed class TicketsController(
     /// the owning ticket's token (ADR-035).
     /// </summary>
     [HttpPut("{id}/comments/{commentId}")]
+    [Idempotent]
     [SupportsIfMatch]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
