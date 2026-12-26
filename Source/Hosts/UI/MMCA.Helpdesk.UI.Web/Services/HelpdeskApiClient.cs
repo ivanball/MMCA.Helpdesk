@@ -243,11 +243,9 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
     }
 
     /// <summary>
-    /// Builds a conditional PUT: the caller's last-read concurrency token rendered as the weak
-    /// entity tag the <c>If-Match</c> header carries (<see cref="ConcurrencyETag"/>). The header is
-    /// set per request rather than on the client, because this typed client is shared across calls.
-    /// The idempotency key lets the resilience handler repeat the request after a lost answer: the API
-    /// then answers the repeat as it answered the first try.
+    /// Builds a conditional PUT: the caller's last-read concurrency token as the <c>If-Match</c> weak entity
+    /// tag (<see cref="ConcurrencyETag"/>), and an idempotency key, so the API answers a repeat after a lost
+    /// answer like the first try. Both are set per request, because calls share this typed client.
     /// </summary>
     /// <typeparam name="TBody">The request body's anonymous or declared type.</typeparam>
     /// <param name="relativeUrl">The endpoint, relative to the client's base address.</param>
