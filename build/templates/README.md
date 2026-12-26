@@ -57,6 +57,13 @@ any of the four also drops the sample migrations, because they describe the full
 a simple English pluralizer (`Item` -> `Items`, `Entry` -> `Entries`, `Box` -> `Boxes`), so an
 irregular noun needs one rename by hand.
 
+**Reserved words.** `--aggregate`, `--child` and `--title` must not be a reserved word of C# in lower
+case (`Event`, `Case`, `Operator`, `Class`): the generated code uses the lower-case form as a variable
+name, so `--aggregate Event` gives `var event`, which does not compile. `dotnet new` cannot check a
+value, so neither `mmca-app` nor `mmca-module` refuses it: take another name (`EventEntry`).
+`build/add-module.ps1` refuses it before it writes anything. The module's own name is free
+(`--module Events`).
+
 Two shapes worth naming, because they are what most adopters reach for first:
 
 ```bash
@@ -94,6 +101,8 @@ pwsh build/add-module.ps1 -Name Orders -Aggregate Order -Child Item -EventVerb P
 | `-NoOwner` | `--no-owner` | no owning-user property |
 | `-NoDescription` | `--no-description` | no long-text property |
 | `-SkipMigration` | | print the `dotnet ef migrations add` command instead of running it |
+| `-Resume` | | finish a module an earlier run generated: every step but the generation runs again |
+| `-KeepShared` | | complete a module of which only the `.Shared` project exists, keeping every file of it |
 
 It must be run from the solution root, and it discovers everything else there: the solution file
 (which is also the app's root namespace), the module already present, and the web host, AppHost and
@@ -105,7 +114,9 @@ that (the declaration, and that the script names none of the seed's own types or
 
 Every edit is anchored, a missing anchor aborts the run with the manual edit printed instead, a name
 already under `Source/Modules` is refused before anything is generated, and each already-applied
-step is skipped rather than duplicated. `build/templates/smoke.ps1` adds its second module through
+step is skipped rather than duplicated. A module that exists as its messages alone (its `.Shared`
+project, because another module consumes them) gets no data source and no database until it is
+completed with `-KeepShared`. `build/templates/smoke.ps1` adds its second module through
 this script, so the wire-ups are covered by the same code path adopters run.
 
 ## `mmca-module` parameters

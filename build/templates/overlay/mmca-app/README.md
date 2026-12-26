@@ -237,6 +237,10 @@ printing the edit to make by hand instead: a half-wired solution is never the qu
 that is already under `Source/Modules` is refused before anything is generated, and any step that
 was already done is skipped with a note, so a run that died part way can be fixed and rerun.
 
+A module of which only the messages exist (its `.Shared` project, written because another module
+already consumes them) is completed with `-KeepShared`: the rest is generated and every file that is
+there stays as it is.
+
 Two things it deliberately leaves to you: the Blazor UI pages (the scaffold's UI host still shows
 only the first module), and the new module's page-level localization resources.
 
@@ -248,6 +252,11 @@ cannot perform:
 ```bash
 dotnet new mmca-module -n Billing --app MMCA.Helpdesk --aggregate Invoice
 ```
+
+**A name that is a reserved word of C# in lower case does not compile** as the aggregate, its child or
+its main text property (`Event`, `Case`, `Operator`), because the generated code uses the lower-case
+form as a variable name. `build/add-module.ps1` refuses such a name; `dotnet new mmca-app` and
+`dotnet new mmca-module` cannot check it, so take another one there (`EventEntry`).
 
 ### Shaping the sample module
 

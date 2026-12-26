@@ -4350,6 +4350,49 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     $thirdTestsRoot = Join-Path $appRoot "Tests/Modules/$thirdModule"
     $thirdMigrations = Join-Path $appRoot "Source/Hosting/$appName.Migrations.SqlServer.$thirdModule"
 
+    # A module that exists as its messages alone (one .Shared project, in the solution, the architecture
+    # tests and the map), which is what a module has while only its consumers are built. It is here before
+    # the third module is added, so that run proves a module without a database gets no data source, and
+    # -KeepShared completes it further down, before the case's last rebuild.
+    $messageModule = 'Tariffs'
+    $messageAggregate = 'Tariff'
+    $messageShared = "$appName.$messageModule.Shared"
+    $messageSharedRoot = Join-Path $appRoot "Source/Modules/$messageModule/$messageShared"
+    $messageFile = Join-Path $messageSharedRoot "$messageModule/IntegrationEvents/${messageAggregate}RaisedIntegrationEvent.cs"
+    $archTests = Join-Path $appRoot "Tests/Architecture/$appName.Architecture.Tests"
+    $archProject = Join-Path $archTests "$appName.Architecture.Tests.csproj"
+    $archMapFile = Join-Path $archTests "${short}ArchitectureMap.cs"
+
+    Invoke-Step "Put $messageModule into $appName as its messages alone" {
+        New-Item -ItemType Directory -Path (Split-Path $messageFile) -Force | Out-Null
+        Copy-Item -Path (Join-Path $newModuleRoot "$appName.$newModule.Shared/$appName.$newModule.Shared.csproj") -Destination (Join-Path $messageSharedRoot "$messageShared.csproj")
+        Set-Content -Path $messageFile -Value @"
+using MMCA.Common.Domain.Attributes;
+using MMCA.Common.Domain.DomainEvents;
+
+namespace $messageShared.$messageModule.IntegrationEvents;
+
+/// <summary>Raised when a tariff goes up.</summary>
+/// <param name="${messageAggregate}Id">The tariff.</param>
+[EventName("$messageModule.${messageAggregate}Raised.v1")]
+public sealed record class ${messageAggregate}RaisedIntegrationEvent(int ${messageAggregate}Id)
+    : BaseIntegrationEvent;
+"@
+        dotnet sln $slnx add --include-references false (Join-Path $messageSharedRoot "$messageShared.csproj") | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "dotnet sln add failed with exit code $LASTEXITCODE" }
+
+        foreach ($edit in @(
+                @{ Path = $archProject; Anchor = '(?m)^([ \t]*)<ProjectReference '; Line = "<ProjectReference Include=`"..\..\..\Source\Modules\$messageModule\$messageShared\$messageShared.csproj`" />" }
+                @{ Path = $archMapFile; Anchor = '(?m)^([ \t]*)Module\('; Line = "Module(`"$messageModule`", Layer.Shared, typeof($messageShared.$messageModule.IntegrationEvents.${messageAggregate}RaisedIntegrationEvent).Assembly)," }
+            )) {
+            $text = Get-Content $edit.Path -Raw
+            $first = [regex]::Match($text, $edit.Anchor)
+            if (-not $first.Success) { throw "No line matching $($edit.Anchor) in $($edit.Path)." }
+            Set-Content -Path $edit.Path -NoNewline -Value $text.Insert($first.Index, "$($first.Groups[1].Value)$($edit.Line)`n")
+        }
+        Write-Host "  one project, one message, one reference, one map line"
+    }
+
     # -SkipMigration prints the migration command for later, so the project that command names has to
     # be restored already: dotnet ef does not restore, and an unrestored project fails it with
     # NETSDK1004 ("Unable to retrieve project metadata") until the adopter restores by hand.
@@ -4423,7 +4466,78 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         }
     }
 
-    Invoke-Step "Rebuild $appName with the resumed module" { dotnet build $slnx -c Release }
+    # Adding a module writes a data source for every module that owns a database, and for no other: an
+    # entry for $messageModule would name a migrations project that does not exist.
+    Invoke-Step "$messageModule, which has only messages, got no database from adding $thirdModule" {
+        $settings = Get-Content (Join-Path $appRoot "Source/Hosts/$appName.Web/appsettings.json") -Raw | ConvertFrom-Json
+        $expected = @($case.Module, $newModule, $thirdModule) | Sort-Object
+        $entries = @($settings.DataSources.PSObject.Properties.Name) | Sort-Object
+        if (($entries -join ',') -ne ($expected -join ',')) {
+            throw "DataSources holds $($entries -join ', '); expected $($expected -join ', ')."
+        }
+        if ((Get-Content (Join-Path $appRoot 'infra/main.bicepparam') -Raw) -match "'$messageModule'") {
+            throw "infra/main.bicepparam lists $messageModule, which owns no database."
+        }
+        Write-Host "  DataSources: $($entries -join ', ')"
+    }
+
+    # -KeepShared completes that module: refused without the switch (and with -Resume), then generated
+    # around the existing files, with every wire-up standing once. The rebuild below compiles it.
+    Invoke-Step "add-module.ps1 -KeepShared completes $messageModule" {
+        $hashes = { @(Get-ChildItem -Path $messageFile, (Join-Path $messageSharedRoot "$messageShared.csproj") | ForEach-Object { (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash }) -join ' ' }
+        $before = & $hashes
+        Push-Location $appRoot
+        try {
+            foreach ($flags in @(@(), @('-Resume'))) {
+                $refused = (pwsh -NoProfile -File $addModule -Name $messageModule -Aggregate $messageAggregate -Flat -SkipMigration @flags 2>&1 | Out-String)
+                if ($LASTEXITCODE -eq 0 -or $refused -cnotmatch '-KeepShared\b') {
+                    throw "add-module.ps1 $flags for $messageModule, which has only its .Shared project, was not refused with a message naming -KeepShared:`n$refused"
+                }
+            }
+            pwsh -NoProfile -File $addModule -Name $messageModule -Aggregate $messageAggregate -Flat -SkipMigration -KeepShared
+            if ($LASTEXITCODE -ne 0) { throw "build/add-module.ps1 -KeepShared failed with exit code $LASTEXITCODE" }
+        } finally {
+            $global:LASTEXITCODE = 0
+            Pop-Location
+        }
+
+        $problems = @()
+        if ((& $hashes) -ne $before) { $problems += "a file of $messageShared changed" }
+        $count = { param([string] $Path, [string] $Pattern) ([regex]::Matches((Get-Content $Path -Raw), $Pattern)).Count }
+        $projects = & $count $slnx ('<Project Path="[^"]*' + [regex]::Escape($messageModule) + '[^"]*"')
+        if ($projects -ne 8) { $problems += "the solution lists $projects project(s) of $messageModule, expected 8" }
+        foreach ($layer in @('Domain', 'Application', 'Infrastructure', 'Shared', 'Api')) {
+            $references = & $count $archProject ('(?i)' + [regex]::Escape("\$appName.$messageModule.$layer.csproj"))
+            if ($references -ne 1) { $problems += "the architecture tests reference the $layer project $references time(s), expected 1" }
+            $lines = & $count $archMapFile ([regex]::Escape("Module(`"$messageModule`", Layer.$layer,"))
+            if ($lines -ne 1) { $problems += "the architecture map holds the $layer layer $lines time(s), expected 1" }
+        }
+        if ($problems) { throw "add-module.ps1 -KeepShared for ${messageModule}:`n  $($problems -join "`n  ")" }
+        Write-Host "  refused without the switch; with it the message is unchanged and every project, reference and map line stands once"
+    }
+
+    Invoke-Step "Rebuild $appName with the resumed and the completed module" { dotnet build $slnx -c Release }
+
+    # The generated code uses these three names in lower case as variables, so a reserved word of C# is
+    # refused before anything is written instead of failing the adopter's next build.
+    Invoke-Step "add-module.ps1 refuses a reserved word of C#" {
+        $reservedModule = 'Festivals'
+        foreach ($flags in @(@('-Aggregate', 'Event'), @('-Aggregate', 'Festival', '-Child', 'Case'), @('-Aggregate', 'Festival', '-Title', 'Class'))) {
+            Push-Location $appRoot
+            try {
+                $refused = (pwsh -NoProfile -File $addModule -Name $reservedModule @flags 2>&1 | Out-String)
+                $refusedExit = $LASTEXITCODE
+            } finally {
+                $global:LASTEXITCODE = 0
+                Pop-Location
+            }
+            if ($refusedExit -eq 0 -or $refused -notmatch 'reserved') {
+                throw "add-module.ps1 $flags was not refused as a reserved word:`n$refused"
+            }
+        }
+        if (Test-Path (Join-Path $appRoot "Source/Modules/$reservedModule")) { throw "A refused run still generated Source/Modules/$reservedModule." }
+        Write-Host "  Event as the aggregate, Case as the child, Class as the main text property: refused, nothing generated"
+    }
 
     # -Resume finishes a module that is there; for one that is not, it has nothing to finish, and
     # quietly generating a fresh module instead would hide a mistyped name.
