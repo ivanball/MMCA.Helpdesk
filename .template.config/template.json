@@ -414,6 +414,14 @@
       }
     },
 
+    "referenceApp": {
+      "type": "generated",
+      "generator": "constant",
+      "replaces": "__reference-app__",
+      "description": "The name of the public repository the scaffold comes from, for the link in the generated README. Written there as itself, sourceName would rename it to the adopter's app and the link would lead nowhere.",
+      "parameters": { "value": "MMCA.Helpdesk" }
+    },
+
     "skipRestore": {
       "type": "parameter",
       "datatype": "bool",

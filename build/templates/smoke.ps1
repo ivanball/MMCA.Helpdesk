@@ -2964,11 +2964,23 @@ foreach ($case in $cases) {
     if (-not (Test-Path $slnx)) { throw "Generated no $appName.slnx under $appRoot" }
 
     Invoke-Step "Token sweep $appName" {
+        # The README's link to the reference app is the one place the seed's name belongs. The rename
+        # must not reach it (the link would name a repository that does not exist), so it is required
+        # there, and everything else on its line is still swept.
+        $referenceLink = '[MMCA.Helpdesk](https://github.com/ivanball/MMCA.Helpdesk)'
+        $readme = Join-Path $appRoot 'README.md'
+        if (-not (Get-Content $readme -Raw).Contains($referenceLink)) {
+            throw "The generated README.md does not hold $referenceLink. Check the referenceApp symbol in .template.config/template.json."
+        }
+
         $offenders = Get-ChildItem -Path $appRoot -Recurse -File -Force |
             Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
             ForEach-Object {
-                $hit = Select-String -Path $_.FullName -Pattern 'helpdesk|ticket' -SimpleMatch:$false -CaseSensitive:$false -List
-                if ($hit) { "$($_.FullName.Substring($appRoot.Length)): $($hit.Line.Trim())" }
+                $file = $_.FullName
+                $hit = Select-String -Path $file -Pattern 'helpdesk|ticket' -SimpleMatch:$false -CaseSensitive:$false |
+                    Where-Object { $file -ne $readme -or $_.Line.Replace($referenceLink, '') -match 'helpdesk|ticket' } |
+                    Select-Object -First 1
+                if ($hit) { "$($file.Substring($appRoot.Length)): $($hit.Line.Trim())" }
             }
 
         if ($offenders) {
@@ -2977,7 +2989,7 @@ Residual seed tokens survived the rename in $($offenders.Count) file(s):
   $($offenders -join "`n  ")
 "@
         }
-        Write-Host "  no residual 'helpdesk' or 'ticket' tokens"
+        Write-Host "  no residual 'helpdesk' or 'ticket' tokens, and the README links to the reference app"
     }
 
     # mmca-app's own child rename, which the module added further down cannot prove: the two
