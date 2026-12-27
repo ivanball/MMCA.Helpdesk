@@ -376,5 +376,5 @@ SQLite or PostgreSQL scaffold ships none of it.
 - **[Template reference](https://ivanball.github.io/docs/guides/common-TEMPLATES.html)**: every
   parameter of all five templates.
 - **[The ADRs](https://ivanball.github.io/docs/adr/README.html)**: the reasoning behind each pattern.
-- **[MMCA.Helpdesk](https://github.com/ivanball/MMCA.Helpdesk)**: the reference app this solution was
+- **[__reference-app__](https://github.com/ivanball/__reference-app__)**: the reference app this solution was
   generated from, kept build- and test-verified.
