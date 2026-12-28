@@ -101,25 +101,6 @@ public partial class TicketEdit
 
     private static string DetailUrl(int id) => string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}");
 
-    // The messages the API sent for one field: an error belongs to the field its Target names. The
-    // validators name the request property and the aggregate's invariants name the parameter, so the
-    // comparison takes the last dotted segment and ignores case.
-    private static string? FieldError(Result result, string field)
-    {
-        List<string> messages =
-        [
-            .. result.Errors
-                .Where(error => error.Type is ErrorType.Validation or ErrorType.Invariant
-                    && error.Target is { } target
-                    && string.Equals(target[(target.LastIndexOf('.') + 1)..], field, StringComparison.OrdinalIgnoreCase))
-                .Select(error => error.Message)
-                .Where(message => !string.IsNullOrWhiteSpace(message))
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        return messages.Count == 0 ? null : string.Join(" ", messages);
-    }
-
     private async Task<bool> LoadAsync(int id)
     {
         var (token, generation) = BeginLoad();
@@ -259,9 +240,10 @@ public partial class TicketEdit
 
     private Task ShowRefusalAsync(Result result, string toast)
     {
-        _titleError = FieldError(result, nameof(TicketDTO.Title));
+        // The messages the API sent for one field, verbatim: they arrive translated already.
+        _titleError = result.FieldErrorMessage(nameof(TicketDTO.Title));
         // template:begin description
-        _descriptionError = FieldError(result, nameof(TicketDTO.Description));
+        _descriptionError = result.FieldErrorMessage(nameof(TicketDTO.Description));
         // template:end description
         Toast.Error(toast);
         return FocusFirstInvalidAsync();
