@@ -25,6 +25,7 @@ namespace MMCA.Helpdesk.UI.Web.Components.Pages;
 ///   current one) shows an alert that offers to reload the ticket. The page never retries the write
 ///   with the newer version on its own, so nothing is overwritten silently.</item>
 /// </list>
+/// Leaving with typed text that was not saved asks first (<c>UnsavedChangesGuard</c>).
 /// </summary>
 public partial class TicketEdit
 {
@@ -95,6 +96,7 @@ public partial class TicketEdit
         // template:begin description
         _description = string.Empty;
         // template:end description
+        ClearDirty();
     }
 
     private static string DetailUrl(int id) => string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}");
@@ -134,6 +136,7 @@ public partial class TicketEdit
                 // template:begin description
                 _description = ticket.Description;
                 // template:end description
+                ClearDirty();
                 return true;
             }
 
@@ -217,6 +220,7 @@ public partial class TicketEdit
         if (result.TryGetValue(out var created))
         {
             Toast.Success(L["Snackbar.Opened"]);
+            ClearDirty();
             Nav.NavigateTo(DetailUrl(created.Id));
             return;
         }
@@ -238,6 +242,7 @@ public partial class TicketEdit
         if (result.IsSuccess)
         {
             Toast.Success(L["Snackbar.Updated"]);
+            ClearDirty();
             Nav.NavigateTo(DetailUrl(id));
             return;
         }
