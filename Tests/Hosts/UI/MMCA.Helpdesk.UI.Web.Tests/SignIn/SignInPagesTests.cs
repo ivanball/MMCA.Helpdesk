@@ -46,6 +46,17 @@ public sealed class SignInPagesTests(HelpdeskUiHostApplicationFactory factory)
     }
 
     [Fact]
+    public async Task SignInPage_OffersNoPasswordReset()
+    {
+        using var browser = Browser();
+
+        var html = await browser.GetStringAsync(new Uri("/login", UriKind.Relative), Cancel);
+
+        html.Should().Contain("type=\"password\"", "the answer must hold the rendered form, or the next check proves nothing");
+        html.Should().NotContain("/forgot-password", "the app has no password recovery, so the link would lead to a page that cannot help");
+    }
+
+    [Fact]
     public void EveryOtherPage_RequiresASignedInPerson()
     {
         var pages = RoutablePages().Where(type => !Routes(type).Intersect(OpenRoutes, StringComparer.OrdinalIgnoreCase).Any()).ToList();

@@ -96,11 +96,13 @@ public sealed class TicketEditPageTests : BunitComponentTestBase
         CurrentPath.Should().Be("/tickets/new");
     }
 
-    [Fact]
-    public void Create_ApiValidationAnswer_ShowsItsMessageOnTheMatchingField_AndStaysOnThePage()
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "Validation")]
+    [InlineData(HttpStatusCode.Conflict, "Conflict")]
+    public void Create_ApiRefusalNamingAField_ShowsItsMessageOnThatField_AndStaysOnThePage(HttpStatusCode status, string errorType)
     {
         const string refusal = "A ticket with this title is already open.";
-        _api.WriteAnswers.Enqueue(Problem(HttpStatusCode.BadRequest, "Validation", "Ticket.TitleTaken", refusal, target: "Title"));
+        _api.WriteAnswers.Enqueue(Problem(status, errorType, "Ticket.TitleTaken", refusal, target: "Title"));
         var cut = RenderCreate();
 
         Type(cut, L["Field.Title"].Value, "Printer jammed");
