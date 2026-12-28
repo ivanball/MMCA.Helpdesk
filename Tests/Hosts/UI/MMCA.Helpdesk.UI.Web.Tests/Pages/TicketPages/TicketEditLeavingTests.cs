@@ -104,14 +104,7 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
     public async Task GoodUpdate_EndingOnTheNextTicketsForm_LeavesThatFormAlone()
     {
         Nav.NavigateTo(FormPath(TicketId));
-        var router = Render<Router>(parameters => parameters
-            .Add(r => r.AppAssembly, typeof(TicketEdit).Assembly)
-            .Add(r => r.Found, route => builder =>
-            {
-                builder.OpenComponent<RouteView>(0);
-                builder.AddComponentParameter(1, nameof(RouteView.RouteData), route);
-                builder.CloseComponent();
-            }));
+        var router = RenderRouter();
         await router.WaitForAssertionAsync(() => TitleOn(router).Should().Be(Title(TicketId)));
         var form = router.FindComponent<TicketEdit>();
         var page = form.Instance;
@@ -135,6 +128,44 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
 
         await Save(form, L["Button.Save"].Value).WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
         CurrentPath.Should().Be(string.Create(CultureInfo.InvariantCulture, $"/tickets/{NextId}"), "the next form's own save works");
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("the renderer reports no error");
+    }
+
+    // One page serves both routes, so the router keeps it between the empty form and a ticket's form too.
+    [Theory]
+    [InlineData(null, NextId)]
+    [InlineData(TicketId, null)]
+    public async Task GoodSave_EndingOnTheOtherKindOfForm_LeavesThatFormAlone(int? saved, int? next)
+    {
+        Nav.NavigateTo(FormPath(saved));
+        var router = RenderRouter();
+        await router.WaitForAssertionAsync(() => TitleOn(router).Should().Be(saved is { } id ? Title(id) : string.Empty));
+        var form = router.FindComponent<TicketEdit>();
+        var page = form.Instance;
+        Type(form, L["Field.Title"].Value);
+        // template:begin description
+        Type(form, L["Field.Description"].Value);
+        // template:end description
+        var saving = Save(form, saved is null ? L["Button.Create"].Value : L["Button.Save"].Value);
+        await _api.WriteArrived.WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
+
+        await router.InvokeAsync(() => Nav.NavigateTo(FormPath(next)));
+        await router.WaitForAssertionAsync(() => TitleOn(router).Should().Be(next is { } id ? Title(id) : string.Empty));
+        router.FindComponent<TicketEdit>().Instance.Should().BeSameAs(page, "the router keeps the page");
+        Type(form, L["Field.Title"].Value);
+        _api.ReadsBeforeTheAnswer = _api.Reads;
+
+        _api.Answer(HttpStatusCode.OK, JsonSerializer.Serialize(Ticket(), JsonSerializerOptions.Web));
+        await saving.WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
+
+        var message = saved is null ? L["Snackbar.Opened"].Value : L["Snackbar.Updated"].Value;
+        _toast.Verify(t => t.Success(message), Times.Once);
+        CurrentPath.Should().Be(FormPath(next), "the person is on the other form");
+        _api.Reads.Should().Be(_api.ReadsBeforeTheAnswer, "a save of the form the person left reloads nothing");
+        TitleOn(router).Should().Be("Typed");
+        form.FindComponent<UnsavedChangesGuard>().Instance.IsDirtyAccessor!().Should().BeTrue("the text typed on the other form is still unsaved");
+        form.FindAll("button").Single(b => b.TextContent.Trim() == (next is null ? L["Button.Create"].Value : L["Button.Save"].Value))
+            .HasAttribute("disabled").Should().BeFalse("the other form can be saved");
         Renderer.UnhandledException.IsCompleted.Should().BeFalse("the renderer reports no error");
     }
 
@@ -181,6 +212,16 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
 
     private static Task Save(IRenderedComponent<TicketEdit> cut, string label) =>
         cut.FindAll("button").Single(b => b.TextContent.Trim() == label).ClickAsync(new MouseEventArgs());
+
+    private IRenderedComponent<Router> RenderRouter() =>
+        Render<Router>(parameters => parameters
+            .Add(r => r.AppAssembly, typeof(TicketEdit).Assembly)
+            .Add(r => r.Found, route => builder =>
+            {
+                builder.OpenComponent<RouteView>(0);
+                builder.AddComponentParameter(1, nameof(RouteView.RouteData), route);
+                builder.CloseComponent();
+            }));
 
     private string? TitleOn(IRenderedComponent<Router> router) =>
         router.FindComponents<MudTextField<string>>().SingleOrDefault(box => box.Instance.Label == L["Field.Title"].Value)?.Instance.GetState(x => x.Value);
