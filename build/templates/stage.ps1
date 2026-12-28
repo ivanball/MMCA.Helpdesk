@@ -886,7 +886,7 @@ $signInAlternatives = @(
     # the page sends. $clientMethodSignInSnippets prints the client method's two forms for mmca-page.
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwapAlso'; Snippet = 'module-controller-add-child.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Shared/Tickets/AddCommentRequest.cs'; Marker = 'signInSwap'; Snippet = 'module-add-child-request.txt' }
-    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'; Marker = 'signInSwap'; Snippet = 'ui-client-add-child.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'; Marker = 'signInSwap'; Snippet = 'ui-client-add-child.txt' }
     @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor'; Marker = 'signInSwap'; Snippet = 'ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwapAlso'; Snippet = 'audit-history-usings.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwap'; Snippet = 'audit-history-attribute.txt' }
@@ -1976,7 +1976,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'app'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'
         Anchor = 'public Task<Result<TicketDTO>> CreateTicketAsync\(string title, string description, int requesterUserId, CancellationToken cancellationToken = default\)'
         Description = 'string description, '
         Owner = 'int requesterUserId, '
@@ -1984,7 +1984,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'app'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'
         Anchor = '\.PostAsJsonAsync\("/Tickets", new \{ Title = title, Description = description, RequesterUserId = requesterUserId \}, cancellationToken\)'
         Description = ', Description = description'
         Owner = ', RequesterUserId = requesterUserId'
@@ -1992,7 +1992,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'app'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'
         Anchor = 'public Task<Result> UpdateTicketAsync\(int id, string title, string description, byte\[\] rowVersion, CancellationToken cancellationToken = default\)'
         Description = 'string description, '
         Owner = ''
@@ -2000,7 +2000,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'app'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'
         # Anchored on the whole PUT call, not on the anonymous object alone: the POST rewritten above
         # leaves a branch whose body IS "new { Title = title, Description = description }", so the
         # shorter pattern would match a line this pass had just emitted.
@@ -2857,7 +2857,10 @@ Write-Host "mmca-module staged: $moduleFileCount files -> $moduleStaging"
 # by the same per-shape segments mmca-app applies to that file.
 $pagesRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages'
 $pageTestsRelative = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages'
-$clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+# The app's API client is one partial class: what every module shares in <App>ApiClient.cs, and each
+# module's calls in a file of its own beside it. The printed methods come from, and go into, the latter.
+$sharedClientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
+$clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'
 
 # The client calls each pattern's page makes. Checked below against the calls the seed pages really
 # make, so the table cannot drift from them. Tests names the test files a pattern ships beside its
@@ -2998,6 +3001,20 @@ if ($clientAxisLines.Count -eq 0) {
     throw "mmca-page: `$optionalAxisLines has no entry for $clientRelative, so the printed create and update methods would keep the description and owner arguments in every shape. Restore the entries."
 }
 
+# The first lines of a module's client file, printed with the methods, so a later module's file can be
+# made from the text alone: usings, namespace and the partial class, up to its opening brace.
+$clientOpening = [array]::IndexOf([string[]] $clientLines, '{')
+if ($clientOpening -lt 1 -or $clientLines[$clientOpening - 1] -cnotmatch '^public sealed partial class HelpdeskApiClient$' -or $clientLines[-1] -cne '}') {
+    throw "mmca-page prints the first and last lines of $clientRelative around the client methods, and that file is no longer one 'public sealed partial class HelpdeskApiClient' closed by its last line. Update stage.ps1."
+}
+$clientHead = @($clientLines[0..$clientOpening])
+if (@($clientHead | Where-Object { $_ -match 'template:(begin|end)' })) {
+    throw "mmca-page: a template marker sits above the class body in $clientRelative, and printed text has no conditional form."
+}
+if (-not (Select-String -Path (Join-Path $repoRoot $sharedClientRelative) -Pattern '^public sealed partial class HelpdeskApiClient\(' -CaseSensitive -Quiet)) {
+    throw "mmca-page tells the adopter that $sharedClientRelative declares a partial class, and it does not."
+}
+
 function Get-ClientMethodLines {
     param([string] $Name)
 
@@ -3113,10 +3130,13 @@ $generatedPostActions = @(
                 }
 
                 $text = @(
-                    "Add each method below that $clientRelative does not declare yet to that class, beside its other public methods (above the private helper). Skip one it already declares: every name carries the aggregate, so a method that is there already is this module's own."
-                    '---- client methods ----'
+                    "The calls of this module live in a file of their own, $clientRelative, a part of the application's client class. If that file does not exist yet, create it with everything between the two lines below. If it does, add each method the class does not declare yet, before the closing brace. Skip one that it already declares, in this file or in another one: every name carries the aggregate, so a method that is there already is this module's own."
+                    "The class has to be partial. In an application generated before that was so, $sharedClientRelative still says 'public sealed class HelpdeskApiClient': add the word partial before class there."
+                    '---- client file ----'
+                    ($clientHead -join "`n")
                     ($blocks -join "`n`n")
-                    '---- end of client methods ----'
+                    '}'
+                    '---- end of client file ----'
                 ) -join "`n"
 
                 $item = [ordered]@{}

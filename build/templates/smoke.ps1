@@ -367,8 +367,8 @@ function Assert-CamelChildField {
 }
 
 # mmca-page, generated the way an adopter generates it and wired up by following ITS OWN printed
-# instructions. The template changes no existing file: it prints the API client methods the page
-# calls, the UI host's reference to a later module and the using the client needs, so the proof that
+# instructions. The template changes no existing file: it prints the module's client file with the API
+# client methods the page calls and the UI host's reference to a later module, so the proof that
 # those instructions are right is to apply exactly what was printed and build. Always through the
 # explicit create verb: without it dotnet new reads a bare 'list' argument as its own list command.
 function Invoke-PageTemplate {
@@ -393,13 +393,11 @@ function Add-PrintedPageWireUp {
 
     $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
     $short = $AppName.Split('.')[-1]
-    $client = Join-Path $uiRoot "Services/${short}ApiClient.cs"
     $csproj = Join-Path $uiRoot "$AppName.UI.Web.csproj"
     $applied = @()
 
-    # The module reference and the client's using, as printed.
+    # The module reference, as printed.
     $reference = [regex]::Match($Printed, '<ProjectReference Include="[^"]+" />')
-    $using = [regex]::Match($Printed, '(?m)^\s+(using [\w.]+;)\s*$')
     if ($reference.Success) {
         $text = Get-Content $csproj -Raw
         if (-not $text.Contains($reference.Value)) {
@@ -411,22 +409,24 @@ function Add-PrintedPageWireUp {
             $applied += 'module reference'
         }
     }
-    if ($using.Success) {
-        $text = Get-Content $client -Raw
-        if (-not $text.Contains($using.Groups[1].Value)) {
-            $anchor = [regex]::Matches($text, '(?m)^using [^\r\n]*\r?\n')
-            $last = $anchor[$anchor.Count - 1]
-            $text = $text.Insert($last.Index + $last.Length, $using.Groups[1].Value + "`r`n")
-            Set-Content -Path $client -Value $text -NoNewline
-            $applied += 'client using'
-        }
-    }
 
-    # The client methods: each printed method the client does not declare yet goes in above the
-    # private helper, which is where the printed text says to put it.
-    $block = [regex]::Match($Printed, '(?s)---- client methods ----\r?\n(.*?)\r?\n---- end of client methods ----')
+    # The module's part of the API client. The printed text names the file and gives it whole: it is
+    # created as printed when it is not there, and otherwise each printed method that no part of the
+    # class declares yet goes in before its closing brace.
+    $block = [regex]::Match($Printed, '(?s)---- client file ----\r?\n(.*?\n\{)\r?\n(.*?)\r?\n\}\r?\n---- end of client file ----')
     if ($block.Success) {
-        $lines = $block.Groups[1].Value -split "\r?\n"
+        $named = [regex]::Match($Printed, "in a file of their own, (Source/Hosts/UI/$([regex]::Escape($AppName))\.UI\.Web/Services/${short}ApiClient\.\w+\.cs), a part of")
+        if (-not $named.Success) { throw "The printed client methods do not name the module's own client file, Services/${short}ApiClient.<Module>.cs." }
+        $client = Join-Path $AppRoot $named.Groups[1].Value
+        $shared = Join-Path $uiRoot "Services/${short}ApiClient.cs"
+        if ((Get-Content $shared -Raw) -cnotmatch "public sealed partial class ${short}ApiClient\(") { throw "$shared declares no partial class, so a module's client file cannot join it." }
+
+        if (-not (Test-Path $client)) {
+            Set-Content -Path $client -Value ((($block.Groups[1].Value -split "\r?\n") -join "`r`n") + "`r`n}`r`n") -NoNewline
+            $applied += Split-Path $client -Leaf
+        }
+
+        $lines = $block.Groups[2].Value -split "\r?\n"
         # A member starts at a column-four doc line or signature that follows a blank line; the blank
         # lines inside a method body sit before deeper-indented lines, so they never split one.
         $starts = @(for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -439,14 +439,16 @@ function Add-PrintedPageWireUp {
         })
 
         $text = Get-Content $client -Raw
+        $otherParts = (Get-ChildItem -Path (Split-Path $client) -File -Filter "${short}ApiClient*.cs" | Where-Object { $_.FullName -ne (Get-Item $client).FullName } | Get-Content -Raw) -join "`n"
         foreach ($method in $methods) {
             $name = [regex]::Match(($method -join "`n"), 'public Task<.+> (\w+)\(').Groups[1].Value
             if (-not $name) { throw "A printed client method has no recognizable signature:`n$($method -join "`n")" }
-            if ($text -match "public Task<.+> $name\(") { continue }
+            if ("$text`n$otherParts" -match "public Task<.+> $name\(") { continue }
 
-            $helper = [regex]::Match($text, '(?m)^    /// <summary>\r?\n    /// Builds a conditional PUT')
-            if (-not $helper.Success) { throw "$client has no private ConditionalPut helper to put the printed methods above." }
-            $text = $text.Insert($helper.Index, (($method -join "`r`n") + "`r`n`r`n"))
+            $close = [regex]::Match($text, '(?m)^\}\s*\z')
+            if (-not $close.Success) { throw "$client does not end in the closing brace of its class, so there is no place for the printed methods." }
+            $gap = if ($text.Substring(0, $close.Index) -match '\{\r?\n\z') { '' } else { "`r`n" }
+            $text = $text.Insert($close.Index, ($gap + ($method -join "`r`n") + "`r`n"))
             $applied += $name
         }
         Set-Content -Path $client -Value $text -NoNewline
@@ -3739,9 +3741,9 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
                     if (-not (Test-Path (Join-Path $journalPages $leaf))) { throw "No $leaf in the bilingual app." }
                 }
             }
-            $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.cs") -Raw
-            foreach ($aggregate in @($case.Aggregate, $secondAggregate)) {
-                if ($client -notmatch "public Task<Result> Add${aggregate}$($case.Child)Async\(") { throw "The client has no Add${aggregate}$($case.Child)Async." }
+            foreach ($owner in @(@{ Module = $case.Module; Aggregate = $case.Aggregate }, @{ Module = $secondModule; Aggregate = $secondAggregate })) {
+                $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.$($owner.Module).cs") -Raw
+                if ($client -notmatch "public Task<Result> Add$($owner.Aggregate)$($case.Child)Async\(") { throw "The client file of $($owner.Module) has no Add$($owner.Aggregate)$($case.Child)Async." }
             }
             Write-Host "  3 pages with Spanish resources; both modules' child methods side by side"
         }

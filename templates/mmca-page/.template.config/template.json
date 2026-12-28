@@ -302,7 +302,7 @@
       "applyFileRenamesToManualInstructions": true,
       "manualInstructions": [
         {
-          "text": "Skip this when Tickets is the module the solution was generated with. A module added later (build/add-module.ps1 or dotnet new mmca-module) is not referenced by the UI host yet, and the page and the client methods use its DTOs. Add\n    <ProjectReference Include=\"..\\..\\..\\Modules\\Tickets\\MMCA.Helpdesk.Tickets.Shared\\MMCA.Helpdesk.Tickets.Shared.csproj\" />\nto Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj, and\n    using MMCA.Helpdesk.Tickets.Shared.Tickets;\nto Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs. The page itself already carries that using."
+          "text": "Skip this when Tickets is the module the solution was generated with. A module added later (build/add-module.ps1 or dotnet new mmca-module) is not referenced by the UI host yet, and the page and the module's client file use its DTOs. Add\n    <ProjectReference Include=\"..\\..\\..\\Modules\\Tickets\\MMCA.Helpdesk.Tickets.Shared\\MMCA.Helpdesk.Tickets.Shared.csproj\" />\nto Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj. The page and the client file already carry the using for them."
         }
       ],
       "actionId": "AC1156F7-BB77-4DB8-B28F-24EEBCCA1E5C",
