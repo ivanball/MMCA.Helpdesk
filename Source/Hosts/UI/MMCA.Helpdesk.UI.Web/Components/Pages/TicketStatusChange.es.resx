@@ -24,6 +24,9 @@
   <data name="Loading" xml:space="preserve">
     <value>Cargando el ticket n.º {0} ...</value>
   </data>
+  <data name="Load.NotFound" xml:space="preserve">
+    <value>No se encontró el ticket n.º {0}.</value>
+  </data>
   <data name="Load.Failed" xml:space="preserve">
     <value>No se pudo cargar el ticket n.º {0}.</value>
   </data>

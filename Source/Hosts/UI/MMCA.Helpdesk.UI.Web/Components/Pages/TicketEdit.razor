@@ -3,6 +3,7 @@
 @* template:begin signIn *@
 @attribute [Authorize]
 @* template:end signIn *@
+@inherits MMCA.Common.UI.Pages.Common.DetailPageBase
 
 @* One page creates a ticket (/tickets/new) and edits one (/tickets/{Id}/edit). The state and the calls
    live in the code-behind (TicketEdit.razor.cs); this file is the markup alone. *@
@@ -31,16 +32,14 @@
 
 @if (!IsNew && _ticket is null)
 {
-    if (_loadFailed)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@L["Load.Failed", Id ?? 0]</MudAlert>
-    }
-    else
-    {
-        @* The framework's loading placeholder is a role="status" live region, so the wait is announced
-           rather than rendered as a silent line of text. *@
-        <PageLoadingState Label="@L["Loading", Id ?? 0].Value" />
-    }
+    @* The framework's body for a record that is not on the page yet: the loading placeholder (a
+       role="status" live region, so the wait is announced), "not found" for a missing ticket, or an
+       error with Retry when the call failed. *@
+    <DetailLoadStateContent State="LoadState"
+                            LoadingLabel="@L["Loading", Id ?? 0].Value"
+                            NotFoundMessage="@L["Load.NotFound", Id ?? 0].Value"
+                            FailedMessage="@L["Load.Failed", Id ?? 0].Value"
+                            OnRetry="ReloadAsync" />
 }
 else
 {

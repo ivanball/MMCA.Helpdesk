@@ -35,7 +35,6 @@ public partial class TicketEdit
     // template:end description
     private bool _busy;
     private bool _conflict;
-    private bool _loadFailed;
 
     // Validation state per field: the message the field shows, or null when it is valid. A rejected
     // save marks the control and puts focus on it rather than only raising a toast (WCAG 3.3.1 / 3.3.3).
@@ -78,7 +77,6 @@ public partial class TicketEdit
     {
         // The same instance serves both routes, so moving between them starts from a clean page.
         _conflict = false;
-        _loadFailed = false;
         ClearFieldErrors();
 
         if (Id is { } id)
@@ -122,13 +120,14 @@ public partial class TicketEdit
 
     private async Task<bool> LoadAsync(int id)
     {
+        var (token, generation) = BeginLoad();
         _busy = true;
         try
         {
-            // A missing ticket is a NotFound failure, not a null value, so the one branch below covers
-            // both "gone" and "the call failed".
-            var result = await Api.GetTicketAsync(id);
-            if (result.TryGetValue(out var ticket))
+            // CompleteLoad records the outcome for the page body and answers false for a failure and
+            // for a load a newer one superseded.
+            var result = await Api.GetTicketAsync(id, token);
+            if (CompleteLoad(generation, result) && result.TryGetValue(out var ticket))
             {
                 _ticket = ticket;
                 _title = ticket.Title;
@@ -138,8 +137,13 @@ public partial class TicketEdit
                 return true;
             }
 
-            _loadFailed = _ticket is null;
-            Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            // The page body states a failed first load; a failed reload leaves the form as it is, so
+            // only the toast says it.
+            if (_ticket is not null && LoadGuard.IsCurrent(generation))
+            {
+                Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            }
+
             return false;
         }
         finally
@@ -148,8 +152,9 @@ public partial class TicketEdit
         }
     }
 
-    // The conflict alert's action: read the current version again, replacing what the form holds with
-    // what is stored now. The alert stays when the read fails, so the user can try again.
+    // The conflict alert's action, and Retry after a failed first load: read the current version again,
+    // replacing what the form holds with what is stored now. The alert stays when the read fails, so
+    // the user can try again.
     private async Task ReloadAsync()
     {
         if (Id is not { } id)
