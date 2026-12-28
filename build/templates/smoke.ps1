@@ -1107,6 +1107,9 @@ function Get-SignInPresenceProblems {
     if ($uiSettingsText -and (Get-JsonMember ($uiSettingsText | ConvertFrom-Json) 'SameOriginApiProxy', 'ForwardApiRequests') -ne $false) {
         $problems += 'the UI host does not turn SameOriginApiProxy:ForwardApiRequests off, so its public address forwards /api to the API'
     }
+    if ($uiSettingsText -and (Get-JsonMember ($uiSettingsText | ConvertFrom-Json) 'SignIn', 'OfferPasswordReset') -ne $false) {
+        $problems += 'the UI host does not turn SignIn:OfferPasswordReset off, so the sign-in page leads to a password recovery the API does not have'
+    }
     $problems += @(Get-PageAuthorizationProblems -UiRoot $uiRoot -Pages @($Module) -SignedIn $true)
 
     # The orchestration project: the module's database and the two generated secrets.
