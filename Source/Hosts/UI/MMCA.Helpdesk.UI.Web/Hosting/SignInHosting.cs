@@ -36,7 +36,13 @@ internal static class SignInHosting
     ///   the framework's <c>mmca-auth-cookie.js</c> (loaded by <c>App.razor</c>) posts an opaque value to
     ///   <c>/auth/session-cookie/handoff</c>, and that answer sets the cookies. It replaces the cookie sync
     ///   and the token refresher registered before it, so it comes after both. Its <c>/api/**</c>
-    ///   forwarding is refused (<see cref="ApiPrefixRefusal"/>).</item>
+    ///   forwarding is off (<c>SameOriginApiProxy:ForwardApiRequests</c> in <c>appsettings.json</c>):
+    ///   the path answers 404 and the API is never called.
+    ///   template:begin tenancy
+    ///   Keep it off: the API trusts the <c>X-Tenant-Id</c> header because this host's server-side
+    ///   clients are its one caller, and a forwarded request would let anyone name a tenant.
+    ///   template:end tenancy
+    ///   </item>
     /// </list>
     /// template:begin tenancySwap
     /// The API resolves the tenant from the <c>X-Tenant-Id</c> header this host sets, on sign-in and on
@@ -105,8 +111,7 @@ internal static class SignInHosting
     /// (<c>DELETE /auth/session-cookie</c>, which also ends the refresh session at the API, best effort),
     /// the claims-only session read, and the protected handoffs (<c>POST /auth/session-cookie/handoff</c>
     /// sets the session cookies after a sign-in on the circuit, <c>POST /auth/session/handoff</c> gives the
-    /// circuit its token from them), plus the proxy's route, which <see cref="ApiPrefixRefusal"/> keeps
-    /// from ever being reached.
+    /// circuit its token from them), plus the proxy's <c>/api/**</c> route, which answers 404 here.
     /// </summary>
     /// <param name="endpoints">The host's endpoints.</param>
     /// <returns>The same endpoints.</returns>

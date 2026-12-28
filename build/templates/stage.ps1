@@ -955,7 +955,6 @@ $tenancyAlternatives = @(
     @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'web-program.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'ui-program.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/SignInHosting.cs'; Marker = 'tenancySwap'; Snippet = 'ui-sign-in-hosting.txt' }
-    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiPrefixRefusal.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-prefix-refusal.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-client.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/Ticket.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/TicketComment.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket-comment.txt' }

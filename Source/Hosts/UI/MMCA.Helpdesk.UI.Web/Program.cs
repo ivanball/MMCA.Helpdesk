@@ -186,12 +186,6 @@ app.UseCommonSecurityHeaders();
 // Ahead of the exception handler, so a throttled request answers 429 without rendering a page.
 app.UseUiRateLimiting();
 
-// template:begin signIn
-// Nothing under the same-origin proxy's path prefix (/api) is served, ahead of the session refresh and
-// the proxy's route, so no such request reaches the API (Hosting/ApiPrefixRefusal.cs).
-app.UseApiPrefixRefusal();
-
-// template:end signIn
 // HSTS comes from the security headers above (outside Development), so there is no UseHsts here.
 if (!app.Environment.IsDevelopment())
 {

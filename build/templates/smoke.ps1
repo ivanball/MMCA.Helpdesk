@@ -646,12 +646,12 @@ $signInNotePattern = 'sign-in option'
 
 # None of these may appear in ANY generated file of an app without sign-in, documents, resources and
 # copy-only files included: the API host's issuer and its role grants, the first administrator, the
-# local stack's two generated secrets, the UI host's sign-in wiring, its account helper, its router
-# and its bearer handler, and the token settings in both spellings.
+# local stack's two generated secrets, the UI host's sign-in wiring, its proxy setting, its account
+# helper, its router and its bearer handler, and the token settings in both spellings.
 $signInOnlyNames = @(
     'AddCommonAuthentication', 'IdentityPermissions', 'FirstAdministrator', 'jwt-signing-key',
     'first-administrator-password', 'SignInHosting', 'SignedInAccount', 'AuthorizeRouteView',
-    'AuthDelegatingHandler', 'Jwt__', '"Jwt"'
+    'AuthDelegatingHandler', 'SameOriginApiProxy', 'Jwt__', '"Jwt"'
 )
 
 # The deploy recipe's names for sign-in. A recipe without sign-in carries none of them in any of its
@@ -1103,6 +1103,10 @@ function Get-SignInPresenceProblems {
     $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
     if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Program.cs") -notmatch 'AuthDelegatingHandler') { $problems += 'the UI host puts no AuthDelegatingHandler on its typed client' }
     if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Components/Routes.razor") -notmatch 'AuthorizeRouteView') { $problems += 'the UI router is not an AuthorizeRouteView' }
+    $uiSettingsText = & $read "Source/Hosts/UI/$AppName.UI.Web/appsettings.json"
+    if ($uiSettingsText -and (Get-JsonMember ($uiSettingsText | ConvertFrom-Json) 'SameOriginApiProxy', 'ForwardApiRequests') -ne $false) {
+        $problems += 'the UI host does not turn SameOriginApiProxy:ForwardApiRequests off, so its public address forwards /api to the API'
+    }
     $problems += @(Get-PageAuthorizationProblems -UiRoot $uiRoot -Pages @($Module) -SignedIn $true)
 
     # The orchestration project: the module's database and the two generated secrets.
