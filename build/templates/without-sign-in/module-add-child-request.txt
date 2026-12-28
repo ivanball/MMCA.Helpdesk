@@ -1,0 +1,5 @@
+/// </summary>
+/// <param name="AuthorUserId">The user id of the comment author.</param>
+/// <param name="Body">The comment text.</param>
+public sealed record AddCommentRequest(
+    int AuthorUserId,

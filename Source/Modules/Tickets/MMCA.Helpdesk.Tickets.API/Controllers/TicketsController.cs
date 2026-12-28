@@ -12,6 +12,9 @@ using MMCA.Common.Application.Interfaces.Mapping;
 using MMCA.Common.Application.UseCases.Contracts;
 using MMCA.Common.Application.UseCases.Crud;
 using MMCA.Common.Shared.Abstractions;
+// template:begin signInChild
+using MMCA.Common.Shared.Auth;
+// template:end signInChild
 // template:begin child
 using MMCA.Helpdesk.Tickets.Application.Tickets.UseCases.AddComment;
 // template:end child
@@ -182,6 +185,10 @@ public sealed class TicketsController(
     /// <summary>
     /// Adds a comment to a ticket. <c>[Idempotent]</c> for the same reason the create action is: a
     /// retried POST must not append the same comment twice.
+    /// template:begin signIn
+    /// The author is the signed-in caller, never a value the request names; a caller whose token
+    /// carries no user id gets 401.
+    /// template:end signIn
     /// </summary>
     [HttpPost("{id}/comments")]
     [Idempotent]
@@ -195,9 +202,16 @@ public sealed class TicketsController(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // template:begin signInSwapAlso
+        if (User.GetUserId() is not { } authorUserId)
+        {
+            return Unauthorized();
+        }
+
         var result = await addCommentHandler.HandleAsync(
-            new AddCommentCommand(id, request.Body, request.AuthorUserId),
+            new AddCommentCommand(id, request.Body, authorUserId),
             cancellationToken).ConfigureAwait(false);
+        // template:end signInSwapAlso
         if (result.IsFailure)
         {
             return HandleFailure(result.Errors);

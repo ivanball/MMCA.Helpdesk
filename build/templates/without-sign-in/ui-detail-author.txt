@@ -1,0 +1,1 @@
+            var result = await Api.AddTicketCommentAsync(Id, _newComment, authorUserId: 1);

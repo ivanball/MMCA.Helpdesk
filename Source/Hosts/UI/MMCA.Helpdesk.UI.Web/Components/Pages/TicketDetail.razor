@@ -367,7 +367,9 @@ else
         _busy = true;
         try
         {
-            var result = await Api.AddTicketCommentAsync(Id, _newComment, authorUserId: 1);
+            @* template:begin signInSwap *@
+            var result = await Api.AddTicketCommentAsync(Id, _newComment);
+            @* template:end signInSwap *@
             if (result.IsSuccess)
             {
                 // Cleared through the control, not by assigning the bound field: a value pushed in from
