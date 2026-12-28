@@ -14,10 +14,10 @@ namespace MMCA.Helpdesk.Integration.Tests.Infrastructure;
 /// the data is reset before each test and the database is dropped on disposal.
 /// template:begin tenancy
 /// <para>
-/// The host's settings give the second sample tenant a database of its own. Here that override is
-/// pointed at the SAME throwaway database as everything else, so both tenants share one set of tables
-/// and the only thing separating their rows is the framework's tenant filter and save interceptor.
-/// That is the point: a test over two databases would pass with the filter switched off.
+/// The host's settings give the second sample tenant a database of its own. The framework's fixture
+/// points that override at the SAME throwaway database as everything else, so both tenants share one
+/// set of tables and the only thing separating their rows is the framework's tenant filter and save
+/// interceptor. That is the point: a test over two databases would pass with the filter switched off.
 /// </para>
 /// template:end tenancy
 /// </summary>
@@ -27,7 +27,7 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
     /// <summary>The first sample tenant, which shares the pooled database in the host's settings.</summary>
     public const string FirstTenant = "acme";
 
-    /// <summary>The second sample tenant, whose database-per-tenant override is re-pointed here.</summary>
+    /// <summary>The second sample tenant, which has a database of its own in the host's settings.</summary>
     public const string SecondTenant = "globex";
 
     // template:end tenancy
@@ -61,20 +61,13 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
 
     /// <inheritdoc />
     protected override WebApplicationFactory<Program> CreateFactory() => new();
-    // template:begin signInOrTenancy
+    // template:begin signIn
 
     /// <inheritdoc />
     protected override void ConfigureTestEnvironment(Action<string, string?> setEnvironmentVariable)
     {
         ArgumentNullException.ThrowIfNull(setEnvironmentVariable);
 
-        // template:begin tenancy
-        setEnvironmentVariable(
-            $"Tenancy__Tenants__{SecondTenant}__DataSources__Default__SQLServerConnectionString",
-            ConnectionString);
-
-        // template:end tenancy
-        // template:begin signIn
         // Sign-in: the host signs its tokens with HS256 from a key generated for this run, and seeds
         // its first administrator from settings whose password is generated for this run too.
         setEnvironmentVariable("Jwt__SigningAlgorithm", "HS256");
@@ -85,7 +78,6 @@ public sealed class HelpdeskIntegrationTestFixture : SqlServerIntegrationTestFix
         // template:begin tenancy
         setEnvironmentVariable("FirstAdministrator__Tenant", AdministratorTenant);
         // template:end tenancy
-        // template:end signIn
     }
-    // template:end signInOrTenancy
+    // template:end signIn
 }

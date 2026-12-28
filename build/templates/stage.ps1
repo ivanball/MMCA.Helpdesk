@@ -224,9 +224,6 @@ $markerConditions = @{
     'signInTenancy'     = '(includeSignIn && !noTenancy)'
     'signInTenancySwap' = '(includeSignIn && !noTenancy)'
     'signInNoTenancy'   = '(includeSignIn && noTenancy)'
-    # The integration fixture's environment override: it sets the second sample tenant's database and
-    # the sign-in settings, so with neither it is the base's empty override and leaves.
-    'signInOrTenancy'   = '(includeSignIn || !noTenancy)'
     # The broker (--broker), mmca-app's alone: one effective symbol, includeBroker, which the template
     # computes from the option, the engine and the orchestration project. 'broker' is a plain removal
     # and may repeat in a file; where a passage must exist in both shapes and differ, the seed holds the
