@@ -4055,6 +4055,11 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         Assert-Match $map ([regex]::Escape("Module(`"$newModule`",")) 'architecture map lines' 5
         Assert-Match $map ([regex]::Escape("typeof($appName.$newModule.API.Controllers.${newModule}Controller)")) 'architecture map API type'
 
+        # 5b. the design-time factory check: the module's migrations project is compared with the host's
+        # settings, and built first. Left out, its framework-table flags drift with every test green.
+        Assert-Match $archCsproj ([regex]::Escape("$appName.Migrations.SqlServer.$newModule.csproj`" ReferenceOutputAssembly=`"false`"")) 'architecture-test build order of the migrations project'
+        Assert-Match "Tests/Architecture/$appName.Architecture.Tests/DesignTimeFactoryHostSettingsTests.cs" ([regex]::Escape("(`"Source/Hosting/$appName.Migrations.SqlServer.$newModule`", ApiHost),")) 'design-time factory pair'
+
         # 6. host error resources: the one registration ModuleLoader does not do for you.
         $program = "Source/Hosts/$appName.Web/Program.cs"
         Assert-Match $program ([regex]::Escape("using $appName.$newModule.API.Resources;")) 'error-resources using'
@@ -4074,7 +4079,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         $contract = "Tests/Architecture/$appName.Architecture.Tests/ArchitectureTests.cs"
         Assert-Match $contract ([regex]::Escape("$newModule.$newAggregate$newEventVerb.v1 { ${newAggregate}Id:Int32 }")) 'frozen wire-contract entry'
 
-        Write-Host "  solution, both csproj files, the alias link, the map, Program.cs, the AppHost and the wire contract"
+        Write-Host "  solution, both csproj files, the alias link, the map, the design-time factory check, Program.cs, the AppHost and the wire contract"
     }
 
     # The AppHost gave the new module its own database two assertions up; the deploy recipe has to
