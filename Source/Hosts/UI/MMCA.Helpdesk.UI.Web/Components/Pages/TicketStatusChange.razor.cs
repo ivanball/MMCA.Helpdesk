@@ -4,6 +4,7 @@ using Microsoft.Extensions.Localization;
 using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.UI.Common;
 using MMCA.Common.UI.Common.Interfaces;
+using MMCA.Common.UI.Services.Navigation;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Services;
 
@@ -35,8 +36,8 @@ public partial class TicketStatusChange
 
     /// <summary>
     /// Gets or sets where to go back to: an app-relative path such as <c>/tickets</c>. Anything else
-    /// (an absolute address, a protocol-relative one) is ignored, so the page cannot be made to send
-    /// the user off the site.
+    /// (an absolute address, a protocol-relative one, a path with a backslash or a control character)
+    /// is ignored, so the page cannot be made to send the user off the site.
     /// </summary>
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnPath { get; set; }
@@ -49,9 +50,8 @@ public partial class TicketStatusChange
 
     [Inject] private IStringLocalizer<TicketStatusChange> L { get; set; } = default!;
 
-    private string ReturnTarget => IsAppRelative(ReturnPath)
-        ? ReturnPath!
-        : string.Create(CultureInfo.InvariantCulture, $"/tickets/{Id}");
+    private string ReturnTarget =>
+        ReturnUrlProtector.Sanitize(ReturnPath, string.Create(CultureInfo.InvariantCulture, $"/tickets/{Id}"));
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
@@ -65,11 +65,6 @@ public partial class TicketStatusChange
 
         await LoadAsync();
     }
-
-    // One leading slash and no second one (or backslash, which browsers read as a slash): a path on
-    // this site, never "//host/..." or a scheme.
-    private static bool IsAppRelative(string? path) =>
-        path is { Length: > 0 } && path[0] == '/' && (path.Length == 1 || path[1] is not ('/' or '\\'));
 
     private async Task<bool> LoadAsync()
     {
