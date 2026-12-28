@@ -899,6 +899,8 @@ $signInAlternatives = @(
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-pii-inventory-note.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwap'; Snippet = 'test-audit-history-summary.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsControllerCommentAuthorTests.cs'; Marker = 'signInSwap'; Snippet = 'test-controller-child-author.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs'; Marker = 'signInSwap'; Snippet = 'test-ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
     # Not a restored text: the round trip was written after sign-in, so its anonymous request helpers

@@ -9,6 +9,10 @@
 
 ==== next swap ====
         var member = await callers.RegisteredMemberAsync();
+        var someoneElse = await callers.RegisteredMemberAsync();
+
+==== next swap ====
+        var member = await callers.RegisteredMemberAsync();
 
 ==== next swap ====
         using var response = await callers.Visitor().SendAsync(HttpMethod.Get, TicketHistoryPath);
