@@ -25,7 +25,8 @@ namespace MMCA.Helpdesk.UI.Web.Components.Pages;
 ///   current one) shows an alert that offers to reload the ticket. The page never retries the write
 ///   with the newer version on its own, so nothing is overwritten silently.</item>
 /// </list>
-/// Leaving with typed text that was not saved asks first (<c>UnsavedChangesGuard</c>).
+/// Leaving with typed text that was not saved asks first (<c>UnsavedChangesGuard</c>). A save the person
+/// did not wait for is not cancelled: its toast still says how it ended, and nothing else happens.
 /// </summary>
 public partial class TicketEdit
 {
@@ -96,6 +97,7 @@ public partial class TicketEdit
         // template:begin description
         _description = string.Empty;
         // template:end description
+        _busy = false;
         ClearDirty();
     }
 
@@ -172,6 +174,9 @@ public partial class TicketEdit
             return;
         }
 
+        // The page token as the save starts. It is cancelled when the person leaves: for another page, or
+        // for another ticket's form, which this same instance then shows.
+        var pageToken = PageToken;
         _busy = true;
         try
         {
@@ -186,12 +191,16 @@ public partial class TicketEdit
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
     private async Task CreateAsync()
     {
+        var pageToken = PageToken;
         // template:begin signInSwap
         // template:begin owner
         // The requester is the person who is signed in, as on the list page's quick form.
@@ -201,12 +210,20 @@ public partial class TicketEdit
         if (result.TryGetValue(out var created))
         {
             Toast.Success(L["Snackbar.Opened"]);
-            ClearDirty();
-            Nav.NavigateTo(DetailUrl(created.Id));
+            if (!pageToken.IsCancellationRequested)
+            {
+                ClearDirty();
+                Nav.NavigateTo(DetailUrl(created.Id));
+            }
+
             return;
         }
 
-        await ShowRefusalAsync(result, L["Snackbar.OpenFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+        Toast.Error(L["Snackbar.OpenFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+        if (!pageToken.IsCancellationRequested)
+        {
+            await ShowFieldErrorsAsync(result);
+        }
     }
 
     private async Task UpdateAsync(int id)
@@ -219,33 +236,42 @@ public partial class TicketEdit
             return;
         }
 
+        var pageToken = PageToken;
         var result = await Api.UpdateTicketAsync(id, _title, _description, ticket.RowVersion);
         if (result.IsSuccess)
         {
             Toast.Success(L["Snackbar.Updated"]);
-            ClearDirty();
-            Nav.NavigateTo(DetailUrl(id));
+            if (!pageToken.IsCancellationRequested)
+            {
+                ClearDirty();
+                Nav.NavigateTo(DetailUrl(id));
+            }
+
             return;
         }
 
-        // The API answers a stale version with 412 and a Conflict error; the alert takes it from here.
-        if (result.HasErrorType(ErrorType.Conflict))
+        // The API answers a stale version with 412 and a Conflict error; the alert takes it from here,
+        // unless the person left and would never see it.
+        if (result.HasErrorType(ErrorType.Conflict) && !pageToken.IsCancellationRequested)
         {
             _conflict = true;
             return;
         }
 
-        await ShowRefusalAsync(result, L["Snackbar.UpdateFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+        Toast.Error(L["Snackbar.UpdateFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+        if (!pageToken.IsCancellationRequested)
+        {
+            await ShowFieldErrorsAsync(result);
+        }
     }
 
-    private Task ShowRefusalAsync(Result result, string toast)
+    private Task ShowFieldErrorsAsync(Result result)
     {
         // The messages the API sent for one field, verbatim: they arrive translated already.
         _titleError = result.FieldErrorMessage(nameof(TicketDTO.Title));
         // template:begin description
         _descriptionError = result.FieldErrorMessage(nameof(TicketDTO.Description));
         // template:end description
-        Toast.Error(toast);
         return FocusFirstInvalidAsync();
     }
 

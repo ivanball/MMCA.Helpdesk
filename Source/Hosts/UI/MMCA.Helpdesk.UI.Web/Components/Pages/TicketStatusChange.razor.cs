@@ -22,6 +22,8 @@ namespace MMCA.Helpdesk.UI.Web.Components.Pages;
 ///   the current one) shows an alert that offers to reload the ticket. The page never retries the
 ///   write with the newer version on its own, so nothing is overwritten silently.</item>
 /// </list>
+/// A change the person did not wait for is not cancelled: its toast still says how it ended, and nothing
+/// else happens.
 /// </summary>
 public partial class TicketStatusChange
 {
@@ -116,6 +118,9 @@ public partial class TicketStatusChange
             return;
         }
 
+        // The page token as the save starts. It is cancelled when the person leaves: for another page, or
+        // for the same page of another ticket, which this same instance then shows.
+        var pageToken = PageToken;
         _conflict = false;
         _busy = true;
         try
@@ -124,12 +129,17 @@ public partial class TicketStatusChange
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.StatusUpdated"]);
-                Nav.NavigateTo(ReturnTarget);
+                if (!pageToken.IsCancellationRequested)
+                {
+                    Nav.NavigateTo(ReturnTarget);
+                }
+
                 return;
             }
 
-            // The API answers a stale version with 412 and a Conflict error; the alert takes it from here.
-            if (result.HasErrorType(ErrorType.Conflict))
+            // The API answers a stale version with 412 and a Conflict error; the alert takes it from here,
+            // unless the person left and would never see it.
+            if (result.HasErrorType(ErrorType.Conflict) && !pageToken.IsCancellationRequested)
             {
                 _conflict = true;
                 return;
@@ -139,7 +149,10 @@ public partial class TicketStatusChange
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 }
