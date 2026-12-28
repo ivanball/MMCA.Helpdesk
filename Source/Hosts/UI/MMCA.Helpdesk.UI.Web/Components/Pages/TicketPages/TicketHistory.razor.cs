@@ -5,7 +5,7 @@ using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.Shared.Auditing;
 using MMCA.Common.UI.Services.Auditing;
 
-namespace MMCA.Helpdesk.UI.Web.Components.Pages;
+namespace MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 
 /// <summary>
 /// The change history of one ticket, a read-only report: the framework's <c>AuditHistoryPanel</c>

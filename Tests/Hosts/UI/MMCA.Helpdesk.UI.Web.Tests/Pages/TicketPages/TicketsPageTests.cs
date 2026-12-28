@@ -16,9 +16,9 @@ using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using Xunit;
-using TicketsPage = MMCA.Helpdesk.UI.Web.Components.Pages.Tickets;
+using TicketsPage = MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages.Tickets;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// The open-ticket form on the list page. A successful submit clears the form, and the cleared form

@@ -10,10 +10,10 @@ using MMCA.Common.Shared.Auditing;
 using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Resources;
 using MMCA.Common.UI.Services.Auditing;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using Xunit;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// The ticket history report. It must ask the framework's audit history service for THIS ticket,

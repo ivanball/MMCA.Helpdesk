@@ -506,11 +506,11 @@
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/ChangeTicketStatusHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Status/TicketStatusContractTests.cs",
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketStatusColumnTests.cs",
-            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor",
-            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.razor.cs",
-            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.resx",
-            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketStatusChange.es.resx",
-            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketStatusChangePageTests.cs"
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketStatusChange.razor",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketStatusChange.razor.cs",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketStatusChange.resx",
+            "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketStatusChange.es.resx",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages/TicketStatusChangePageTests.cs"
           ]
         },
         {
@@ -616,7 +616,7 @@
             "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsSignInRequiredTests.cs",
             "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/SignIn/**",
             "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Hosting/TicketsApiBearerTests.cs",
-            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages/TicketRequesterTests.cs",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Identity/**",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/ApiCallers.cs",
             "Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tickets/TicketsSignInEndToEndTests.cs"
@@ -759,7 +759,7 @@
           "comment": "--sign-in with --no-owner: the page test proving the signed-in account becomes the requester has no requester to check, so it goes with the owner axis. Without sign-in the modifier above has already removed it.",
           "condition": "(noOwner)",
           "exclude": [
-            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketRequesterTests.cs"
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages/TicketRequesterTests.cs"
           ]
         }
       ],

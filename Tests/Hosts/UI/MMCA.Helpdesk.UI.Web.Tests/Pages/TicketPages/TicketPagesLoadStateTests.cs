@@ -11,12 +11,12 @@ using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.Testing.UI.Pages;
 using MMCA.Common.UI.Common.Interfaces;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using Xunit;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// What each page that opens one ticket shows while the ticket is not on the page: the wait, "not

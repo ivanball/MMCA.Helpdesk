@@ -997,8 +997,10 @@ function Get-PageAuthorizationProblems {
     param([string] $UiRoot, [string[]] $Pages, [bool] $SignedIn)
 
     foreach ($page in $Pages) {
-        $path = Join-Path $UiRoot "Components/Pages/$page.razor"
-        if (-not (Test-Path $path)) { "no page $page.razor under $UiRoot"; continue }
+        # Each page is in its aggregate's folder; the name alone finds it, and only once.
+        $found = @(Get-ChildItem -Path (Join-Path $UiRoot 'Components/Pages') -Recurse -File -Filter "$page.razor")
+        if ($found.Count -ne 1) { "$($found.Count) pages named $page.razor under $UiRoot, expected 1"; continue }
+        $path = $found[0].FullName
         $authorized = Test-PageAuthorized -PagePath $path -UiRoot $UiRoot
         if ($SignedIn -and -not $authorized) { "$page.razor carries no [Authorize] (on the page, its code-behind or an _Imports.razor above it) in an app with sign-in" }
         if (-not $SignedIn -and $authorized) { "$page.razor carries [Authorize] in an app without sign-in" }
@@ -3735,7 +3737,7 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
                 Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
             }
 
-            $journalPages = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+            $journalPages = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages/${secondAggregate}Pages"
             foreach ($page in @($secondModule, "${secondAggregate}Detail", "${secondAggregate}StatusChange")) {
                 foreach ($leaf in @("$page.razor", "$page.resx", "$page.es.resx")) {
                     if (-not (Test-Path (Join-Path $journalPages $leaf))) { throw "No $leaf in the bilingual app." }
@@ -4270,8 +4272,10 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     $pageFlags = @('--app', $appName, '--module', $newModule, '--aggregate', $newAggregate, '--child', $newChild,
         '--title', $newTitle, '--event-verb', $newEventVerb, '--no-owner', '--no-description')
     if ($case.NoSpanish) { $pageFlags += '--no-spanish' }
-    $pagesDir = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
-    $pageTestsDir = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/Pages"
+    $allPagesDir = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+    $allPageTestsDir = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/Pages"
+    $pagesDir = Join-Path $allPagesDir "${newAggregate}Pages"
+    $pageTestsDir = Join-Path $allPageTestsDir "${newAggregate}Pages"
     $pageNames = [ordered]@{
         list = $newModule; detail = "${newAggregate}Detail"; edit = "${newAggregate}Edit"
         report = "${newAggregate}History"; task = "${newAggregate}StatusChange"
@@ -4290,7 +4294,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         foreach ($pattern in $pageNames.Keys) {
             $page = $pageNames[$pattern]
             $expected = @((Join-Path $pagesDir "$page.razor"), (Join-Path $pagesDir "$page.resx"), (Join-Path $pageTestsDir "${page}PageTests.cs"))
-            $leaving = Join-Path $pageTestsDir "Leaving/${page}LeavingTests.cs"
+            $leaving = Join-Path $pageTestsDir "${page}LeavingTests.cs"
             $hasLeaving = @('detail', 'edit') -contains $pattern
             if ($hasLeaving) { $expected += $leaving }
             foreach ($file in $expected) {
@@ -4334,7 +4338,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     # module without a status gets no page and a note; and a page that already exists (the first
     # module's history page, which mmca-app wrote) is never overwritten: dotnet new refuses first.
     Invoke-Step "mmca-page refusals in $appName" {
-        $before = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+        $before = @(Get-ChildItem -Path $allPagesDir, $allPageTestsDir -Recurse -File).Count
 
         $noStatusArgs = @('--app', $appName, '--module', $case.Module, '--aggregate', $case.Aggregate, '--no-status', '--flat', '--no-owner')
         if ($case.Title) { $noStatusArgs += @('--title', $case.Title) }
@@ -4342,7 +4346,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         $note = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'task' -TemplateArgs $noStatusArgs
         if ($note -notmatch 'no page was written') { throw "--pattern task --no-status printed no note saying why nothing was generated." }
 
-        $history = Join-Path $pagesDir "$($case.Aggregate)History.razor"
+        $history = Join-Path $allPagesDir "$($case.Aggregate)Pages/$($case.Aggregate)History.razor"
         $historyBefore = Get-Content $history -Raw
         Push-Location $appRoot
         try {
@@ -4355,7 +4359,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         if ($refusedExit -eq 0) { throw "mmca-page overwrote the first module's existing history page:`n  $($refused -join "`n  ")" }
         if ((Get-Content $history -Raw) -ne $historyBefore) { throw "The refused run still changed $history." }
 
-        $after = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+        $after = @(Get-ChildItem -Path $allPagesDir, $allPageTestsDir -Recurse -File).Count
         if ($after -ne $before) { throw "A refused mmca-page run wrote $($after - $before) file(s)." }
         Write-Host "  task without a status: no file and the note; an existing page: refused, unchanged"
     }

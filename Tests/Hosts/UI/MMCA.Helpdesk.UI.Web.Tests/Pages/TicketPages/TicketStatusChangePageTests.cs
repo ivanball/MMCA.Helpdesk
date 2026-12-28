@@ -14,13 +14,13 @@ using MMCA.Common.Shared.Http;
 using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Common.Interfaces;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using MudBlazor;
 using Xunit;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// The task page that changes one ticket's status and returns. Judged by what the user sees (the

@@ -8,7 +8,7 @@ using MMCA.Common.UI.Services.Navigation;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Services;
 
-namespace MMCA.Helpdesk.UI.Web.Components.Pages;
+namespace MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 
 /// <summary>
 /// A task page: it performs ONE command on ONE ticket, changing its status, and then returns the user

@@ -14,14 +14,14 @@ using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Common.Interfaces;
 using MMCA.Common.UI.Components.Forms;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using MudBlazor;
 using MudBlazor.Extensions;
 using Xunit;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages.Leaving;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// A save of the create-and-edit page that ends after the person left it. Every case holds the write

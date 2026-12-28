@@ -178,7 +178,8 @@ through the whole sequence.
 - Feature by folder, use case by leaf: Domain, Application and Shared lead with the feature folder
   (`<Module>/`); API, UI and Infrastructure lead with a technical root (`Controllers/`, `Pages/`,
   `Persistence/`). Follow the layout the module already has rather than inventing a second one.
-  One use case per `<Module>/UseCases/<UseCase>/` folder.
+  One use case per `<Module>/UseCases/<UseCase>/` folder. The pages of one aggregate share
+  `Components/Pages/<Aggregate>Pages/` in the UI host, their tests `Pages/<Aggregate>Pages/`.
 - At most 12 direct code files per folder (`FolderWidthTests`); split by concern before that.
 - Never name a sub-folder `Domain`, `Application`, `Infrastructure`, `API` or `UI` inside a module
   project: the module name is derived from those namespace segments.

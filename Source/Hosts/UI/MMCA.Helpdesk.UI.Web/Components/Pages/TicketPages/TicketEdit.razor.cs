@@ -11,7 +11,7 @@ using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Services;
 using MudBlazor;
 
-namespace MMCA.Helpdesk.UI.Web.Components.Pages;
+namespace MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 
 /// <summary>
 /// The create-and-edit page of a ticket: <c>/tickets/new</c> creates one, <c>/tickets/{Id}/edit</c>

@@ -787,7 +787,7 @@ $optionAlternatives = @(
     # one required-field message, and a one-statement block body fails the Release build on IDE0022
     # (a method) or IDE0053 (a lambda). mmca-page stages both files and applies these entries too.
     @{
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketEdit.razor.cs'
         Marker = 'descriptionPair'
         Alternative = 'singleField'
         Lines = @(
@@ -795,7 +795,7 @@ $optionAlternatives = @(
         )
     },
     @{
-        Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketsPageTests.cs'
+        Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages/TicketsPageTests.cs'
         Marker = 'descriptionPair'
         Alternative = 'singleField'
         Lines = @(
@@ -805,7 +805,7 @@ $optionAlternatives = @(
     # The delete confirmation says what goes with the aggregate, and a flat one owns nothing. The
     # two characters outside ASCII are written by code so this script stays plain ASCII.
     @{
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.resx'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/Tickets.resx'
         Marker = 'child'
         Alternative = 'childless'
         Lines = @(
@@ -815,7 +815,7 @@ $optionAlternatives = @(
         )
     },
     @{
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.es.resx'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/Tickets.es.resx'
         Marker = 'child'
         Alternative = 'childless'
         Lines = @(
@@ -825,7 +825,7 @@ $optionAlternatives = @(
         )
     },
     @{
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.resx'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketDetail.resx'
         Marker = 'child'
         Alternative = 'childless'
         Lines = @(
@@ -835,7 +835,7 @@ $optionAlternatives = @(
         )
     },
     @{
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.es.resx'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketDetail.es.resx'
         Marker = 'child'
         Alternative = 'childless'
         Lines = @(
@@ -879,15 +879,15 @@ $signInAlternatives = @(
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'signInSwap'; Snippet = 'ui-program-api-client.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/MMCA.Helpdesk.UI.Web.csproj'; Marker = 'signInSwap'; Snippet = 'ui-project-note.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Routes.razor'; Marker = 'signInSwap'; Snippet = 'ui-routes.txt' }
-    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'; Marker = 'signInSwap'; Snippet = 'ui-list-requester.txt' }
-    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'; Marker = 'signInSwap'; Snippet = 'ui-edit-requester.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/Tickets.razor'; Marker = 'signInSwap'; Snippet = 'ui-list-requester.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketEdit.razor.cs'; Marker = 'signInSwap'; Snippet = 'ui-edit-requester.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwap'; Snippet = 'module-controller-attribute.txt' }
     # The author of a new child: the signed-in caller, decided by the API, or without sign-in the number
     # the page sends. $clientMethodSignInSnippets prints the client method's two forms for mmca-page.
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwapAlso'; Snippet = 'module-controller-add-child.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Shared/Tickets/AddCommentRequest.cs'; Marker = 'signInSwap'; Snippet = 'module-add-child-request.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.Tickets.cs'; Marker = 'signInSwap'; Snippet = 'ui-client-add-child.txt' }
-    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor'; Marker = 'signInSwap'; Snippet = 'ui-detail-author.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketDetail.razor'; Marker = 'signInSwap'; Snippet = 'ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwapAlso'; Snippet = 'audit-history-usings.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwap'; Snippet = 'audit-history-attribute.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-anonymous-endpoints-summary.txt' }
@@ -897,7 +897,7 @@ $signInAlternatives = @(
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwap'; Snippet = 'test-audit-history-summary.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsControllerCommentAuthorTests.cs'; Marker = 'signInSwap'; Snippet = 'test-controller-child-author.txt' }
-    @{ Scope = @('app', 'page'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs'; Marker = 'signInSwap'; Snippet = 'test-ui-detail-author.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages/TicketDetailPageTests.cs'; Marker = 'signInSwap'; Snippet = 'test-ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
     # Not a restored text: the round trip was written after sign-in, so its anonymous request helpers
@@ -2013,7 +2013,7 @@ $optionalAxisLines = @(
         Scope = 'ui'
         # Two lines once the sign-in alternative is injected: the seed's (the signed-in person) and
         # the one without sign-in (the placeholder user 1), each in its own region.
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/Tickets.razor'
         Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
         Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
@@ -2021,7 +2021,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'ui'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketDetail.razor'
         Anchor = 'await Api\.UpdateTicketAsync\(Id, _title, _description, ticket\.RowVersion\);'
         Description = ', _description'
         Owner = ''
@@ -2031,7 +2031,7 @@ $optionalAxisLines = @(
         # The create-and-edit page makes the same two calls as the list and detail pages, from its
         # code-behind.
         Scope = 'ui'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketEdit.razor.cs'
         Anchor = 'await Api\.CreateTicketAsync\(_title, _description, requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))\);'
         Description = ', _description'
         Owner = ', requesterUserId: (?:1|await SignedInAccount\.IdAsync\(AuthenticationState\))'
@@ -2039,7 +2039,7 @@ $optionalAxisLines = @(
     },
     @{
         Scope = 'ui'
-        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'
+        Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages/TicketEdit.razor.cs'
         Anchor = 'await Api\.UpdateTicketAsync\(id, _title, _description, ticket\.RowVersion\);'
         Description = ', _description'
         Owner = ''
@@ -2855,8 +2855,9 @@ Write-Host "mmca-module staged: $moduleFileCount files -> $moduleStaging"
 # PRINTED as post actions. The client methods are printed from the SEED client's own source below, so
 # the text an adopter pastes is the code this repository compiles and tests, cut to the module's shape
 # by the same per-shape segments mmca-app applies to that file.
-$pagesRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages'
-$pageTestsRelative = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages'
+# The pages of one aggregate share a folder named after it, in the UI host and in its tests.
+$pagesRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketPages'
+$pageTestsRelative = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketPages'
 # The app's API client is one partial class: what every module shares in <App>ApiClient.cs, and each
 # module's calls in a file of its own beside it. The printed methods come from, and go into, the latter.
 $sharedClientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
@@ -2867,8 +2868,8 @@ $clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClie
 # <Page>PageTests.cs, relative to the page tests folder.
 $pagePatterns = [ordered]@{
     list   = @{ Page = 'Tickets';            Extra = @();             Tests = @(); Methods = @('GetTicketPageAsync', 'CreateTicketAsync', 'DeleteTicketAsync') }
-    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Tests = @('Leaving/TicketDetailLeavingTests.cs'); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
-    edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Tests = @('Leaving/TicketEditLeavingTests.cs'); Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
+    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Tests = @('TicketDetailLeavingTests.cs'); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
+    edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Tests = @('TicketEditLeavingTests.cs'); Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
     report = @{ Page = 'TicketHistory';      Extra = @('.razor.cs');  Tests = @(); Methods = @() }
     task   = @{ Page = 'TicketStatusChange'; Extra = @('.razor.cs');  Tests = @(); Methods = @('GetTicketAsync', 'ChangeTicketStatusAsync') }
 }
