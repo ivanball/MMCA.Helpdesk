@@ -235,7 +235,8 @@
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor.css",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.resx",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.es.resx",
-            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs"
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/Leaving/TicketDetailLeavingTests.cs"
           ]
         },
         {

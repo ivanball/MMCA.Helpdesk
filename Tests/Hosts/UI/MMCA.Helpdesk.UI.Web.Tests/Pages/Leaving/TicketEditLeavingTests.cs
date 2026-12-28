@@ -6,16 +6,19 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Common.Interfaces;
+using MMCA.Common.UI.Components.Forms;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Components.Pages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using MudBlazor;
+using MudBlazor.Extensions;
 using Xunit;
 
 namespace MMCA.Helpdesk.UI.Web.Tests.Pages.Leaving;
@@ -23,12 +26,14 @@ namespace MMCA.Helpdesk.UI.Web.Tests.Pages.Leaving;
 /// <summary>
 /// A save of the create-and-edit page that ends after the person left it. Every case holds the write
 /// open, goes to another page (which disposes this one) and only then lets the API answer: the message
-/// says how the save ended, and the person stays where they went. A person who waited on the page is
+/// says how the save ended, and the person stays where they went. The last test goes to the form of
+/// another ticket instead, which keeps the page and changes its id. A person who waited on the page is
 /// taken to the ticket, which <see cref="TicketEditPageTests"/> covers.
 /// </summary>
 public sealed class TicketEditLeavingTests : BunitComponentTestBase
 {
     private const int TicketId = 7;
+    private const int NextId = 8;
     private const string Elsewhere = "/tickets";
     private const string Refusal = "The API said no.";
 
@@ -95,6 +100,44 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
         NothingElseHappened();
     }
 
+    [Fact]
+    public async Task GoodUpdate_EndingOnTheNextTicketsForm_LeavesThatFormAlone()
+    {
+        Nav.NavigateTo(FormPath(TicketId));
+        var router = Render<Router>(parameters => parameters
+            .Add(r => r.AppAssembly, typeof(TicketEdit).Assembly)
+            .Add(r => r.Found, route => builder =>
+            {
+                builder.OpenComponent<RouteView>(0);
+                builder.AddComponentParameter(1, nameof(RouteView.RouteData), route);
+                builder.CloseComponent();
+            }));
+        await router.WaitForAssertionAsync(() => TitleOn(router).Should().Be(Title(TicketId)));
+        var form = router.FindComponent<TicketEdit>();
+        var page = form.Instance;
+        var saving = Save(form, L["Button.Save"].Value);
+        await _api.WriteArrived.WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
+
+        await router.InvokeAsync(() => Nav.NavigateTo(FormPath(NextId)));
+        await router.WaitForAssertionAsync(() => TitleOn(router).Should().Be(Title(NextId)));
+        router.FindComponent<TicketEdit>().Instance.Should().BeSameAs(page, "the router keeps the page and changes its id");
+        Type(form, L["Field.Title"].Value);
+        _api.ReadsBeforeTheAnswer = _api.Reads;
+
+        _api.Answer(HttpStatusCode.NoContent, string.Empty);
+        await saving.WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
+
+        _toast.Verify(t => t.Success(L["Snackbar.Updated"].Value), Times.Once);
+        CurrentPath.Should().Be(FormPath(NextId), "the person is on the next ticket's form");
+        _api.Reads.Should().Be(_api.ReadsBeforeTheAnswer, "a write of the ticket the person left reloads nothing");
+        TitleOn(router).Should().Be("Typed");
+        form.FindComponent<UnsavedChangesGuard>().Instance.IsDirtyAccessor!().Should().BeTrue("the text typed on the next form is still unsaved");
+
+        await Save(form, L["Button.Save"].Value).WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
+        CurrentPath.Should().Be(string.Create(CultureInfo.InvariantCulture, $"/tickets/{NextId}"), "the next form's own save works");
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("the renderer reports no error");
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -106,11 +149,16 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
         base.Dispose(disposing);
     }
 
-    private static TicketDTO Ticket() => new()
+    private static string FormPath(int? id) =>
+        id is null ? "/tickets/new" : string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}/edit");
+
+    private static string Title(int id) => string.Create(CultureInfo.InvariantCulture, $"Printer {id} jammed");
+
+    private static TicketDTO Ticket(int id = TicketId) => new()
     {
-        Id = TicketId,
+        Id = id,
         RowVersion = [1],
-        Title = "Printer jammed",
+        Title = Title(id),
         // template:begin description
         Description = "Paper stuck in tray 2",
         // template:end description
@@ -131,9 +179,15 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
     private static void Type(IRenderedComponent<TicketEdit> cut, string label) =>
         cut.FindComponents<MudTextField<string>>().Single(box => box.Instance.Label == label).Find("input, textarea").Change("Typed");
 
+    private static Task Save(IRenderedComponent<TicketEdit> cut, string label) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == label).ClickAsync(new MouseEventArgs());
+
+    private string? TitleOn(IRenderedComponent<Router> router) =>
+        router.FindComponents<MudTextField<string>>().SingleOrDefault(box => box.Instance.Label == L["Field.Title"].Value)?.Instance.GetState(x => x.Value);
+
     private async Task SaveLeaveAndAnswer(int? id, HttpStatusCode status, string body)
     {
-        Nav.NavigateTo(id is null ? "/tickets/new" : string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}/edit"));
+        Nav.NavigateTo(FormPath(id));
         var cut = RenderUnderTest<TicketEdit>(parameters => parameters.Add(page => page.Id, id));
         await cut.WaitForAssertionAsync(() => cut.FindComponents<MudTextField<string>>().Should().NotBeEmpty());
         Type(cut, L["Field.Title"].Value);
@@ -141,8 +195,7 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
         Type(cut, L["Field.Description"].Value);
 
         // template:end description
-        var label = id is null ? L["Button.Create"].Value : L["Button.Save"].Value;
-        var saving = cut.FindAll("button").Single(b => b.TextContent.Trim() == label).ClickAsync(new MouseEventArgs());
+        var saving = Save(cut, id is null ? L["Button.Create"].Value : L["Button.Save"].Value);
         await _api.WriteArrived.WaitAsync(Patience, Xunit.TestContext.Current.CancellationToken);
 
         await cut.InvokeAsync(() => Nav.NavigateTo(Elsewhere));
@@ -174,14 +227,15 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
     }
 
     /// <summary>
-    /// Stands in for the API host: a read answers the one ticket at once, and a write waits until the
-    /// test answers it, or ends as cancelled when the page cancels it.
+    /// Stands in for the API host: a read answers the ticket it asks for at once, the first write waits
+    /// until the test answers it, or ends as cancelled when the page cancels it, and later ones succeed.
     /// </summary>
     private sealed class HeldTicketApi : HttpMessageHandler
     {
         private readonly TaskCompletionSource _writeArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<HttpResponseMessage> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _reads;
+        private int _writes;
 
         public Task WriteArrived => _writeArrived.Task;
 
@@ -196,11 +250,14 @@ public sealed class TicketEditLeavingTests : BunitComponentTestBase
             if (request.Method == HttpMethod.Get)
             {
                 Interlocked.Increment(ref _reads);
-                return Task.FromResult(Json(HttpStatusCode.OK, JsonSerializer.Serialize(Ticket(), JsonSerializerOptions.Web)));
+                var next = request.RequestUri!.AbsolutePath.Contains(string.Create(CultureInfo.InvariantCulture, $"/{NextId}"), StringComparison.Ordinal);
+                return Task.FromResult(Json(HttpStatusCode.OK, JsonSerializer.Serialize(Ticket(next ? NextId : TicketId), JsonSerializerOptions.Web)));
             }
 
             _writeArrived.TrySetResult();
-            return _answer.Task.WaitAsync(cancellationToken);
+            return Interlocked.Increment(ref _writes) == 1
+                ? _answer.Task.WaitAsync(cancellationToken)
+                : Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         }
 
         private static HttpResponseMessage Json(HttpStatusCode status, string body) =>

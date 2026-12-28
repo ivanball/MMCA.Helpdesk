@@ -2864,7 +2864,7 @@ $clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClie
 # <Page>PageTests.cs, relative to the page tests folder.
 $pagePatterns = [ordered]@{
     list   = @{ Page = 'Tickets';            Extra = @();             Tests = @(); Methods = @('GetTicketPageAsync', 'CreateTicketAsync', 'DeleteTicketAsync') }
-    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Tests = @(); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
+    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Tests = @('Leaving/TicketDetailLeavingTests.cs'); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
     edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Tests = @('Leaving/TicketEditLeavingTests.cs'); Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
     report = @{ Page = 'TicketHistory';      Extra = @('.razor.cs');  Tests = @(); Methods = @() }
     task   = @{ Page = 'TicketStatusChange'; Extra = @('.razor.cs');  Tests = @(); Methods = @('GetTicketAsync', 'ChangeTicketStatusAsync') }
