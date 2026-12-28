@@ -2860,13 +2860,14 @@ $pageTestsRelative = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages'
 $clientRelative = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'
 
 # The client calls each pattern's page makes. Checked below against the calls the seed pages really
-# make, so the table cannot drift from them.
+# make, so the table cannot drift from them. Tests names the test files a pattern ships beside its
+# <Page>PageTests.cs, relative to the page tests folder.
 $pagePatterns = [ordered]@{
-    list   = @{ Page = 'Tickets';            Extra = @();             Methods = @('GetTicketPageAsync', 'CreateTicketAsync', 'DeleteTicketAsync') }
-    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
-    edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
-    report = @{ Page = 'TicketHistory';      Extra = @('.razor.cs');  Methods = @() }
-    task   = @{ Page = 'TicketStatusChange'; Extra = @('.razor.cs');  Methods = @('GetTicketAsync', 'ChangeTicketStatusAsync') }
+    list   = @{ Page = 'Tickets';            Extra = @();             Tests = @(); Methods = @('GetTicketPageAsync', 'CreateTicketAsync', 'DeleteTicketAsync') }
+    detail = @{ Page = 'TicketDetail';       Extra = @('.razor.css'); Tests = @(); Methods = @('GetTicketAsync', 'UpdateTicketAsync', 'DeleteTicketAsync', 'ChangeTicketStatusAsync', 'AddTicketCommentAsync', 'EditTicketCommentAsync', 'RemoveTicketCommentAsync') }
+    edit   = @{ Page = 'TicketEdit';         Extra = @('.razor.cs');  Tests = @('Leaving/TicketEditLeavingTests.cs'); Methods = @('GetTicketAsync', 'CreateTicketAsync', 'UpdateTicketAsync') }
+    report = @{ Page = 'TicketHistory';      Extra = @('.razor.cs');  Tests = @(); Methods = @() }
+    task   = @{ Page = 'TicketStatusChange'; Extra = @('.razor.cs');  Tests = @(); Methods = @('GetTicketAsync', 'ChangeTicketStatusAsync') }
 }
 
 # A client method that only exists while an axis of the module does. Its printed text is conditioned
@@ -2894,6 +2895,7 @@ foreach ($pattern in $pagePatterns.Keys) {
     $pageFilesByPattern[$pattern] = @(
         foreach ($suffix in @('.razor', '.resx', '.es.resx') + $entry.Extra) { "$pagesRelative/$($entry.Page)$suffix" }
         "$pageTestsRelative/$($entry.Page)PageTests.cs"
+        foreach ($test in $entry.Tests) { "$pageTestsRelative/$test" }
     )
 
     foreach ($relative in $pageFilesByPattern[$pattern]) {

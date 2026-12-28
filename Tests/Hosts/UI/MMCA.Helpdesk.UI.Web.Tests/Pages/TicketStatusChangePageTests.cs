@@ -181,6 +181,39 @@ public sealed class TicketStatusChangePageTests : BunitComponentTestBase
         ChosenStatus(_api.Writes[1]).Should().Be(TicketStatus.Closed);
     }
 
+    // The person leaves while the write is open, which disposes the page, and only then the API answers.
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, "")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "Invariant")]
+    [InlineData(HttpStatusCode.PreconditionFailed, "Conflict")]
+    public async Task SaveEndingAfterLeaving_SaysHowItEnded_AndThePersonStaysWhereTheyWent(HttpStatusCode status, string errorType)
+    {
+        const string refusal = "The API said no.";
+        var saved = status == HttpStatusCode.NoContent;
+        _api.WriteAnswers.Enqueue(saved ? (status, string.Empty) : Problem(status, errorType, "Ticket.Refused", refusal));
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _api.WritesWaitFor = answer.Task;
+        var cut = RenderLoaded(returnUrl: null);
+        await Choose(cut, TicketStatus.Resolved);
+        var saving = SaveButton(cut).ClickAsync(new MouseEventArgs());
+        await cut.WaitForAssertionAsync(() => _api.Writes.Should().ContainSingle());
+        await cut.InvokeAsync(() => Nav.NavigateTo("/tickets"));
+        await DisposeComponentsAsync();
+
+        answer.SetResult();
+        await saving.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken);
+
+        _toast.Verify(t => t.Success(L["Snackbar.StatusUpdated"].Value), saved ? Times.Once : Times.Never);
+        // A stale change may say it in the API's words or in the alert's, which nobody sees after leaving.
+        var conflict = L["Conflict.Message"].Value;
+        _toast.Verify(
+            t => t.Error(It.Is<string>(m => m.Contains(refusal, StringComparison.Ordinal) || m.Contains(conflict, StringComparison.Ordinal))),
+            saved ? Times.Never : Times.Once);
+        CurrentPath.Should().Be("/tickets", "the person left before the save ended");
+        _api.Reads.Should().Be(1, "a page nobody looks at reloads nothing");
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("the renderer reports no error");
+    }
+
     // template:begin spanish
     [Fact]
     public void SpanishResources_HoldTheSameKeys_AsTheEnglishOnes()
@@ -281,6 +314,9 @@ public sealed class TicketStatusChangePageTests : BunitComponentTestBase
 
         public Queue<(HttpStatusCode Status, string Body)> WriteAnswers { get; } = new();
 
+        /// <summary>Gets or sets what a write waits for before it is answered: nothing, unless a test holds it.</summary>
+        public Task WritesWaitFor { get; set; } = Task.CompletedTask;
+
         public IReadOnlyList<Recorded> Writes
         {
             get
@@ -319,6 +355,7 @@ public sealed class TicketStatusChangePageTests : BunitComponentTestBase
                     : Json(HttpStatusCode.NotFound, Problem(HttpStatusCode.NotFound, "NotFound", "Ticket.NotFound", "The ticket was not found.").Body);
             }
 
+            await WritesWaitFor.WaitAsync(cancellationToken);
             return WriteAnswers.TryDequeue(out var answer)
                 ? Json(answer.Status, answer.Body)
                 : new HttpResponseMessage(HttpStatusCode.NoContent);

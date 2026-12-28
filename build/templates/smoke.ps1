@@ -139,8 +139,8 @@ Invoke-Step 'Install' {
 # and testing, which no option riding on another case's run can do without changing what that case
 # proves (Contoso.Support's integration tier stays the UNSIGNED one). Harbor.Freight keeps every
 # other axis at its default but the main property's name (the live message example is the one place
-# where that rename meets a framework interface with a parameter of the same word), adds one module through build/add-module.ps1 and one page through
-# mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
+# where that rename meets a framework interface with a parameter of the same word), adds one module through build/add-module.ps1 and its list,
+# detail and edit pages through mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
 # module name sorts after Identity, so a script that took the first folder under Source/Modules for
 # the app's first module would pick Identity there and fail. Contoso.Support and Zeta.Warehouse leave
 # the option out and are swept for every trace of it; Nordic.Books passes it on the sqlite shape with
@@ -3437,13 +3437,16 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
-    # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
-    # BEFORE the case's own build, so its one build and test run covers them too. The script is told
+    # C4 in a sign-in app: one module through build/add-module.ps1 and its list, detail and edit pages
+    # through mmca-page, BEFORE the case's own build, so its one build and test run covers them too. Three
+    # pages, not one: together they print every client method of a module, and the app's own
+    # SourceFileLengthTests must still pass with the methods of two modules in place. The script is told
     # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
     # the tree, so it is given --sign-in the way it is given --no-spanish.
     if ($includesSignIn) {
         $signedModule = 'Vessels'
         $signedAggregate = 'Vessel'
+        $signedPages = [ordered]@{ list = $signedModule; detail = "${signedAggregate}Detail"; edit = "${signedAggregate}Edit" }
 
         Invoke-Step "Add module $signedModule to $appName via build/add-module.ps1 (sign-in detected, not passed)" {
             $signedAddModule = Join-Path $appRoot 'build/add-module.ps1'
@@ -3457,13 +3460,16 @@ identical to the shape sweep above. This is the check that tells them apart.
             }
         }
 
-        Invoke-Step "Generate the list page into $signedModule (--sign-in) and apply what it prints" {
-            $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'list' -TemplateArgs @('--app', $appName, '--module', $signedModule, '--aggregate', $signedAggregate, '--sign-in')
-            Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+        Invoke-Step "Generate the list, detail and edit pages into $signedModule (--sign-in) and apply what each prints" {
+            foreach ($pattern in $signedPages.Keys) {
+                Write-Host "  -- $pattern"
+                $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern $pattern -TemplateArgs @('--app', $appName, '--module', $signedModule, '--aggregate', $signedAggregate, '--sign-in')
+                Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+            }
         }
 
         Invoke-Step "Later module and page follow sign-in in $appName" {
-            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Pages @($signedModule) -SignedIn $true)
+            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Pages @($signedPages.Values) -SignedIn $true)
             $problems += @(Get-FirstModuleProblems -AppRoot $appRoot -AppName $appName -FirstModule $case.Module -NewModule $signedModule)
             if (-not $SkipBicep) {
                 try {
@@ -3475,7 +3481,7 @@ identical to the shape sweep above. This is the check that tells them apart.
             if ($problems) {
                 throw "A module or page added to the sign-in app $appName does not follow it:`n  $($problems -join "`n  ")"
             }
-            Write-Host "  $signedModule behind [Authorize], its list page gated, $($case.Module) still the first module (outbox, data sources, recipe)"
+            Write-Host "  $signedModule behind [Authorize], its $($signedPages.Count) pages gated, $($case.Module) still the first module (outbox, data sources, recipe)"
         }
 
         # N5 in a tenant-aware app: the later module is tenant-aware too, with no flag passed.
@@ -4282,6 +4288,9 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         foreach ($pattern in $pageNames.Keys) {
             $page = $pageNames[$pattern]
             $expected = @((Join-Path $pagesDir "$page.razor"), (Join-Path $pagesDir "$page.resx"), (Join-Path $pageTestsDir "${page}PageTests.cs"))
+            $leaving = Join-Path $pageTestsDir "Leaving/${page}LeavingTests.cs"
+            if ($pattern -eq 'edit') { $expected += $leaving }
+            elseif (Test-Path $leaving) { throw "--pattern $pattern wrote $(Split-Path $leaving -Leaf), which belongs to the edit pattern." }
             foreach ($file in $expected) {
                 if (-not (Test-Path $file)) { throw "--pattern $pattern produced no $(Split-Path $file -Leaf)." }
             }
@@ -4289,6 +4298,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             if ($case.NoSpanish -and (Test-Path $spanish)) { throw "--pattern $pattern --no-spanish still wrote $page.es.resx." }
             if (-not $case.NoSpanish -and -not (Test-Path $spanish)) { throw "--pattern $pattern wrote no $page.es.resx in a bilingual app." }
             $generated += @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File | Where-Object { $_.Name -like "$page.*" -or $_.Name -eq "${page}PageTests.cs" })
+            if ($pattern -eq 'edit') { $generated += Get-Item $leaving }
         }
 
         # The same two sweeps the app and the module get: no seed token anywhere (resources
@@ -4361,6 +4371,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             $uiTests = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/$appName.UI.Web.Tests.csproj"
             $filters = @($pageNames.Values | ForEach-Object { @('--filter-class', "*.${_}PageTests") })
             dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests $pageNames.Count @filters
+            dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests 1 --filter-class "*.$($pageNames.edit)LeavingTests"
         }
     }
 

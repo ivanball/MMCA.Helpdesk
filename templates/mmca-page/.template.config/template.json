@@ -245,7 +245,8 @@
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.resx",
             "Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.es.resx",
-            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketEditPageTests.cs"
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketEditPageTests.cs",
+            "Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/Leaving/TicketEditLeavingTests.cs"
           ]
         },
         {
