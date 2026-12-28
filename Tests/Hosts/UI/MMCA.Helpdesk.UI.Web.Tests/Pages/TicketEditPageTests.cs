@@ -200,7 +200,7 @@ public sealed class TicketEditPageTests : BunitComponentTestBase
 
         var cut = RenderUnderTest<TicketEdit>(parameters => parameters.Add(page => page.Id, TicketId));
 
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Load.Failed", TicketId].Value));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Load.NotFound", TicketId].Value));
         cut.FindComponents<MudTextField<string>>().Should().BeEmpty();
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == L["Button.Save"].Value);
     }
