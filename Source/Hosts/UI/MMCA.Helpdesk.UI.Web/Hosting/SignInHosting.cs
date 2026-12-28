@@ -71,8 +71,7 @@ internal static class SignInHosting
         // template:end tenancySwap
         services.AddServerAuthSessionCookie(apiBaseAddress);
 
-        // The refresh client's name is the framework's CookieSessionRefresher.RefreshClientName, which is internal.
-        services.AddHttpClient("SessionCookieRefreshClient")
+        services.AddHttpClient(SessionCookieSettings.RefreshClientName)
             // template:begin tenancySwap
             .AddBrowserOriginForwarding()
             .AddTenantFromBrowserHost(configuration);
