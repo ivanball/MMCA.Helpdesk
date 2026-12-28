@@ -12,14 +12,14 @@ using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Common.Interfaces;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using MudBlazor;
 using Xunit;
-using TicketsPage = MMCA.Helpdesk.UI.Web.Components.Pages.Tickets;
+using TicketsPage = MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages.Tickets;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// With sign-in in the app, a new ticket's requester is the person who is signed in: both create

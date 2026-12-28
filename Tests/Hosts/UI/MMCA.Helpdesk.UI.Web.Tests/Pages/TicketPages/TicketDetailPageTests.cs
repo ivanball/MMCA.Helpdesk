@@ -16,13 +16,13 @@ using Microsoft.Extensions.Localization;
 using MMCA.Common.Testing.UI;
 using MMCA.Common.UI.Common.Interfaces;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
-using MMCA.Helpdesk.UI.Web.Components.Pages;
+using MMCA.Helpdesk.UI.Web.Components.Pages.TicketPages;
 using MMCA.Helpdesk.UI.Web.Services;
 using Moq;
 using MudBlazor;
 using Xunit;
 
-namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
+namespace MMCA.Helpdesk.UI.Web.Tests.Pages.TicketPages;
 
 /// <summary>
 /// The detail page's text boxes stop at the length the API accepts, so a user cannot type past the

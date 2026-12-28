@@ -50,7 +50,8 @@ module compiles and still misses wiring that the templates get right and the tes
   `--no-owner`, `--no-spanish` and the rest; `dotnet new mmca-page -h` lists them), plus `--sign-in`
   when the solution has `Source/Modules/Identity`, so the page requires a signed-in visitor. It writes the
   page, its resources and its component test, never an existing file: the API client methods the
-  page calls, the UI host's reference to a later module and the links into the page are printed
+  page calls (they go into the module's own `Services/<Short>ApiClient.<Module>.cs`, one part of the
+  client class), the UI host's reference to a later module and the links into the page are printed
   for you to apply. Keep the `create` verb: without it `dotnet new` reads `list` as its own command.
 
 Generate slices from that exact folder: the templates write their files relative to it. The command
@@ -177,7 +178,8 @@ through the whole sequence.
 - Feature by folder, use case by leaf: Domain, Application and Shared lead with the feature folder
   (`<Module>/`); API, UI and Infrastructure lead with a technical root (`Controllers/`, `Pages/`,
   `Persistence/`). Follow the layout the module already has rather than inventing a second one.
-  One use case per `<Module>/UseCases/<UseCase>/` folder.
+  One use case per `<Module>/UseCases/<UseCase>/` folder. The pages of one aggregate share
+  `Components/Pages/<Aggregate>Pages/` in the UI host, their tests `Pages/<Aggregate>Pages/`.
 - At most 12 direct code files per folder (`FolderWidthTests`); split by concern before that.
 - Never name a sub-folder `Domain`, `Application`, `Infrastructure`, `API` or `UI` inside a module
   project: the module name is derived from those namespace segments.

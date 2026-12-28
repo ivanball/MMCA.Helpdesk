@@ -139,8 +139,8 @@ Invoke-Step 'Install' {
 # and testing, which no option riding on another case's run can do without changing what that case
 # proves (Contoso.Support's integration tier stays the UNSIGNED one). Harbor.Freight keeps every
 # other axis at its default but the main property's name (the live message example is the one place
-# where that rename meets a framework interface with a parameter of the same word), adds one module through build/add-module.ps1 and one page through
-# mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
+# where that rename meets a framework interface with a parameter of the same word), adds one module through build/add-module.ps1 and all five
+# of its pages through mmca-page BEFORE its build, so the one build and test run of the case covers all three, and its
 # module name sorts after Identity, so a script that took the first folder under Source/Modules for
 # the app's first module would pick Identity there and fail. Contoso.Support and Zeta.Warehouse leave
 # the option out and are swept for every trace of it; Nordic.Books passes it on the sqlite shape with
@@ -367,8 +367,8 @@ function Assert-CamelChildField {
 }
 
 # mmca-page, generated the way an adopter generates it and wired up by following ITS OWN printed
-# instructions. The template changes no existing file: it prints the API client methods the page
-# calls, the UI host's reference to a later module and the using the client needs, so the proof that
+# instructions. The template changes no existing file: it prints the module's client file with the API
+# client methods the page calls and the UI host's reference to a later module, so the proof that
 # those instructions are right is to apply exactly what was printed and build. Always through the
 # explicit create verb: without it dotnet new reads a bare 'list' argument as its own list command.
 function Invoke-PageTemplate {
@@ -393,13 +393,11 @@ function Add-PrintedPageWireUp {
 
     $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
     $short = $AppName.Split('.')[-1]
-    $client = Join-Path $uiRoot "Services/${short}ApiClient.cs"
     $csproj = Join-Path $uiRoot "$AppName.UI.Web.csproj"
     $applied = @()
 
-    # The module reference and the client's using, as printed.
+    # The module reference, as printed.
     $reference = [regex]::Match($Printed, '<ProjectReference Include="[^"]+" />')
-    $using = [regex]::Match($Printed, '(?m)^\s+(using [\w.]+;)\s*$')
     if ($reference.Success) {
         $text = Get-Content $csproj -Raw
         if (-not $text.Contains($reference.Value)) {
@@ -411,22 +409,24 @@ function Add-PrintedPageWireUp {
             $applied += 'module reference'
         }
     }
-    if ($using.Success) {
-        $text = Get-Content $client -Raw
-        if (-not $text.Contains($using.Groups[1].Value)) {
-            $anchor = [regex]::Matches($text, '(?m)^using [^\r\n]*\r?\n')
-            $last = $anchor[$anchor.Count - 1]
-            $text = $text.Insert($last.Index + $last.Length, $using.Groups[1].Value + "`r`n")
-            Set-Content -Path $client -Value $text -NoNewline
-            $applied += 'client using'
-        }
-    }
 
-    # The client methods: each printed method the client does not declare yet goes in above the
-    # private helper, which is where the printed text says to put it.
-    $block = [regex]::Match($Printed, '(?s)---- client methods ----\r?\n(.*?)\r?\n---- end of client methods ----')
+    # The module's part of the API client. The printed text names the file and gives it whole: it is
+    # created as printed when it is not there, and otherwise each printed method that no part of the
+    # class declares yet goes in before its closing brace.
+    $block = [regex]::Match($Printed, '(?s)---- client file ----\r?\n(.*?\n\{)\r?\n(.*?)\r?\n\}\r?\n---- end of client file ----')
     if ($block.Success) {
-        $lines = $block.Groups[1].Value -split "\r?\n"
+        $named = [regex]::Match($Printed, "in a file of their own, (Source/Hosts/UI/$([regex]::Escape($AppName))\.UI\.Web/Services/${short}ApiClient\.\w+\.cs), a part of")
+        if (-not $named.Success) { throw "The printed client methods do not name the module's own client file, Services/${short}ApiClient.<Module>.cs." }
+        $client = Join-Path $AppRoot $named.Groups[1].Value
+        $shared = Join-Path $uiRoot "Services/${short}ApiClient.cs"
+        if ((Get-Content $shared -Raw) -cnotmatch "public sealed partial class ${short}ApiClient\(") { throw "$shared declares no partial class, so a module's client file cannot join it." }
+
+        if (-not (Test-Path $client)) {
+            Set-Content -Path $client -Value ((($block.Groups[1].Value -split "\r?\n") -join "`r`n") + "`r`n}`r`n") -NoNewline
+            $applied += Split-Path $client -Leaf
+        }
+
+        $lines = $block.Groups[2].Value -split "\r?\n"
         # A member starts at a column-four doc line or signature that follows a blank line; the blank
         # lines inside a method body sit before deeper-indented lines, so they never split one.
         $starts = @(for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -439,14 +439,16 @@ function Add-PrintedPageWireUp {
         })
 
         $text = Get-Content $client -Raw
+        $otherParts = (Get-ChildItem -Path (Split-Path $client) -File -Filter "${short}ApiClient*.cs" | Where-Object { $_.FullName -ne (Get-Item $client).FullName } | Get-Content -Raw) -join "`n"
         foreach ($method in $methods) {
             $name = [regex]::Match(($method -join "`n"), 'public Task<.+> (\w+)\(').Groups[1].Value
             if (-not $name) { throw "A printed client method has no recognizable signature:`n$($method -join "`n")" }
-            if ($text -match "public Task<.+> $name\(") { continue }
+            if ("$text`n$otherParts" -match "public Task<.+> $name\(") { continue }
 
-            $helper = [regex]::Match($text, '(?m)^    /// <summary>\r?\n    /// Builds a conditional PUT')
-            if (-not $helper.Success) { throw "$client has no private ConditionalPut helper to put the printed methods above." }
-            $text = $text.Insert($helper.Index, (($method -join "`r`n") + "`r`n`r`n"))
+            $close = [regex]::Match($text, '(?m)^\}\s*\z')
+            if (-not $close.Success) { throw "$client does not end in the closing brace of its class, so there is no place for the printed methods." }
+            $gap = if ($text.Substring(0, $close.Index) -match '\{\r?\n\z') { '' } else { "`r`n" }
+            $text = $text.Insert($close.Index, ($gap + ($method -join "`r`n") + "`r`n"))
             $applied += $name
         }
         Set-Content -Path $client -Value $text -NoNewline
@@ -995,8 +997,10 @@ function Get-PageAuthorizationProblems {
     param([string] $UiRoot, [string[]] $Pages, [bool] $SignedIn)
 
     foreach ($page in $Pages) {
-        $path = Join-Path $UiRoot "Components/Pages/$page.razor"
-        if (-not (Test-Path $path)) { "no page $page.razor under $UiRoot"; continue }
+        # Each page is in its aggregate's folder; the name alone finds it, and only once.
+        $found = @(Get-ChildItem -Path (Join-Path $UiRoot 'Components/Pages') -Recurse -File -Filter "$page.razor")
+        if ($found.Count -ne 1) { "$($found.Count) pages named $page.razor under $UiRoot, expected 1"; continue }
+        $path = $found[0].FullName
         $authorized = Test-PageAuthorized -PagePath $path -UiRoot $UiRoot
         if ($SignedIn -and -not $authorized) { "$page.razor carries no [Authorize] (on the page, its code-behind or an _Imports.razor above it) in an app with sign-in" }
         if (-not $SignedIn -and $authorized) { "$page.razor carries [Authorize] in an app without sign-in" }
@@ -3437,13 +3441,16 @@ identical to the shape sweep above. This is the check that tells them apart.
         }
     }
 
-    # C4 in a sign-in app: one module through build/add-module.ps1 and one page through mmca-page,
-    # BEFORE the case's own build, so its one build and test run covers them too. The script is told
+    # C4 in a sign-in app: one module through build/add-module.ps1 and all five of its pages through
+    # mmca-page, BEFORE the case's own build, so its one build and test run covers them too. All five, not
+    # one: together they print every client method of a module and fill the shared page folders, and the
+    # app's own SourceFileLengthTests and FolderWidthTests must still pass with two whole modules in place. The script is told
     # nothing about sign-in: detecting it in the tree is the thing under test. mmca-page cannot read
     # the tree, so it is given --sign-in the way it is given --no-spanish.
     if ($includesSignIn) {
         $signedModule = 'Vessels'
         $signedAggregate = 'Vessel'
+        $signedPages = [ordered]@{ list = $signedModule; detail = "${signedAggregate}Detail"; edit = "${signedAggregate}Edit"; report = "${signedAggregate}History"; task = "${signedAggregate}StatusChange" }
 
         Invoke-Step "Add module $signedModule to $appName via build/add-module.ps1 (sign-in detected, not passed)" {
             $signedAddModule = Join-Path $appRoot 'build/add-module.ps1'
@@ -3457,13 +3464,16 @@ identical to the shape sweep above. This is the check that tells them apart.
             }
         }
 
-        Invoke-Step "Generate the list page into $signedModule (--sign-in) and apply what it prints" {
-            $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'list' -TemplateArgs @('--app', $appName, '--module', $signedModule, '--aggregate', $signedAggregate, '--sign-in')
-            Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+        Invoke-Step "Generate every mmca-page pattern into $signedModule (--sign-in) and apply what each prints" {
+            foreach ($pattern in $signedPages.Keys) {
+                Write-Host "  -- $pattern"
+                $printed = Invoke-PageTemplate -AppRoot $appRoot -Pattern $pattern -TemplateArgs @('--app', $appName, '--module', $signedModule, '--aggregate', $signedAggregate, '--sign-in')
+                Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
+            }
         }
 
         Invoke-Step "Later module and page follow sign-in in $appName" {
-            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Pages @($signedModule) -SignedIn $true)
+            $problems = @(Get-LaterModuleAuthorizationProblems -AppRoot $appRoot -AppName $appName -Module $signedModule -Pages @($signedPages.Values) -SignedIn $true)
             $problems += @(Get-FirstModuleProblems -AppRoot $appRoot -AppName $appName -FirstModule $case.Module -NewModule $signedModule)
             if (-not $SkipBicep) {
                 try {
@@ -3475,7 +3485,7 @@ identical to the shape sweep above. This is the check that tells them apart.
             if ($problems) {
                 throw "A module or page added to the sign-in app $appName does not follow it:`n  $($problems -join "`n  ")"
             }
-            Write-Host "  $signedModule behind [Authorize], its list page gated, $($case.Module) still the first module (outbox, data sources, recipe)"
+            Write-Host "  $signedModule behind [Authorize], its $($signedPages.Count) pages gated, $($case.Module) still the first module (outbox, data sources, recipe)"
         }
 
         # N5 in a tenant-aware app: the later module is tenant-aware too, with no flag passed.
@@ -3727,15 +3737,15 @@ $secondModule was added to a sqlite solution but $($offenders.Count) of its file
                 Add-PrintedPageWireUp -AppRoot $appRoot -AppName $appName -Printed $printed
             }
 
-            $journalPages = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+            $journalPages = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages/${secondAggregate}Pages"
             foreach ($page in @($secondModule, "${secondAggregate}Detail", "${secondAggregate}StatusChange")) {
                 foreach ($leaf in @("$page.razor", "$page.resx", "$page.es.resx")) {
                     if (-not (Test-Path (Join-Path $journalPages $leaf))) { throw "No $leaf in the bilingual app." }
                 }
             }
-            $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.cs") -Raw
-            foreach ($aggregate in @($case.Aggregate, $secondAggregate)) {
-                if ($client -notmatch "public Task<Result> Add${aggregate}$($case.Child)Async\(") { throw "The client has no Add${aggregate}$($case.Child)Async." }
+            foreach ($owner in @(@{ Module = $case.Module; Aggregate = $case.Aggregate }, @{ Module = $secondModule; Aggregate = $secondAggregate })) {
+                $client = Get-Content (Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Services/${bookShort}ApiClient.$($owner.Module).cs") -Raw
+                if ($client -notmatch "public Task<Result> Add$($owner.Aggregate)$($case.Child)Async\(") { throw "The client file of $($owner.Module) has no Add$($owner.Aggregate)$($case.Child)Async." }
             }
             Write-Host "  3 pages with Spanish resources; both modules' child methods side by side"
         }
@@ -4262,8 +4272,10 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     $pageFlags = @('--app', $appName, '--module', $newModule, '--aggregate', $newAggregate, '--child', $newChild,
         '--title', $newTitle, '--event-verb', $newEventVerb, '--no-owner', '--no-description')
     if ($case.NoSpanish) { $pageFlags += '--no-spanish' }
-    $pagesDir = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
-    $pageTestsDir = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/Pages"
+    $allPagesDir = Join-Path $appRoot "Source/Hosts/UI/$appName.UI.Web/Components/Pages"
+    $allPageTestsDir = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/Pages"
+    $pagesDir = Join-Path $allPagesDir "${newAggregate}Pages"
+    $pageTestsDir = Join-Path $allPageTestsDir "${newAggregate}Pages"
     $pageNames = [ordered]@{
         list = $newModule; detail = "${newAggregate}Detail"; edit = "${newAggregate}Edit"
         report = "${newAggregate}History"; task = "${newAggregate}StatusChange"
@@ -4282,6 +4294,9 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         foreach ($pattern in $pageNames.Keys) {
             $page = $pageNames[$pattern]
             $expected = @((Join-Path $pagesDir "$page.razor"), (Join-Path $pagesDir "$page.resx"), (Join-Path $pageTestsDir "${page}PageTests.cs"))
+            $leaving = Join-Path $pageTestsDir "${page}LeavingTests.cs"
+            $hasLeaving = @('detail', 'edit') -contains $pattern
+            if ($hasLeaving) { $expected += $leaving }
             foreach ($file in $expected) {
                 if (-not (Test-Path $file)) { throw "--pattern $pattern produced no $(Split-Path $file -Leaf)." }
             }
@@ -4289,6 +4304,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             if ($case.NoSpanish -and (Test-Path $spanish)) { throw "--pattern $pattern --no-spanish still wrote $page.es.resx." }
             if (-not $case.NoSpanish -and -not (Test-Path $spanish)) { throw "--pattern $pattern wrote no $page.es.resx in a bilingual app." }
             $generated += @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File | Where-Object { $_.Name -like "$page.*" -or $_.Name -eq "${page}PageTests.cs" })
+            if ($hasLeaving) { $generated += Get-Item $leaving }
         }
 
         # The same two sweeps the app and the module get: no seed token anywhere (resources
@@ -4322,7 +4338,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
     # module without a status gets no page and a note; and a page that already exists (the first
     # module's history page, which mmca-app wrote) is never overwritten: dotnet new refuses first.
     Invoke-Step "mmca-page refusals in $appName" {
-        $before = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+        $before = @(Get-ChildItem -Path $allPagesDir, $allPageTestsDir -Recurse -File).Count
 
         $noStatusArgs = @('--app', $appName, '--module', $case.Module, '--aggregate', $case.Aggregate, '--no-status', '--flat', '--no-owner')
         if ($case.Title) { $noStatusArgs += @('--title', $case.Title) }
@@ -4330,7 +4346,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         $note = Invoke-PageTemplate -AppRoot $appRoot -Pattern 'task' -TemplateArgs $noStatusArgs
         if ($note -notmatch 'no page was written') { throw "--pattern task --no-status printed no note saying why nothing was generated." }
 
-        $history = Join-Path $pagesDir "$($case.Aggregate)History.razor"
+        $history = Join-Path $allPagesDir "$($case.Aggregate)Pages/$($case.Aggregate)History.razor"
         $historyBefore = Get-Content $history -Raw
         Push-Location $appRoot
         try {
@@ -4343,7 +4359,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         if ($refusedExit -eq 0) { throw "mmca-page overwrote the first module's existing history page:`n  $($refused -join "`n  ")" }
         if ((Get-Content $history -Raw) -ne $historyBefore) { throw "The refused run still changed $history." }
 
-        $after = @(Get-ChildItem -Path $pagesDir, $pageTestsDir -File).Count
+        $after = @(Get-ChildItem -Path $allPagesDir, $allPageTestsDir -Recurse -File).Count
         if ($after -ne $before) { throw "A refused mmca-page run wrote $($after - $before) file(s)." }
         Write-Host "  task without a status: no file and the note; an existing page: refused, unchanged"
     }
@@ -4361,6 +4377,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
             $uiTests = Join-Path $appRoot "Tests/Hosts/UI/$appName.UI.Web.Tests/$appName.UI.Web.Tests.csproj"
             $filters = @($pageNames.Values | ForEach-Object { @('--filter-class', "*.${_}PageTests") })
             dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests $pageNames.Count @filters
+            dotnet test --project $uiTests -c Release --no-build -- --minimum-expected-tests 2 --filter-class "*.$($pageNames.detail)LeavingTests" "*.$($pageNames.edit)LeavingTests"
         }
     }
 

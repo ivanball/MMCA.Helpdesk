@@ -269,6 +269,10 @@ else
         }
     }
 
+    // Every write below takes the page token first and looks at it once the API answered. The
+    // token is cancelled when the person leaves: for another page, or for another ticket, which this same
+    // instance then shows. The write itself is not cancelled and its toast still says how it ended, but
+    // nothing of the page they look at now is touched.
     private async Task SaveDetailsAsync()
     {
         // The write is conditional on the version this page loaded (ADR-035), so it needs the ticket
@@ -299,6 +303,7 @@ else
             return;
         }
 
+        var pageToken = PageToken;
         _busy = true;
         try
         {
@@ -306,7 +311,10 @@ else
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.Updated"]);
-                await LoadAsync();
+                if (!pageToken.IsCancellationRequested)
+                {
+                    await LoadAsync();
+                }
             }
             else
             {
@@ -315,7 +323,10 @@ else
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
@@ -328,6 +339,7 @@ else
             return;
         }
 
+        var pageToken = PageToken;
         _busy = true;
         try
         {
@@ -335,7 +347,10 @@ else
             if (result.IsSuccess)
             {
                 Toast.Success(L["Snackbar.StatusUpdated"]);
-                await LoadAsync();
+                if (!pageToken.IsCancellationRequested)
+                {
+                    await LoadAsync();
+                }
             }
             else
             {
@@ -344,7 +359,10 @@ else
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
@@ -364,13 +382,14 @@ else
             return;
         }
 
+        var pageToken = PageToken;
         _busy = true;
         try
         {
             @* template:begin signInSwap *@
             var result = await Api.AddTicketCommentAsync(Id, _newComment);
             @* template:end signInSwap *@
-            if (result.IsSuccess)
+            if (result.IsSuccess && !pageToken.IsCancellationRequested)
             {
                 // Cleared through the control, not by assigning the bound field: a value pushed in from
                 // here re-runs the control's Required check on a field the user already left, so the
@@ -382,14 +401,17 @@ else
 
                 await LoadAsync();
             }
-            else
+            else if (!result.IsSuccess)
             {
                 Toast.Error(L["Snackbar.AddCommentFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
             }
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
@@ -434,45 +456,53 @@ else
             return;
         }
 
+        var pageToken = PageToken;
         _busy = true;
         try
         {
             var result = await Api.EditTicketCommentAsync(Id, commentId, _editCommentBody, ticket.RowVersion);
-            if (result.IsSuccess)
+            if (result.IsSuccess && !pageToken.IsCancellationRequested)
             {
                 _restoreFocusTo = commentId;
                 _editingCommentId = null;
                 await LoadAsync();
             }
-            else
+            else if (!result.IsSuccess)
             {
                 Toast.Error(L["Snackbar.EditFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
             }
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
     private async Task RemoveCommentAsync(TicketCommentId commentId)
     {
+        var pageToken = PageToken;
         _busy = true;
         try
         {
             var result = await Api.RemoveTicketCommentAsync(Id, commentId);
-            if (result.IsSuccess)
+            if (result.IsSuccess && !pageToken.IsCancellationRequested)
             {
                 await LoadAsync();
             }
-            else
+            else if (!result.IsSuccess)
             {
                 Toast.Error(L["Snackbar.RemoveFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
             }
         }
         finally
         {
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
@@ -489,6 +519,7 @@ else
             return;
         }
 
+        var pageToken = PageToken;
         _busy = true;
         var result = await Api.DeleteTicketAsync(Id);
         if (result.IsSuccess)
@@ -496,12 +527,18 @@ else
             Toast.Success(L["Snackbar.Deleted"]);
             // Deliberately leaves _busy set: the page is navigating away, so re-enabling the buttons
             // would only flicker them back on for the frame before the route changes.
-            Nav.NavigateTo("/tickets");
+            if (!pageToken.IsCancellationRequested)
+            {
+                Nav.NavigateTo("/tickets");
+            }
         }
         else
         {
             Toast.Error(L["Snackbar.DeleteFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
-            _busy = false;
+            if (!pageToken.IsCancellationRequested)
+            {
+                _busy = false;
+            }
         }
     }
 
