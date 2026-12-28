@@ -646,12 +646,12 @@ $signInNotePattern = 'sign-in option'
 
 # None of these may appear in ANY generated file of an app without sign-in, documents, resources and
 # copy-only files included: the API host's issuer and its role grants, the first administrator, the
-# local stack's two generated secrets, the UI host's sign-in wiring, its account helper, its router
-# and its bearer handler, and the token settings in both spellings.
+# local stack's two generated secrets, the UI host's sign-in wiring, its proxy setting, its account
+# helper, its router and its bearer handler, and the token settings in both spellings.
 $signInOnlyNames = @(
     'AddCommonAuthentication', 'IdentityPermissions', 'FirstAdministrator', 'jwt-signing-key',
     'first-administrator-password', 'SignInHosting', 'SignedInAccount', 'AuthorizeRouteView',
-    'AuthDelegatingHandler', 'Jwt__', '"Jwt"'
+    'AuthDelegatingHandler', 'SameOriginApiProxy', 'Jwt__', '"Jwt"'
 )
 
 # The deploy recipe's names for sign-in. A recipe without sign-in carries none of them in any of its
@@ -1103,6 +1103,13 @@ function Get-SignInPresenceProblems {
     $uiRoot = Join-Path $AppRoot "Source/Hosts/UI/$AppName.UI.Web"
     if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Program.cs") -notmatch 'AuthDelegatingHandler') { $problems += 'the UI host puts no AuthDelegatingHandler on its typed client' }
     if ((& $read "Source/Hosts/UI/$AppName.UI.Web/Components/Routes.razor") -notmatch 'AuthorizeRouteView') { $problems += 'the UI router is not an AuthorizeRouteView' }
+    $uiSettingsText = & $read "Source/Hosts/UI/$AppName.UI.Web/appsettings.json"
+    if ($uiSettingsText -and (Get-JsonMember ($uiSettingsText | ConvertFrom-Json) 'SameOriginApiProxy', 'ForwardApiRequests') -ne $false) {
+        $problems += 'the UI host does not turn SameOriginApiProxy:ForwardApiRequests off, so its public address forwards /api to the API'
+    }
+    if ($uiSettingsText -and (Get-JsonMember ($uiSettingsText | ConvertFrom-Json) 'SignIn', 'OfferPasswordReset') -ne $false) {
+        $problems += 'the UI host does not turn SignIn:OfferPasswordReset off, so the sign-in page leads to a password recovery the API does not have'
+    }
     $problems += @(Get-PageAuthorizationProblems -UiRoot $uiRoot -Pages @($Module) -SignedIn $true)
 
     # The orchestration project: the module's database and the two generated secrets.
@@ -4048,6 +4055,11 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         Assert-Match $map ([regex]::Escape("Module(`"$newModule`",")) 'architecture map lines' 5
         Assert-Match $map ([regex]::Escape("typeof($appName.$newModule.API.Controllers.${newModule}Controller)")) 'architecture map API type'
 
+        # 5b. the design-time factory check: the module's migrations project is compared with the host's
+        # settings, and built first. Left out, its framework-table flags drift with every test green.
+        Assert-Match $archCsproj ([regex]::Escape("$appName.Migrations.SqlServer.$newModule.csproj`" ReferenceOutputAssembly=`"false`"")) 'architecture-test build order of the migrations project'
+        Assert-Match "Tests/Architecture/$appName.Architecture.Tests/DesignTimeFactoryHostSettingsTests.cs" ([regex]::Escape("(`"Source/Hosting/$appName.Migrations.SqlServer.$newModule`", ApiHost),")) 'design-time factory pair'
+
         # 6. host error resources: the one registration ModuleLoader does not do for you.
         $program = "Source/Hosts/$appName.Web/Program.cs"
         Assert-Match $program ([regex]::Escape("using $appName.$newModule.API.Resources;")) 'error-resources using'
@@ -4067,7 +4079,7 @@ but $($offenders.Count) file(s) still carry a removed axis or an un-renamed word
         $contract = "Tests/Architecture/$appName.Architecture.Tests/ArchitectureTests.cs"
         Assert-Match $contract ([regex]::Escape("$newModule.$newAggregate$newEventVerb.v1 { ${newAggregate}Id:Int32 }")) 'frozen wire-contract entry'
 
-        Write-Host "  solution, both csproj files, the alias link, the map, Program.cs, the AppHost and the wire contract"
+        Write-Host "  solution, both csproj files, the alias link, the map, the design-time factory check, Program.cs, the AppHost and the wire contract"
     }
 
     # The AppHost gave the new module its own database two assertions up; the deploy recipe has to

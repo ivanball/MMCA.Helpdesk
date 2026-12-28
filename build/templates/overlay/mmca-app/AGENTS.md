@@ -185,6 +185,8 @@ through the whole sequence.
   `var` by default (required where the type is apparent; an explicit type elsewhere is allowed).
 - Every new layer assembly is registered in the architecture map under `Tests/Architecture/`, or
   the layering rules silently stop covering it (`build/add-module.ps1` does this for a module).
+- Every migrations project is listed in `DesignTimeFactoryHostSettingsTests`, or its framework-table
+  flags drift from the API host's settings unnoticed (`build/add-module.ps1` does this too).
 
 ## Never
 

@@ -490,7 +490,8 @@
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain.Tests/Tickets/TicketCommentIdTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Children/CommentHandlerTests.cs",
             "Tests/Modules/Tickets/MMCA.Helpdesk.Tickets.Application.Tests/Validation/RemoveCommentCommandValidatorTests.cs",
-            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketCommentIdMappingTests.cs"
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Persistence/TicketCommentIdMappingTests.cs",
+            "Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsControllerCommentAuthorTests.cs"
           ]
         },
         {

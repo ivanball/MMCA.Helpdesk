@@ -206,6 +206,8 @@ $markerConditions = @{
     'signIn'            = 'includeSignIn'
     # The signed-in person a page reads only to name the requester, so it goes with the owner axis too.
     'signInOwner'       = '(includeSignIn && !noOwner)'
+    # What the API reads only to name the author of a child, so it goes with the child axis too.
+    'signInChild'       = '(includeSignIn && !flat)'
     'signInSwap'        = 'includeSignIn'
     'signInSwapAlso'    = 'includeSignIn'
     'noSignIn'          = '!includeSignIn'
@@ -222,9 +224,6 @@ $markerConditions = @{
     'signInTenancy'     = '(includeSignIn && !noTenancy)'
     'signInTenancySwap' = '(includeSignIn && !noTenancy)'
     'signInNoTenancy'   = '(includeSignIn && noTenancy)'
-    # The integration fixture's environment override: it sets the second sample tenant's database and
-    # the sign-in settings, so with neither it is the base's empty override and leaves.
-    'signInOrTenancy'   = '(includeSignIn || !noTenancy)'
     # The broker (--broker), mmca-app's alone: one effective symbol, includeBroker, which the template
     # computes from the option, the engine and the orchestration project. 'broker' is a plain removal
     # and may repeat in a file; where a passage must exist in both shapes and differ, the seed holds the
@@ -883,6 +882,12 @@ $signInAlternatives = @(
     @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/Tickets.razor'; Marker = 'signInSwap'; Snippet = 'ui-list-requester.txt' }
     @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketEdit.razor.cs'; Marker = 'signInSwap'; Snippet = 'ui-edit-requester.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwap'; Snippet = 'module-controller-attribute.txt' }
+    # The author of a new child: the signed-in caller, decided by the API, or without sign-in the number
+    # the page sends. $clientMethodSignInSnippets prints the client method's two forms for mmca-page.
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/TicketsController.cs'; Marker = 'signInSwapAlso'; Snippet = 'module-controller-add-child.txt' }
+    @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Shared/Tickets/AddCommentRequest.cs'; Marker = 'signInSwap'; Snippet = 'module-add-child-request.txt' }
+    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'; Marker = 'signInSwap'; Snippet = 'ui-client-add-child.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Components/Pages/TicketDetail.razor'; Marker = 'signInSwap'; Snippet = 'ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwapAlso'; Snippet = 'audit-history-usings.txt' }
     @{ Scope = @('app'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.API/Controllers/AuditHistoryController.cs'; Marker = 'signInSwap'; Snippet = 'audit-history-attribute.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/AnonymousEndpointTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-anonymous-endpoints-summary.txt' }
@@ -891,6 +896,8 @@ $signInAlternatives = @(
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/ArchitectureTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-pii-inventory-note.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwap'; Snippet = 'test-audit-history-summary.txt' }
     @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/AuditHistoryControllerTests.cs'; Marker = 'signInSwapAlso'; Snippet = 'test-audit-history-anonymous.txt' }
+    @{ Scope = @('app'); Path = 'Tests/Architecture/MMCA.Helpdesk.Architecture.Tests/Tickets/TicketsControllerCommentAuthorTests.cs'; Marker = 'signInSwap'; Snippet = 'test-controller-child-author.txt' }
+    @{ Scope = @('app', 'page'); Path = 'Tests/Hosts/UI/MMCA.Helpdesk.UI.Web.Tests/Pages/TicketDetailPageTests.cs'; Marker = 'signInSwap'; Snippet = 'test-ui-detail-author.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Infrastructure/HelpdeskIntegrationTestFixture.cs'; Marker = 'signInSwap'; Snippet = 'test-integration-data-sources.txt' }
     @{ Scope = @('app'); Path = 'Tests/Integration/MMCA.Helpdesk.Integration.Tests/Tenancy/TenantSeparationTests.cs'; Marker = 'signInSwap'; Snippet = 'test-tenant-separation.txt' }
     # Not a restored text: the round trip was written after sign-in, so its anonymous request helpers
@@ -955,7 +962,6 @@ $tenancyAlternatives = @(
     @{ Scope = @('app'); Path = 'Source/Hosts/MMCA.Helpdesk.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'web-program.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Program.cs'; Marker = 'tenancySwap'; Snippet = 'ui-program.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/SignInHosting.cs'; Marker = 'tenancySwap'; Snippet = 'ui-sign-in-hosting.txt' }
-    @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Hosting/ApiPrefixRefusal.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-prefix-refusal.txt' }
     @{ Scope = @('app'); Path = 'Source/Hosts/UI/MMCA.Helpdesk.UI.Web/Services/HelpdeskApiClient.cs'; Marker = 'tenancySwap'; Snippet = 'ui-api-client.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/Ticket.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket.txt' }
     @{ Scope = @('app', 'module'); Path = 'Source/Modules/Tickets/MMCA.Helpdesk.Tickets.Domain/Tickets/TicketComment.cs'; Marker = 'tenancySwap'; Snippet = 'tickets-ticket-comment.txt' }
@@ -2872,6 +2878,12 @@ $clientMethodAxes = @{
     RemoveTicketCommentAsync = 'flat'
 }
 
+# A client method that differs without sign-in: printed from the seed client with it, and from the
+# snippet mmca-app swaps into that client without it.
+$clientMethodSignInSnippets = @{
+    AddTicketCommentAsync = 'ui-client-add-child.txt'
+}
+
 $pageStaging = Join-Path $OutputPath 'mmca-page'
 if (Test-Path $pageStaging) { Remove-Item -Recurse -Force $pageStaging }
 New-Item -ItemType Directory -Path $pageStaging -Force | Out-Null
@@ -3030,9 +3042,24 @@ function Get-ClientMethodVariant {
 }
 
 $methodBlocks = @{}
+$unsignedMethodBlocks = @{}
 foreach ($name in @($pagePatterns.Values | ForEach-Object { $_.Methods } | Sort-Object -Unique)) {
     $methodBlocks[$name] = Get-ClientMethodLines -Name $name
     Get-ClientMethodVariant -Lines $methodBlocks[$name] -NoDescription $false -NoOwner $false -Count | Out-Null
+
+    if (-not $clientMethodSignInSnippets.ContainsKey($name)) { continue }
+    if (-not @($signInAlternatives | Where-Object { $_.Path -eq $clientRelative -and $_.Snippet -eq $clientMethodSignInSnippets[$name] })) {
+        throw "mmca-page prints $name without sign-in from $($clientMethodSignInSnippets[$name]), which `$signInAlternatives no longer swaps into $clientRelative. The printed method would not be the one mmca-app generates; update `$clientMethodSignInSnippets."
+    }
+    $unsignedMethodBlocks[$name] = @(Get-Content (Join-Path $signInSnippets $clientMethodSignInSnippets[$name]))
+    if (-not ($unsignedMethodBlocks[$name] -match "^    public Task<.+> $name\(")) {
+        throw "mmca-page: $($clientMethodSignInSnippets[$name]) does not declare $name, so a page without sign-in would call a method nothing prints."
+    }
+}
+foreach ($name in $clientMethodSignInSnippets.Keys) {
+    if (-not $methodBlocks.ContainsKey($name)) {
+        throw "mmca-page: `$clientMethodSignInSnippets names $name, which no page pattern calls. Update the table in stage.ps1."
+    }
 }
 foreach ($edit in $clientAxisLines) {
     if (($clientAxisHits[$edit.Anchor] ?? 0) -ne $edit.Hits) {
@@ -3065,6 +3092,7 @@ $generatedPostActions = @(
             if ($pattern -eq 'task' -and $axis -eq 'noStatus') { continue }
             if (@($methods | Where-Object { $clientMethodAxes[$_] -eq $axis }).Count -gt 0) { $axes += $axis }
         }
+        if (@($methods | Where-Object { $unsignedMethodBlocks.ContainsKey($_) }).Count -gt 0) { $axes += 'includeSignIn' }
 
         $instructions = @(
             for ($combination = 0; $combination -lt (1 -shl $axes.Count); $combination++) {
@@ -3078,7 +3106,8 @@ $generatedPostActions = @(
                 $blocks = foreach ($method in $methods) {
                     $requires = $clientMethodAxes[$method]
                     if ($requires -and $on[$requires]) { continue }
-                    (Get-ClientMethodVariant -Lines $methodBlocks[$method] -NoDescription ([bool] $on['noDescription']) -NoOwner ([bool] $on['noOwner'])) -join "`n"
+                    $source = if ($unsignedMethodBlocks.ContainsKey($method) -and -not $on['includeSignIn']) { $unsignedMethodBlocks[$method] } else { $methodBlocks[$method] }
+                    (Get-ClientMethodVariant -Lines $source -NoDescription ([bool] $on['noDescription']) -NoOwner ([bool] $on['noOwner'])) -join "`n"
                 }
 
                 $text = @(

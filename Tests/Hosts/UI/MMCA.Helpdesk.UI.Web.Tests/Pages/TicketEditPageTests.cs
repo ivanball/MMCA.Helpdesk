@@ -96,11 +96,13 @@ public sealed class TicketEditPageTests : BunitComponentTestBase
         CurrentPath.Should().Be("/tickets/new");
     }
 
-    [Fact]
-    public void Create_ApiValidationAnswer_ShowsItsMessageOnTheMatchingField_AndStaysOnThePage()
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "Validation")]
+    [InlineData(HttpStatusCode.Conflict, "Conflict")]
+    public void Create_ApiRefusalNamingAField_ShowsItsMessageOnThatField_AndStaysOnThePage(HttpStatusCode status, string errorType)
     {
         const string refusal = "A ticket with this title is already open.";
-        _api.WriteAnswers.Enqueue(Problem(HttpStatusCode.BadRequest, "Validation", "Ticket.TitleTaken", refusal, target: "Title"));
+        _api.WriteAnswers.Enqueue(Problem(status, errorType, "Ticket.TitleTaken", refusal, target: "Title"));
         var cut = RenderCreate();
 
         Type(cut, L["Field.Title"].Value, "Printer jammed");
@@ -200,7 +202,7 @@ public sealed class TicketEditPageTests : BunitComponentTestBase
 
         var cut = RenderUnderTest<TicketEdit>(parameters => parameters.Add(page => page.Id, TicketId));
 
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Load.Failed", TicketId].Value));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(L["Load.NotFound", TicketId].Value));
         cut.FindComponents<MudTextField<string>>().Should().BeEmpty();
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == L["Button.Save"].Value);
     }

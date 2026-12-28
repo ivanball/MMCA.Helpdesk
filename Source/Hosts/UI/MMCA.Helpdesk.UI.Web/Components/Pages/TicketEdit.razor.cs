@@ -25,6 +25,7 @@ namespace MMCA.Helpdesk.UI.Web.Components.Pages;
 ///   current one) shows an alert that offers to reload the ticket. The page never retries the write
 ///   with the newer version on its own, so nothing is overwritten silently.</item>
 /// </list>
+/// Leaving with typed text that was not saved asks first (<c>UnsavedChangesGuard</c>).
 /// </summary>
 public partial class TicketEdit
 {
@@ -35,7 +36,6 @@ public partial class TicketEdit
     // template:end description
     private bool _busy;
     private bool _conflict;
-    private bool _loadFailed;
 
     // Validation state per field: the message the field shows, or null when it is valid. A rejected
     // save marks the control and puts focus on it rather than only raising a toast (WCAG 3.3.1 / 3.3.3).
@@ -78,7 +78,6 @@ public partial class TicketEdit
     {
         // The same instance serves both routes, so moving between them starts from a clean page.
         _conflict = false;
-        _loadFailed = false;
         ClearFieldErrors();
 
         if (Id is { } id)
@@ -97,49 +96,38 @@ public partial class TicketEdit
         // template:begin description
         _description = string.Empty;
         // template:end description
+        ClearDirty();
     }
 
     private static string DetailUrl(int id) => string.Create(CultureInfo.InvariantCulture, $"/tickets/{id}");
 
-    // The messages the API sent for one field: an error belongs to the field its Target names. The
-    // validators name the request property and the aggregate's invariants name the parameter, so the
-    // comparison takes the last dotted segment and ignores case.
-    private static string? FieldError(Result result, string field)
-    {
-        List<string> messages =
-        [
-            .. result.Errors
-                .Where(error => error.Type is ErrorType.Validation or ErrorType.Invariant
-                    && error.Target is { } target
-                    && string.Equals(target[(target.LastIndexOf('.') + 1)..], field, StringComparison.OrdinalIgnoreCase))
-                .Select(error => error.Message)
-                .Where(message => !string.IsNullOrWhiteSpace(message))
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        return messages.Count == 0 ? null : string.Join(" ", messages);
-    }
-
     private async Task<bool> LoadAsync(int id)
     {
+        var (token, generation) = BeginLoad();
         _busy = true;
         try
         {
-            // A missing ticket is a NotFound failure, not a null value, so the one branch below covers
-            // both "gone" and "the call failed".
-            var result = await Api.GetTicketAsync(id);
-            if (result.TryGetValue(out var ticket))
+            // CompleteLoad records the outcome for the page body and answers false for a failure and
+            // for a load a newer one superseded.
+            var result = await Api.GetTicketAsync(id, token);
+            if (CompleteLoad(generation, result) && result.TryGetValue(out var ticket))
             {
                 _ticket = ticket;
                 _title = ticket.Title;
                 // template:begin description
                 _description = ticket.Description;
                 // template:end description
+                ClearDirty();
                 return true;
             }
 
-            _loadFailed = _ticket is null;
-            Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            // The page body states a failed first load; a failed reload leaves the form as it is, so
+            // only the toast says it.
+            if (_ticket is not null && LoadGuard.IsCurrent(generation))
+            {
+                Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            }
+
             return false;
         }
         finally
@@ -148,8 +136,9 @@ public partial class TicketEdit
         }
     }
 
-    // The conflict alert's action: read the current version again, replacing what the form holds with
-    // what is stored now. The alert stays when the read fails, so the user can try again.
+    // The conflict alert's action, and Retry after a failed first load: read the current version again,
+    // replacing what the form holds with what is stored now. The alert stays when the read fails, so
+    // the user can try again.
     private async Task ReloadAsync()
     {
         if (Id is not { } id)
@@ -212,6 +201,7 @@ public partial class TicketEdit
         if (result.TryGetValue(out var created))
         {
             Toast.Success(L["Snackbar.Opened"]);
+            ClearDirty();
             Nav.NavigateTo(DetailUrl(created.Id));
             return;
         }
@@ -233,6 +223,7 @@ public partial class TicketEdit
         if (result.IsSuccess)
         {
             Toast.Success(L["Snackbar.Updated"]);
+            ClearDirty();
             Nav.NavigateTo(DetailUrl(id));
             return;
         }
@@ -249,9 +240,10 @@ public partial class TicketEdit
 
     private Task ShowRefusalAsync(Result result, string toast)
     {
-        _titleError = FieldError(result, nameof(TicketDTO.Title));
+        // The messages the API sent for one field, verbatim: they arrive translated already.
+        _titleError = result.FieldErrorMessage(nameof(TicketDTO.Title));
         // template:begin description
-        _descriptionError = FieldError(result, nameof(TicketDTO.Description));
+        _descriptionError = result.FieldErrorMessage(nameof(TicketDTO.Description));
         // template:end description
         Toast.Error(toast);
         return FocusFirstInvalidAsync();

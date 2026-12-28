@@ -4,6 +4,7 @@ using Microsoft.Extensions.Localization;
 using MMCA.Common.Shared.Abstractions;
 using MMCA.Common.UI.Common;
 using MMCA.Common.UI.Common.Interfaces;
+using MMCA.Common.UI.Services.Navigation;
 using MMCA.Helpdesk.Tickets.Shared.Tickets;
 using MMCA.Helpdesk.UI.Web.Services;
 
@@ -28,15 +29,14 @@ public partial class TicketStatusChange
     private TicketStatus _status;
     private bool _busy;
     private bool _conflict;
-    private bool _loadFailed;
 
     /// <summary>Gets or sets the ticket whose status is changed.</summary>
     [Parameter] public int Id { get; set; }
 
     /// <summary>
     /// Gets or sets where to go back to: an app-relative path such as <c>/tickets</c>. Anything else
-    /// (an absolute address, a protocol-relative one) is ignored, so the page cannot be made to send
-    /// the user off the site.
+    /// (an absolute address, a protocol-relative one, a path with a backslash or a control character)
+    /// is ignored, so the page cannot be made to send the user off the site.
     /// </summary>
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnPath { get; set; }
@@ -49,15 +49,13 @@ public partial class TicketStatusChange
 
     [Inject] private IStringLocalizer<TicketStatusChange> L { get; set; } = default!;
 
-    private string ReturnTarget => IsAppRelative(ReturnPath)
-        ? ReturnPath!
-        : string.Create(CultureInfo.InvariantCulture, $"/tickets/{Id}");
+    private string ReturnTarget =>
+        ReturnUrlProtector.Sanitize(ReturnPath, string.Create(CultureInfo.InvariantCulture, $"/tickets/{Id}"));
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
         _conflict = false;
-        _loadFailed = false;
         if (_ticket?.Id != Id)
         {
             _ticket = null;
@@ -66,26 +64,29 @@ public partial class TicketStatusChange
         await LoadAsync();
     }
 
-    // One leading slash and no second one (or backslash, which browsers read as a slash): a path on
-    // this site, never "//host/..." or a scheme.
-    private static bool IsAppRelative(string? path) =>
-        path is { Length: > 0 } && path[0] == '/' && (path.Length == 1 || path[1] is not ('/' or '\\'));
-
     private async Task<bool> LoadAsync()
     {
+        var (token, generation) = BeginLoad();
         _busy = true;
         try
         {
-            var result = await Api.GetTicketAsync(Id);
-            if (result.TryGetValue(out var ticket))
+            // CompleteLoad records the outcome for the page body and answers false for a failure and
+            // for a load a newer one superseded.
+            var result = await Api.GetTicketAsync(Id, token);
+            if (CompleteLoad(generation, result) && result.TryGetValue(out var ticket))
             {
                 _ticket = ticket;
                 _status = ticket.Status;
                 return true;
             }
 
-            _loadFailed = _ticket is null;
-            Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            // The page body states a failed first load; a failed reload leaves the form as it is, so
+            // only the toast says it.
+            if (_ticket is not null && LoadGuard.IsCurrent(generation))
+            {
+                Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
+            }
+
             return false;
         }
         finally
@@ -94,8 +95,9 @@ public partial class TicketStatusChange
         }
     }
 
-    // The conflict alert's action: read the current version again, which also resets the choice to
-    // the status stored now. The alert stays when the read fails, so the user can try again.
+    // The conflict alert's action, and Retry after a failed first load: read the current version again,
+    // which also resets the choice to the status stored now. The alert stays when the read fails, so
+    // the user can try again.
     private async Task ReloadAsync()
     {
         if (await LoadAsync())

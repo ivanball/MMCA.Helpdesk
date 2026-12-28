@@ -99,6 +99,9 @@ public sealed class TicketStatusChangePageTests : BunitComponentTestBase
     [InlineData("https://evil.example/phish")]
     [InlineData("//evil.example/phish")]
     [InlineData("/\\evil.example/phish")]
+    [InlineData("/tickets\\evil")]
+    [InlineData("/\t/evil.example/phish")]
+    [InlineData("/tickets\nevil")]
     public async Task Success_ReturnsToTheTicketsOwnPage_WhenReturnUrlIsNotAnAppRelativePath(string? returnUrl)
     {
         var cut = RenderLoaded(returnUrl);

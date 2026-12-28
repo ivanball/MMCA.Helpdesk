@@ -1,0 +1,14 @@
+    [Fact]
+    public async Task AddCommentAsync_StoresTheAuthorTheBodyNames()
+    {
+        var controller = CreateController();
+
+        await controller.AddCommentAsync(TicketId, RequestNamingAnAuthor(), TestContext.Current.CancellationToken);
+
+        _addChild.Verify(
+            h => h.HandleAsync(new AddCommentCommand(TicketId, Text, NamedInTheBody), It.IsAny<CancellationToken>()),
+            Times.Once,
+            "nobody signs in to this app, so the request is the only one who can name the author");
+        _addChild.VerifyNoOtherCalls();
+    }
+

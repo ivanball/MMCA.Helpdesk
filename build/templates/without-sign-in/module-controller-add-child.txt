@@ -1,0 +1,3 @@
+        var result = await addCommentHandler.HandleAsync(
+            new AddCommentCommand(id, request.Body, request.AuthorUserId),
+            cancellationToken).ConfigureAwait(false);

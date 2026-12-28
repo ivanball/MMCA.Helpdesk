@@ -1,0 +1,10 @@
+    [Fact]
+    public void NewChild_IsPostedWithItsText_InTheNameOfUserOne()
+    {
+        var posted = PostNewChild("Tried tray 2");
+
+        posted.Select(member => member.Key).Should().BeEquivalentTo("body", "authorUserId");
+        posted["body"]!.GetValue<string>().Should().Be("Tried tray 2");
+        posted["authorUserId"]!.GetValue<int>().Should().Be(1, "nobody signs in to this app, so the page names a fixed author");
+    }
+

@@ -3,10 +3,16 @@
 @* template:begin signIn *@
 @attribute [Authorize]
 @* template:end signIn *@
+@inherits MMCA.Common.UI.Pages.Common.DetailPageBase
+@using MMCA.Common.UI.Components.Forms
 
 @* One page creates a ticket (/tickets/new) and edits one (/tickets/{Id}/edit). The state and the calls
    live in the code-behind (TicketEdit.razor.cs); this file is the markup alone. *@
 <PageHeading Text="@BrowserTab" />
+
+@* Asks before typed text is lost: Back, Cancel, any other link, and the browser's own leave question.
+   The accessor is read at navigation time, so a save that cleared the flag leaves without a question. *@
+<UnsavedChangesGuard IsDirty="IsDirty" IsDirtyAccessor="() => IsDirty" />
 
 <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Href="@BackUrl" Class="mb-4">@L["Button.Back"]</MudButton>
 
@@ -31,16 +37,14 @@
 
 @if (!IsNew && _ticket is null)
 {
-    if (_loadFailed)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@L["Load.Failed", Id ?? 0]</MudAlert>
-    }
-    else
-    {
-        @* The framework's loading placeholder is a role="status" live region, so the wait is announced
-           rather than rendered as a silent line of text. *@
-        <PageLoadingState Label="@L["Loading", Id ?? 0].Value" />
-    }
+    @* The framework's body for a record that is not on the page yet: the loading placeholder (a
+       role="status" live region, so the wait is announced), "not found" for a missing ticket, or an
+       error with Retry when the call failed. *@
+    <DetailLoadStateContent State="LoadState"
+                            LoadingLabel="@L["Loading", Id ?? 0].Value"
+                            NotFoundMessage="@L["Load.NotFound", Id ?? 0].Value"
+                            FailedMessage="@L["Load.Failed", Id ?? 0].Value"
+                            OnRetry="ReloadAsync" />
 }
 else
 {
@@ -48,12 +52,12 @@ else
         @* Required marks the control required for assistive technology; Error/ErrorText carry what a
            rejected save found, the page's own required check or the API's message for that field, so
            the failure lands ON the field instead of only in a toast (WCAG 3.3.1). *@
-        <MudTextField @ref="_titleField" @bind-Value="_title" Label="@L["Field.Title"].Value" Variant="Variant.Outlined" Class="mb-3"
+        <MudTextField @ref="_titleField" @bind-Value="_title" @bind-Value:after="MarkDirty" Label="@L["Field.Title"].Value" Variant="Variant.Outlined" Class="mb-3"
                       MaxLength="TicketDTO.TitleMaxLength"
                       Required="true" RequiredError="@L["Validation.TitleRequired"].Value"
                       Error="@(_titleError is not null)" ErrorText="@_titleError" />
         @* template:begin description *@
-        <MudTextField @ref="_descriptionField" @bind-Value="_description" Label="@L["Field.Description"].Value" Variant="Variant.Outlined" Lines="5" Class="mb-3"
+        <MudTextField @ref="_descriptionField" @bind-Value="_description" @bind-Value:after="MarkDirty" Label="@L["Field.Description"].Value" Variant="Variant.Outlined" Lines="5" Class="mb-3"
                       MaxLength="TicketDTO.DescriptionMaxLength"
                       Required="true" RequiredError="@L["Validation.DescriptionRequired"].Value"
                       Error="@(_descriptionError is not null)" ErrorText="@_descriptionError" />

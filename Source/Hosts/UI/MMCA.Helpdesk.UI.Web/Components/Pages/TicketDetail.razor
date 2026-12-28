@@ -2,6 +2,7 @@
 @* template:begin signIn *@
 @attribute [Authorize]
 @* template:end signIn *@
+@inherits MMCA.Common.UI.Pages.Common.DetailPageBase
 @inject HelpdeskApiClient Api
 @inject IToastService Toast
 @inject NavigationManager Nav
@@ -20,9 +21,14 @@
 
 @if (_ticket is null)
 {
-    @* The framework's loading placeholder is a role="status" live region, so the wait is announced
-       rather than rendered as a silent line of text. *@
-    <PageLoadingState Label="@L["Loading", Id].Value" />
+    @* The framework's body for a record that is not on the page yet: the loading placeholder (a
+       role="status" live region, so the wait is announced), "not found" for a missing ticket, or an
+       error with Retry when the call failed. *@
+    <DetailLoadStateContent State="LoadState"
+                            LoadingLabel="@L["Loading", Id].Value"
+                            NotFoundMessage="@L["Load.NotFound", Id].Value"
+                            FailedMessage="@L["Load.Failed", Id].Value"
+                            OnRetry="LoadAsync" />
 }
 else
 {
@@ -201,7 +207,15 @@ else
     private TicketCommentId? _restoreFocusTo;
 
     @* template:end child *@
-    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_ticket?.Id != Id)
+        {
+            _ticket = null;
+        }
+
+        await LoadAsync();
+    }
 
     @* template:begin child *@
     // Focus has to move AFTER the render that creates (or removes) the editor, which is what this
@@ -224,14 +238,14 @@ else
     @* template:end child *@
     private async Task LoadAsync()
     {
+        var (token, generation) = BeginLoad();
         _busy = true;
         try
         {
-            // A missing ticket is a NotFound failure now, not a null value, so the one branch below
-            // covers both "gone" and "the call failed": TryGetValue unwraps the success and
-            // LocalizedErrorMessage composes whatever the API's ProblemDetails body reported.
-            var result = await Api.GetTicketAsync(Id);
-            if (result.TryGetValue(out var ticket))
+            // CompleteLoad records the outcome for the page body and answers false for a failure and
+            // for a load a newer one superseded; TryGetValue unwraps the success.
+            var result = await Api.GetTicketAsync(Id, token);
+            if (CompleteLoad(generation, result) && result.TryGetValue(out var ticket))
             {
                 _ticket = ticket;
                 _title = ticket.Title;
@@ -242,8 +256,10 @@ else
                 _status = ticket.Status;
                 @* template:end status *@
             }
-            else
+            else if (_ticket is not null && LoadGuard.IsCurrent(generation))
             {
+                // The page body states a failed first load. Here the ticket stays on the page and only
+                // the read after a save failed, which nothing else would say.
                 Toast.Error(L["Snackbar.LoadFailed", result.LocalizedErrorMessage(L) ?? string.Empty]);
             }
         }
@@ -351,7 +367,9 @@ else
         _busy = true;
         try
         {
-            var result = await Api.AddTicketCommentAsync(Id, _newComment, authorUserId: 1);
+            @* template:begin signInSwap *@
+            var result = await Api.AddTicketCommentAsync(Id, _newComment);
+            @* template:end signInSwap *@
             if (result.IsSuccess)
             {
                 // Cleared through the control, not by assigning the bound field: a value pushed in from

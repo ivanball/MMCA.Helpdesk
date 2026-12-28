@@ -1,7 +1,13 @@
+// template:begin child
+using System.Collections.Concurrent;
+// template:end child
 using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+// template:begin child
+using System.Text.Json.Nodes;
+// template:end child
 using AwesomeAssertions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -22,6 +28,9 @@ namespace MMCA.Helpdesk.UI.Web.Tests.Pages;
 /// The detail page's text boxes stop at the length the API accepts, so a user cannot type past the
 /// limit and learn about it only from a rejected save. Each box is found by its label and judged by the
 /// <c>maxlength</c> it renders.
+/// template:begin child
+/// The last test reads what the page posts for a new child entry, its author included.
+/// template:end child
 /// </summary>
 public sealed class TicketDetailPageTests : BunitComponentTestBase
 {
@@ -82,6 +91,29 @@ public sealed class TicketDetailPageTests : BunitComponentTestBase
             .Should().Equal(Rendered(TicketCommentDTO.BodyMaxLength), Rendered(TicketCommentDTO.BodyMaxLength)));
     }
 
+    // template:begin signInSwap
+    [Fact]
+    public void NewChild_IsPostedWithItsText_AndNamesNoAuthor()
+    {
+        var posted = PostNewChild("Tried tray 2");
+
+        posted.Select(member => member.Key).Should().Equal(["body"], "the API takes the author from the sign-in, so the page sends the text alone");
+        posted["body"]!.GetValue<string>().Should().Be("Tried tray 2");
+    }
+
+    // template:end signInSwap
+    /// <summary>Types a new child entry, presses its button and returns the body the page posted.</summary>
+    private JsonObject PostNewChild(string text)
+    {
+        var cut = RenderLoaded();
+        var box = cut.FindComponents<MudTextField<string>>().Single(field => field.Instance.Label == L["Field.Comment"].Value);
+        box.Find("input, textarea").Change(text);
+        cut.FindAll("button").Single(button => button.TextContent.Trim() == L["Button.AddComment"].Value).Click();
+
+        cut.WaitForAssertion(() => _api.Posted.Should().ContainSingle());
+        return _api.Posted.Single();
+    }
+
     // template:end child
     private static string Rendered(int maxLength) => maxLength.ToString(CultureInfo.InvariantCulture);
 
@@ -98,11 +130,29 @@ public sealed class TicketDetailPageTests : BunitComponentTestBase
         return cut;
     }
 
-    /// <summary>Stands in for the API host: every read answers the one ticket.</summary>
+    /// <summary>Stands in for the API host: every call answers the one ticket.</summary>
     private sealed class FakeTicketApi : HttpMessageHandler
     {
+        // template:begin child
+        /// <summary>Gets the body of every POST, in order.</summary>
+        public ConcurrentQueue<JsonObject> Posted { get; } = [];
+
+        private void Record(HttpContent body)
+        {
+            using var stream = body.ReadAsStream();
+            Posted.Enqueue(JsonNode.Parse(stream)!.AsObject());
+        }
+
+        // template:end child
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            // template:begin child
+            if (request.Method == HttpMethod.Post)
+            {
+                Record(request.Content!);
+            }
+
+            // template:end child
             var ticket = new TicketDTO
             {
                 Id = TicketId,

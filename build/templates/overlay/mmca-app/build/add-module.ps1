@@ -37,7 +37,8 @@ outcome of a silent skip:
   3. web host project references (the module API and its migrations project)
   4. architecture-test project references (all five layers)
   5. Directory.Build.props: the identifier-alias link
-  6. the architecture map: five lines, one per layer
+  6. the architecture map: five lines, one per layer; and where the architecture tests compare the
+     design-time factories with the host's settings, the module's migrations project joins that list
   7. the web host: the module assembly discovery scans, and its AddErrorResources call
   8. the frozen wire contract: the new module's integration event joins ExpectedContract
      and, where the web host declares its broker consumers (Hosting/BrokerConsumers.cs), each
@@ -987,6 +988,41 @@ Add-AfterAnchor `
     -AlreadyApplied "Module\(\s*`"$Name`",\s*Layer\.Domain," `
     -Description "$([IO.Path]::GetFileName($archMap)) registers the five $Name layer assemblies" `
     -Manual "Add to $([IO.Path]::GetFileName($archMap)), inside the layer list:`n        $(($mapLines | Where-Object { $_ }) -join "`n        ")"
+
+# ---- 6b. the design-time factories compared with the host's settings -------------------------------
+Write-Step 'Design-time factory check'
+
+# The module's design-time factory sets the same framework-table flags by hand as every other one, and
+# the solution's test compares only the migrations projects it is told about: one left out drifts from
+# the host's settings unnoticed until its database is migrated. The test loads the project's build
+# output, so the project joins the build order too. Skipped rather than fatal when the class is not
+# there: an older scaffold has the check written out for its first module, with no list to join.
+$factoryTests = @(Get-ChildItem -Path $archTestsDir -Recurse -File -Filter '*.cs' |
+    Where-Object { (Get-Content $_.FullName -Raw) -match ':\s*DesignTimeFactoryHostSettingsTestsBase\b' })
+
+if ($factoryTests.Count -ne 1) {
+    Write-Skipped "no single class under $archTestsName derives DesignTimeFactoryHostSettingsTestsBase (found $($factoryTests.Count)); no list to join"
+} else {
+    $migrationsName = "$app.Migrations.$engineName.$Name"
+    $migrationsRef = "<ProjectReference Include=`"..\..\..\Source\Hosting\$migrationsName\$migrationsName.csproj`" ReferenceOutputAssembly=`"false`" />"
+    $migrationsPair = "(`"$migrationsProject`", ApiHost),"
+
+    Add-AfterAnchor `
+        -Path $archCsproj `
+        -Anchor '<ProjectReference\s+Include="[^"]*[\\/]Hosting[\\/][^"]*\.Migrations\.[^"]*"\s+ReferenceOutputAssembly="false"' `
+        -Insert @($migrationsRef) `
+        -AlreadyApplied ([regex]::Escape("$migrationsName.csproj")) `
+        -Description "$archTestsName.csproj builds $migrationsName first" `
+        -Manual "Add to $archTestsName.csproj:`n    $migrationsRef"
+
+    Add-AfterAnchor `
+        -Path $factoryTests[0].FullName `
+        -Anchor '^\s*\("Source/Hosting/[^"]+",\s*ApiHost\),' `
+        -Insert @($migrationsPair) `
+        -AlreadyApplied ([regex]::Escape("`"$migrationsProject`"")) `
+        -Description "$($factoryTests[0].Name) compares $migrationsName with the web host's settings" `
+        -Manual "Add to MigrationsProjects in $($factoryTests[0].Name), with the web host's folder as the second value:`n        $migrationsPair"
+}
 
 # ---- 7. host registrations ----------------------------------------------------------------------
 Write-Step 'Host registrations'

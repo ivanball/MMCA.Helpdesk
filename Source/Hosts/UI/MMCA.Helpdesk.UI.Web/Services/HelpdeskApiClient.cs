@@ -139,17 +139,20 @@ public sealed class HelpdeskApiClient(HttpClient httpClient) : IAuditHistoryUISe
 
     // template:end status
     // template:begin child
-    public Task<Result> AddTicketCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
+    // template:begin signInSwap
+    /// <summary>Adds a comment to a ticket. It sends no author: the API takes the signed-in caller.</summary>
+    public Task<Result> AddTicketCommentAsync(int id, string body, CancellationToken cancellationToken = default) =>
         HttpResultExecutor.ExecuteAsync(
             async () =>
             {
                 using var response = await httpClient
-                    .PostAsJsonAsync(string.Create(CultureInfo.InvariantCulture, $"/Tickets/{id}/comments"), new { Body = body, AuthorUserId = authorUserId }, cancellationToken)
+                    .PostAsJsonAsync(string.Create(CultureInfo.InvariantCulture, $"/Tickets/{id}/comments"), new { Body = body }, cancellationToken)
                     .ConfigureAwait(false);
 
                 return await ProblemDetailsResultReader.ReadAsync(response, cancellationToken).ConfigureAwait(false);
             },
             cancellationToken);
+    // template:end signInSwap
 
     /// <summary>
     /// Edits a comment's body. The precondition is the OWNING ticket's token: concurrency is an

@@ -1,0 +1,11 @@
+    public Task<Result> AddTicketCommentAsync(int id, string body, int authorUserId, CancellationToken cancellationToken = default) =>
+        HttpResultExecutor.ExecuteAsync(
+            async () =>
+            {
+                using var response = await httpClient
+                    .PostAsJsonAsync(string.Create(CultureInfo.InvariantCulture, $"/Tickets/{id}/comments"), new { Body = body, AuthorUserId = authorUserId }, cancellationToken)
+                    .ConfigureAwait(false);
+
+                return await ProblemDetailsResultReader.ReadAsync(response, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken);
