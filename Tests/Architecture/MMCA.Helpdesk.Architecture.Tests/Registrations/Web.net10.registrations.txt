@@ -154,7 +154,7 @@ MMCA.Common.Infrastructure.Persistence.Interceptors.OriginSigningSaveChangesInte
 MMCA.Common.Infrastructure.Persistence.Interceptors.TenantSaveChangesInterceptor [Singleton] type MMCA.Common.Infrastructure.Persistence.Interceptors.TenantSaveChangesInterceptor
 MMCA.Common.Infrastructure.Persistence.InternalCommands.InternalCommandOriginCapture [Scoped] type MMCA.Common.Infrastructure.Persistence.InternalCommands.InternalCommandOriginCapture
 MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.IInternalCommandSignal [Singleton] type MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandSignal
-MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandLanes [Singleton] instance MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandLanes
+MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandLaneOwnership [Singleton] instance MMCA.Common.Infrastructure.Persistence.InternalCommands.Processing.InternalCommandLaneOwnership
 MMCA.Common.Infrastructure.Persistence.Outbox.Processing.IOutboxSignal [Singleton] type MMCA.Common.Infrastructure.Persistence.Outbox.Processing.OutboxSignal
 MMCA.Common.Infrastructure.Persistence.Repositories.Factory.IRepositoryFactory [Scoped] type MMCA.Common.Infrastructure.Persistence.Repositories.Factory.RepositoryFactory
 MMCA.Common.Infrastructure.Webhooks.IWebhookDnsResolver [Singleton] type MMCA.Common.Infrastructure.Webhooks.SystemWebhookDnsResolver

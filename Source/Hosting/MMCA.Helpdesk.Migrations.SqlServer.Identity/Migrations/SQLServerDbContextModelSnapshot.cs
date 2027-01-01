@@ -286,6 +286,11 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Identity.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("UiCulture")
+                        .HasMaxLength(85)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(85)");
+
                     b.Property<int?>("UserId")
                         .HasColumnType("int");
 
