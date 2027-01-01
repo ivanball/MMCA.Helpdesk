@@ -17,7 +17,7 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -269,6 +269,11 @@ namespace MMCA.Helpdesk.Migrations.SqlServer.Tickets.Migrations
                         .HasMaxLength(64)
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
+
+                    b.Property<string>("UiCulture")
+                        .HasMaxLength(85)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(85)");
 
                     b.Property<int?>("UserId")
                         .HasColumnType("int");
